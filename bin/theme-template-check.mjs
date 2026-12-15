@@ -36,16 +36,18 @@
  *            (`card--<?php … ?>`) stays CANNOT VERIFY under `classes`.
  *
  *   globals  A main template (theme-root index, home, front-page, page*, single*, archive*,
- *            taxonomy*, category*, tag*, author*, date, search, 404, header, footer, and
- *            page-templates/*.php) runs at global scope, so a top-level `$pages = …` writes a
- *            WordPress global that `the_post()` / `setup_postdata()` overwrite on the first
- *            iteration. An archive pager counted from `$pages` never ended. Only the globals
- *            core overwrites in the loop are checked (`$id $authordata $currentday
- *            $currentmonth $page $pages $multipage $numpages $post`), plus `$posts` and
- *            `$wp_query`, which alias the main query. `$more` is not: `$more = 0` before a
- *            loop is a documented idiom. Code inside a function or closure is local; a
- *            `foreach ( … as $post )` and `global $post;` are not assignments; `$post` is
- *            left alone in a file that calls `setup_postdata()`.
+ *            taxonomy*, category*, tag*, author*, date, search, 404, and page-templates/*.php)
+ *            is included at global scope, so a top-level `$pages = …` writes a WordPress
+ *            global that `the_post()` / `setup_postdata()` overwrite on the first iteration.
+ *            An archive pager counted from `$pages` never ended. Only the globals core
+ *            overwrites in the loop are checked (`$id $authordata $currentday $currentmonth
+ *            $page $pages $multipage $numpages $post`), plus `$posts` and `$wp_query`, which
+ *            alias the main query. header, footer, sidebar and comments templates are loaded
+ *            by load_template(), a function: there only the names it declares global (`$id
+ *            $post $posts $wp_query`) are checked. `$more` is never checked: `$more = 0`
+ *            before a loop is a documented idiom. Code inside a function, closure or
+ *            arrow function is local; `foreach ( … as $post )` and `global $post;` are not
+ *            assignments; `$post` is left alone in a file that calls `setup_postdata()`.
  *
  *   sprintf  `sprintf()` / `printf()` / `vsprintf()` / `vprintf()` whose FORMAT is read
  *            straight from an editable field (`get_field`, `get_sub_field`, `get_option`,
@@ -56,7 +58,8 @@
  *   wpdate   `wp_date( $fmt, strtotime( $x ) )` where `$x` carries no zone. WordPress sets
  *            PHP to UTC, so a date-only value is midnight UTC and prints the previous day in
  *            any zone west of it. Fine when the `strtotime()` argument holds a literal with
- *            a zone (`$x . ' 12:00:00 UTC'`, `+00:00`, `GMT`). `date_i18n()` is not affected.
+ *            a zone (`$x . ' 12:00:00 UTC'`, `+00:00`, `GMT`, `America/Havana`), a time literal
+ *            followed by more (`' 12:00 ' . $tz`), or a `*_gmt` source. `date_i18n()` is not affected.
  *
  * usage:
  *   theme-template-check.mjs <theme-dir> [--rule abspath|classes|widgets|arbitrary|globals|sprintf|wpdate]... [--entry <js-file>]
@@ -331,7 +334,7 @@ function classValues(src) {
     out.push({ value: m[1] ?? m[2], line: lineAt(html, m.index) });
   }
   for (const { block, start } of islands) {
-    const patterns = [/(?<![\w-])class\s*=\s*\\?"([^"\\]*)/g, /['"]class['"]\s*=>\s*'([^']*)'/g];
+    const patterns = [/(?<![\w-])class\s*=\s*"([^"\\]*)/g, /['"]class['"]\s*=>\s*'([^']*)'/g];
     for (const re of patterns) {
       for (const m of block.matchAll(re)) {
         let v = m[1];
@@ -339,6 +342,17 @@ function classValues(src) {
         if (brk !== -1) v = v.slice(0, brk) + DYN;
         out.push({ value: v, line: lineAt(src, start + m.index) });
       }
+    }
+    // `echo "<div class=\"p-[" . $x . "px]\">";`: the class value sits in a double-quoted PHP
+    // string, so it ends at `\"`; a bare `"` ends the string first and the value goes on.
+    for (const m of block.matchAll(/(?<![\w-])class\s*=\s*\\"((?:[^"\\]|\\[^"])*)(\\")?/g)) {
+      let v = m[1];
+      if (m[2] === undefined) v += DYN;
+      else {
+        const brk = v.search(/\{\$|\$/);
+        if (brk !== -1) v = v.slice(0, brk) + DYN;
+      }
+      out.push({ value: v, line: lineAt(src, start + m.index) });
     }
   }
   return out;
@@ -465,11 +479,13 @@ function callArgs(text, open) {
 }
 
 // Calls to any of `names` (bare or `\name`, not a method, static call, or definition).
-function* calls(text, names) {
-  const re = new RegExp(`(?<![\\w$>:\\\\])\\\\?(?:${names})\\s*\\(`, 'g');
-  for (const m of text.matchAll(re)) {
-    if (/function\s*&?\s*$/.test(text.slice(Math.max(0, m.index - 20), m.index))) continue;
-    yield { index: m.index, args: callArgs(text, m.index + m[0].length - 1) };
+// `code` has string contents blanked (same length as `full`), so a name inside a string or
+// heredoc is not a call; the arguments are read from `full`, where the strings are intact.
+function* calls(code, full, names) {
+  const re = new RegExp(`(?<![\\w$:\\\\])(?<!(?<!=)>)\\\\?(?:${names})\\s*\\(`, 'g');
+  for (const m of code.matchAll(re)) {
+    if (/function\s*&?\s*$/.test(code.slice(Math.max(0, m.index - 20), m.index))) continue;
+    yield { index: m.index, args: callArgs(full, m.index + m[0].length - 1) };
   }
 }
 
@@ -491,6 +507,11 @@ if (rules.includes('globals')) {
   const MAIN = /^(?:index|home|front-page|singular|attachment|date|search|404|comments|(?:page|single|archive|taxonomy|category|tag|author|header|footer|sidebar)(?:-[^/]*)?)\.php$/;
   const NAMES = 'id|authordata|currentday|currentmonth|page|pages|multipage|numpages|post|posts|wp_query';
   const ASSIGN = new RegExp(`\\$(${NAMES})\\b(?:\\s*\\[[^\\]]*\\])*\\s*(?:\\?\\?|\\*\\*|<<|>>|[-+.*/%|&^])?=(?![=>])`, 'y');
+  // header, footer, sidebar and comments templates are loaded through load_template(), a
+  // function: only the names it declares `global` are the real globals there.
+  const LOADED = /^(?:header|footer|sidebar|comments)(?:-[^/]*)?\.php$/;
+  const LOADED_NAMES = new Set(['id', 'post', 'posts', 'wp_query']);
+  const DESTRUCT = new RegExp(`^\\$(${NAMES})\\b[^\\[\\]()=;{}]*[\\])]\\s*=(?![=>])`);
   for (const f of phpFiles) {
     const r = rel(f).split('\\').join('/');
     if (!(MAIN.test(r) || /^page-templates\/[^/]+\.php$/.test(r))) continue;
@@ -500,6 +521,8 @@ if (rules.includes('globals')) {
     const stack = [];
     let fnDepth = 0;
     let pending = false;
+    let arrow = false;
+    const loaded = LOADED.test(r);
     for (let i = 0; i < view.length; i++) {
       const c = view[i];
       if (c === '{') {
@@ -510,16 +533,21 @@ if (rules.includes('globals')) {
         if (stack.pop()) fnDepth--;
       } else if (c === ';') {
         pending = false;
+        arrow = false;
       } else if (c === '$') {
-        if (fnDepth) continue;
+        if (fnDepth || arrow) continue;
         ASSIGN.lastIndex = i;
-        const m = ASSIGN.exec(view);
+        let m = ASSIGN.exec(view);
+        // `[ $pages, $x ] = f();` and `list( $pages ) = f();`
+        if (!m && /(?:list\s*\(|(?<![\w\])$])\s*\[)[^\[\]()=;{}]*$/.test(view.slice(Math.max(0, i - 200), i))) m = DESTRUCT.exec(view.slice(i));
+        if (m && loaded && !LOADED_NAMES.has(m[1])) m = null;
         if (m && !(m[1] === 'post' && usesSetup)) {
           fail(`${r}:${lineAt(view, i)}: top-level assignment to the WordPress global $${m[1]} in a template; the_post() and setup_postdata() overwrite it inside the loop, so what you stored is gone or wrong. Use a prefixed local, or move the code into a function`);
         }
-      } else if (/[a-z]/.test(c) && !/\w/.test(view[i - 1] ?? ' ')) {
+      } else if (/[a-z]/.test(c) && !/[\w$>\\]/.test(view[i - 1] ?? ' ')) {
         const w = /^(?:function|class|trait|interface)\b/.exec(view.slice(i, i + 10));
         if (w && view.slice(Math.max(0, i - 2), i) !== '::') pending = true;
+        else if (/^fn\s*[&(]/.test(view.slice(i, i + 6))) arrow = true;
       }
     }
   }
@@ -527,11 +555,11 @@ if (rules.includes('globals')) {
 
 // ── sprintf ──────────────────────────────────────────────────────────────────
 if (rules.includes('sprintf')) {
-  const FIELD = /^(?:\(\s*\w+\s*\)\s*|(?:trim|strval|wp_kses_post|esc_html|esc_attr|wp_strip_all_tags)\s*\(\s*)*\\?[a-z0-9_]*(?:get_field|get_sub_field|get_option|get_theme_mod|get_post_meta|get_term_meta)\s*\(/i;
+  const FIELD = /^(?:\(\s*\w+\s*\)\s*|(?:trim|strval|wp_kses_post|esc_html|esc_attr|wp_strip_all_tags)\s*\(\s*)*\\?(?!acf_get_field)[a-z0-9_]*(?:get_field|get_sub_field|get_option|get_theme_mod|get_post_meta|get_term_meta)\s*\(/i;
   for (const f of phpFiles) {
     const src = sources.get(f);
     const view = phpView(src, true);
-    for (const { index, args } of calls(view, 'sprintf|printf|vsprintf|vprintf')) {
+    for (const { index, args } of calls(phpView(src, false), view, 'sprintf|printf|vsprintf|vprintf')) {
       if (args.length && FIELD.test(args[0].trim())) {
         fail(`${rel(f)}:${lineAt(src, index)}: the format string of ${/\w+/.exec(view.slice(index))[0]}() comes straight from an editable field; an editor typing "100%" makes it throw a ValueError on PHP 8 and the page goes down. Fill only the known placeholders with str_replace() or strtr()`);
       }
@@ -541,18 +569,22 @@ if (rules.includes('sprintf')) {
 
 // ── wpdate ───────────────────────────────────────────────────────────────────
 if (rules.includes('wpdate')) {
-  const ZONE = /\b(?:UTC|GMT)\b|[+-]\d{2}:\d{2}\b|\d\d(?:\.\d+)?Z\b|[+-]\d{4}\b/;
+  const ZONE = /\b(?:UTC|GMT)\b|[+-]\d{2}:\d{2}\b|\d\d(?:\.\d+)?Z\b|[+-]\d{4}\b|\b[A-Z][a-z]+\/[A-Z][A-Za-z_]+/;
+  // A time literal with something appended (`' 12:00 ' . $tz`), or a `*_gmt` source: a zone
+  // may be there, so the rule does not guess.
+  const ZONE_APPENDED = /['"][^'"]*\d{1,2}:\d{2}[^'"]*['"]\s*\.\s*[$\w(]/;
+  const GMT_SOURCE = /_gmt\b|\bgmt_/i;
   for (const f of phpFiles) {
     const src = sources.get(f);
     const view = phpView(src, true);
-    for (const { index, args } of calls(view, 'wp_date')) {
+    for (const { index, args } of calls(phpView(src, false), view, 'wp_date')) {
       const m = /^(?:\(\s*\w+\s*\)\s*)*\\?strtotime\s*\(/i.exec((args[1] ?? '').trim());
       if (!m) continue;
       const trimmed = args[1].trim();
       const inner = callArgs(trimmed, m[0].length - 1)[0] ?? '';
       if (!/[$(]/.test(inner)) continue; // `strtotime( 'now' )`: nothing to shift
       const literals = [...inner.matchAll(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g)].map((l) => l[0]);
-      if (literals.some((l) => ZONE.test(l))) continue;
+      if (literals.some((l) => ZONE.test(l)) || ZONE_APPENDED.test(inner) || GMT_SOURCE.test(inner)) continue;
       fail(`${rel(f)}:${lineAt(src, index)}: wp_date() of strtotime( … ) with no zone: WordPress sets PHP to UTC, so a date-only value is midnight UTC and prints the previous day west of UTC. Use strtotime( $x . ' 12:00:00 UTC' ) for a date-only value, or a DateTimeImmutable with wp_timezone()`);
     }
   }

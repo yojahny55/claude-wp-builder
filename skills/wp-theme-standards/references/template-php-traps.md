@@ -29,13 +29,15 @@ Tailwind value, and stays a `CANNOT VERIFY` note.
 ## 2. A WordPress global assigned at the top of a main template
 
 `index`, `home`, `front-page`, `page*`, `single*`, `archive*`, `taxonomy*`, `category*`, `tag*`,
-`author*`, `date`, `search`, `404`, `header`, `footer` and `page-templates/*.php` run at global
-scope, so `$pages = $wp_query->max_num_pages;` writes the global that `the_post()` and
+`author*`, `date`, `search`, `404` and `page-templates/*.php` run at global scope, so
+`$pages = $wp_query->max_num_pages;` writes the global that `the_post()` and
 `setup_postdata()` overwrite (`$id $authordata $currentday $currentmonth $page $pages
 $multipage $numpages $post`). An archive pager that counted from `$pages` never ended once the
 loop started. Name the variable with the theme prefix, or do the work in a function, where it is
 local. `foreach ( $items as $post ) { setup_postdata( $post ); … }` and `global $post;` are the
-documented idioms and are not flagged.
+documented idioms and are not flagged. `header`, `footer`, `sidebar` and `comments` templates are
+loaded by `load_template()`, a function, so `$pages` and friends are local there; only `$id`,
+`$post`, `$posts` and `$wp_query` are checked in them.
 
 ## 3. `sprintf()` with an editable format
 

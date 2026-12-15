@@ -201,6 +201,48 @@ echo date_i18n( 'j F', strtotime( \$date ) );
 echo wp_date( 'j', \$ts );"
 expect_pass "zone literal, constant, date_i18n, a timestamp"
 
+# Review follow-ups.
+# header/footer/sidebar/comments load through load_template(): $pages etc. are local there.
+fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$pages = 1;\n$numpages = 2;\n$page = 3;\n$authordata = null;\n' > "$tmp/t/footer.php"
+expect_pass "\$pages in footer.php is local to load_template()"
+fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$post = null;\n$wp_query = null;\n' > "$tmp/t/header.php"
+expect_fail "load_template() does declare \$post and \$wp_query global" 'header.php:3'
+# A variable or property named class/function opens no scope.
+fresh; add index.php 'foreach ( $items as $class ) { $pages = 1; }'
+expect_fail "a \$class variable opens no function scope" 'top-level assignment to the WordPress global $pages'
+fresh; add index.php 'if ( $o->class ) { $id = 1; }
+$k = Foo::class;'
+expect_fail "->class opens no function scope" 'global $id'
+# fn() is local; destructuring and an index are told apart.
+fresh; add index.php '$f = fn( $x ) => $pages = $x;
+$a = $items[ $pages ];
+$b = array( $pages => 1 );'
+expect_pass "arrow function, index use and array key are no assignment"
+fresh; add index.php '[ $pages, $x ] = prefix_f();'
+expect_fail "short-list destructuring" 'global $pages'
+fresh; add index.php 'list( $x, $page ) = prefix_f();'
+expect_fail "list() destructuring" 'global $page'
+# wpdate: an IANA zone, a *_gmt source, a zone variable after the time literal.
+fresh; add index.php "echo wp_date( 'j', strtotime( \$d . ' 12:00 America/Havana' ) );
+echo wp_date( 'j', strtotime( \$row->post_date_gmt ) );
+echo wp_date( 'j', strtotime( get_field( 'when_gmt' ) ) );
+echo wp_date( 'j', strtotime( \$d . ' 12:00 ' . \$tz ) );"
+expect_pass "zone shapes the first version flagged"
+# arbitrary: the escaped double-quote form.
+fresh; add index.php 'echo "<div class=\"p-[" . $x . "px]\">";'
+expect_fail "escaped double-quote class string breaking inside brackets" 'PHP inside the brackets'
+fresh; add index.php 'echo "<div class=\"flex mt-4\">" . $x;'
+expect_pass "escaped double-quote class without PHP"
+# sprintf: names in strings, acf_get_field, and =>sprintf are told apart.
+fresh; add index.php "\$doc = 'printf( get_field( \"a\" ) )';
+\$h = <<<TXT
+sprintf( get_field( 'a' ), 1 )
+TXT;
+\$d = acf_get_field( 'field_1' ) ? sprintf( acf_get_field( 'x' ), 1 ) : 0;"
+expect_pass "sprintf inside a string or heredoc, acf_get_field"
+fresh; add index.php "\$m = array( 'a' =>sprintf( get_field( 'a' ), 1 ) );"
+expect_fail "=>sprintf( is a call" 'format string of sprintf()'
+
 # Both starters must pass their own gate.
 for st in starter-theme/__tailwind__ starter-theme/__cinematic__; do
   node "$bin" "$st" > "$tmp/out" 2>&1 || { cat "$tmp/out"; fail "$st fails theme-template-check"; }
