@@ -76,7 +76,7 @@ text goes live only after the client reviews it.
 Resolve the WP-CLI wrapper from the manifest first and use it as `$WP` below:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" get "$2" wp_cli.wrapper' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" wp_cli.wrapper' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 **1. Gather the facts — only recorded ones.** Read the project's `.claude/CLAUDE.md`
@@ -85,7 +85,7 @@ manifest (`store`, `catalog`, …; exit `1` with `unknown key` means the site is
 and the active plugins:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" get "$2" store.tier' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" store.tier' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 $WP plugin list --status=active --field=name
 ```
 
@@ -112,8 +112,8 @@ the theme — `default_lang`, `updated` (today, `YYYY-MM-DD`) and `pages`, each 
 header documents the shape. Run it dry first, then for real:
 
 ```bash
-WP="$WP" bash -c '$WP eval-file "$1/skills/wp-page-run/scripts/legal-pages.php" "$2" dry-run' _ "${CLAUDE_PLUGIN_ROOT}" "$spec"
-WP="$WP" bash -c '$WP eval-file "$1/skills/wp-page-run/scripts/legal-pages.php" "$2"' _ "${CLAUDE_PLUGIN_ROOT}" "$spec"
+WP="$WP" bash -c '$WP eval-file "${1}/skills/wp-page-run/scripts/legal-pages.php" "${2}" dry-run' _ "${CLAUDE_PLUGIN_ROOT}" "$spec"
+WP="$WP" bash -c '$WP eval-file "${1}/skills/wp-page-run/scripts/legal-pages.php" "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" "$spec"
 ```
 
 Per page it prints one JSON line with its `action`:

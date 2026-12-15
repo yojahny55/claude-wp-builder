@@ -28,7 +28,7 @@ site's host to confirm.
 `${PROJECT_PATH}` is not an environment variable the way `${CLAUDE_PLUGIN_ROOT}` beside it is: it is the WordPress project root, the directory holding `.wp-create.json`, and you substitute the real path yourself — the one the user named, or the working directory when they named none — because an empty argument makes the validator print its usage line and exit `1`, which the table below then reads as "stop and report". The path travels as a positional argument, never inside the `-c` string: write it in single quotes, and a path that holds a single quote gets each one written as `'\''`.
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" validate "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" validate "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 | Exit | Meaning | Do |
@@ -62,7 +62,7 @@ A catalog sells nothing: it needs none of them, and its launch is coming soon of
 ## Step 3: Check
 
 ```bash
-bash -c 'node "$1/bin/woo-launch.mjs" "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/woo-launch.mjs" "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 Append ` --url <base-url>` when the operator passed one (the home URL otherwise). This run writes
@@ -88,7 +88,7 @@ exactly** (the host of its home URL, port included when it has one). Never fill 
 and never take "yes" instead.
 
 ```bash
-bash -c 'node "$1/bin/woo-launch.mjs" "$2" --confirm "$3"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' '<typed host>'
+bash -c 'node "${1}/bin/woo-launch.mjs" "${2}" --confirm "${3}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' '<typed host>'
 ```
 
 Same ` --url` as Step 3; append ` --backup-out <dir>` when the operator named where backups go
@@ -118,7 +118,7 @@ What a `refused:` line means:
 ## Step 5: `--revert`
 
 ```bash
-bash -c 'node "$1/bin/woo-launch.mjs" "$2" --revert' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/woo-launch.mjs" "${2}" --revert' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 Puts the store back to coming soon, nothing else — the live keys, Stripe and Turnstile stay as

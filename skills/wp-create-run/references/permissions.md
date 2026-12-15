@@ -11,7 +11,7 @@ bash -c "grep -hE '^user =' /etc/php-fpm.d/*.conf 2>/dev/null || grep -hE '^(use
 Grant it write access via an inherited default ACL:
 
 ```bash
-bash -c 'setfacl -R -m "g:$1:rwX" -m "d:g:$1:rwX" "$2/wp-content"' _ '${WEB_USER}' '${PROJECT_PATH}'
+bash -c 'setfacl -R -m "g:${1}:rwX" -m "d:g:${1}:rwX" "${2}/wp-content"' _ '${WEB_USER}' '${PROJECT_PATH}'
 ```
 
 A plain `chmod -R g+w` is not sufficient: WordPress creates `uploads/<year>/<month>` at runtime under umask 022, so each new month's directory is created mode 755 and uploads break again. The `d:` (default) entry makes every directory created later inherit group write. Capital `X` sets execute on directories only, so uploaded files never become executable.

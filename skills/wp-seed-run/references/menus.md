@@ -138,7 +138,7 @@ the walk reaches it in the demo nav**, between the `add-post` calls of its neigh
 keeps the demo's position; the script appends:
 
 ```bash
-bash -c '$WP eval-file "$1/skills/wp-woocommerce/scripts/store-links.php" menu "$2" "$3" "$4"' _ "${CLAUDE_PLUGIN_ROOT}" '<menu>' '<surface>' '<demo link text>'
+bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/store-links.php" menu "${2}" "${3}" "${4}"' _ "${CLAUDE_PLUGIN_ROOT}" '<menu>' '<surface>' '<demo link text>'
 ```
 
 It adds a `post_type` item whose object is WooCommerce's page (`wc_get_page_id()`), so a

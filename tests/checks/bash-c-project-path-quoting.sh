@@ -24,6 +24,15 @@ if grep -rnE 'bash -c "[^"]*\$\{?(PROJECT_PATH|WEB_USER)' commands skills agents
 $(cat "$tmp/hits")"
 fi
 
+# 1c. Static: no bare $1 in a command file. Claude Code replaces `$<digits>` and `$ARGUMENTS[n]` in
+# a command's text with the words the user typed, before the model reads it: `/wp-audit --report
+# --out dir` turned `node "$1/bin/wp-config.mjs" validate "$2"` into `node "--out/bin/..."`.
+# `${1}` is the same parameter to bash and is left alone. SKILL.md files are expanded the same way.
+if grep -nP '\$\d+(?!\w)' commands/*.md skills/*/SKILL.md >"$tmp/hits"; then
+  fail "write \${1}, not \$1: Claude Code replaces it with the command's arguments:
+$(cat "$tmp/hits")"
+fi
+
 # 2. Behavioral: a stub wp-config.mjs records its argv, one per line.
 mkdir -p "$tmp/plugin/bin"
 cat >"$tmp/plugin/bin/wp-config.mjs" <<'JS'
@@ -45,7 +54,7 @@ while IFS= read -r line; do
   [ "$(sed -n 2p "$tmp/argv")" = "$hostile" ] \
     || fail "script did not receive the path intact: $line (got: $(sed -n 2p "$tmp/argv"))"
   n=$((n + 1))
-done < <(grep -rhE "^bash -c 'node \"\\\$1/bin/wp-config\.mjs\" [a-z-]+ \"\\\$2\"[^']*' _ " commands skills | sort -u)
+done < <(grep -rhE "^bash -c 'node \"\\\$\{?1\}?/bin/wp-config\.mjs\" [a-z-]+ \"\\\$\{?2\}?\"[^']*' _ " commands skills | sort -u)
 [ "$n" -ge 3 ] || fail "only $n wp-config.mjs call shapes exercised"
 
 # 3. Behavioral, the other call shapes: every fixed single-quoted `-c` line that takes the path
@@ -84,7 +93,7 @@ while IFS= read -r line; do
   case $line in
     *"test -f"*) [ "$out" = NOT_FOUND ] || fail "test -f did not see the path intact: $line ($out)" ;;
     *"mkdir -p"*) [ -d "$hostile/wp-content/uploads" ] || fail "mkdir did not use the path intact: $line" ;;
-    *"cd \"\$1\""*) grep -Fxq "PWD:$hostile" "$tmp/argv" || fail "cd did not land in the path: $line" ;;
+    *"cd \"\${1}\""*) grep -Fxq "PWD:$hostile" "$tmp/argv" || fail "cd did not land in the path: $line" ;;
     *setfacl*) grep -Fxq "ARG:g:$webuser:rwX" "$tmp/argv" && grep -Fxq "ARG:$hostile/wp-content" "$tmp/argv" \
          || fail "setfacl args not intact: $line" ;;
     *demo-sections*|*woo-verify*) [ "$(cat "$tmp/argv")" = "ARG:$hostile" ] || fail "node tool path not intact: $line ($(cat "$tmp/argv"))" ;;
@@ -97,7 +106,7 @@ while IFS= read -r line; do
     *) fail "unrecognized call shape, no assertion covers it: $line" ;;
   esac
   m=$((m + 1))
-done < <(grep -rhE "^(WP=\"\\\$WP\" )?bash -c '[^']*\\\$[12][^']*' _ .*(PROJECT_PATH|WEB_USER)" commands skills \
+done < <(grep -rhE "^(WP=\"\\\$WP\" )?bash -c '[^']*\\\$\{?[12][^']*' _ .*(PROJECT_PATH|WEB_USER)" commands skills \
          | grep -v 'wp-config\.mjs' | sort -u)
 [ "$m" -ge 12 ] || fail "only $m non-wp-config call shapes exercised"
 

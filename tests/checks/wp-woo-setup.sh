@@ -23,7 +23,7 @@ dry=$(line_of '^## Step 5: Dry run first' "$cmd"); apply=$(line_of '^## Step 6: 
 [ -n "$dry" ] && [ -n "$apply" ] && [ "$dry" -lt "$apply" ] || fail "$cmd must show the dry run (Step 5) before applying (Step 6)"
 sync=$(line_of 'store-kit-sync.sh' "$cmd")
 [ -n "$sync" ] && [ "$sync" -lt "$dry" ] || fail "$cmd must sync store-kit before the first run of the script"
-grep -Fq "woo-setup.php\" \"\$2\" dry-run' _ " "$cmd" || fail "$cmd does not pass dry-run as a bare word"
+grep -Fq "woo-setup.php\" \"\${2}\" dry-run' _ " "$cmd" || fail "$cmd does not pass dry-run as a bare word"
 if grep -E 'eval-file.*--(dry-run|force)' "$cmd" >/dev/null; then fail "$cmd passes a --flag to eval-file, which WP-CLI refuses"; fi
 if grep -Fq "get '\${PROJECT_PATH}' stripe_" "$cmd"; then fail "$cmd reads a Stripe key into the transcript"; fi
 grep -Fq '| `0` | the store matches the block' "$cmd" || fail "$cmd lost its exit 0 row"
@@ -33,11 +33,11 @@ grep -Fq 'WP_CREATE_STRIPE_TEST_WEBHOOK_SECRET' "$cmd" || fail "$cmd never menti
 # Recording a store block adds the Store tier row to a generated CLAUDE.md block, and validate
 # then exits 1 on drift: Step 3 must regenerate an existing block, or the command fails its gate.
 step3=$(awk '/^## Step 3:/{f=1} /^## Step 4:/{f=0} f' "$cmd")
-grep -Fq 'wp-config.mjs" render-context "$2"' <<<"$step3" \
+grep -Fq 'wp-config.mjs" render-context "${2}"' <<<"$step3" \
   || fail "$cmd Step 3 does not regenerate the generated CLAUDE.md block after recording the store block"
 # store-kit, woo-setup.php and .wp-create.json are host paths: no container engine sees them,
 # so the command reads the environment and stops before the sync, not at plugin activate.
-engine=$(line_of 'get "$2" environment.engine' "$cmd")
+engine=$(line_of 'get "${2}" environment.engine' "$cmd")
 [ -n "$engine" ] && [ "$engine" -lt "$sync" ] && grep -Fq 'store profiles need native WP-CLI' "$cmd" \
   || fail "$cmd must read environment.engine and stop on anything but native before syncing store-kit"
 

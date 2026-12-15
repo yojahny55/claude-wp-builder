@@ -12,7 +12,7 @@ When **every** line is a plugin-list line (`active plugin(s) not in plugins.inst
 `plugin(s) in plugins.installed that are not active`, or `plugin path(s) in code_scope no longer
 on disk`), the owner changed plugins and the manifest still describes this site. That is
 measured fact, not a decision, so **do not ask**: run `refresh` straight away and print one
-line for the report, `Manifest refreshed: <the drift lines>`. Run `bash -c 'node "$1/bin/wp-config.mjs" refresh "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'`: it
+line for the report, `Manifest refreshed: <the drift lines>`. Run `bash -c 'node "${1}/bin/wp-config.mjs" refresh "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'`: it
 re-probes, rewrites `plugins.installed` and `stack` (and the PHP and WordPress versions), drops
 plugins that are gone from disk out of `plugins.installed` and `code_scope`, keeps a
 `.bak-<timestamp>` outside the docroot, regenerates the CLAUDE.md block and validates. Anything
@@ -22,7 +22,7 @@ ask then.
 
 A plugin the operator keeps deactivated on purpose (a security plugin turned off on the local
 copy only) is not drift: record it once with
-`bash -c 'node "$1/bin/wp-config.mjs" keep-inactive "$2" "$3"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' <slug>`
+`bash -c 'node "${1}/bin/wp-config.mjs" keep-inactive "${2}" "${3}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' <slug>`
 after asking (`AskUserQuestion`, default no), since a plugin that fell inactive by accident is
 exactly what this check should surface.
 

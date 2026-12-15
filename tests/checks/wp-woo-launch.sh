@@ -20,9 +20,9 @@ php -l "$php" >/dev/null || fail "$php does not lint"
 
 # The command: gate, check, typed host, never from another command.
 need_token "$cmd" 'argument-hint: "[project-path] [--url <base-url>] [--backup-out <dir>] [--revert]"'
-need_token "$cmd" "bash -c 'node \"\$1/bin/wp-config.mjs\" validate \"\$2\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
-need_token "$cmd" "bash -c 'node \"\$1/bin/woo-launch.mjs\" \"\$2\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
-need_token "$cmd" "bash -c 'node \"\$1/bin/woo-launch.mjs\" \"\$2\" --confirm \"\$3\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}' '<typed host>'"
+need_token "$cmd" "bash -c 'node \"\${1}/bin/wp-config.mjs\" validate \"\${2}\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
+need_token "$cmd" "bash -c 'node \"\${1}/bin/woo-launch.mjs\" \"\${2}\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
+need_token "$cmd" "bash -c 'node \"\${1}/bin/woo-launch.mjs\" \"\${2}\" --confirm \"\${3}\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}' '<typed host>'"
 need_token "$cmd" '**type the site'"'"'s host
 exactly**'
 need_token "$cmd" '**Never run from `/wp-yolo`, nor from any other command.**'

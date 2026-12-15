@@ -40,8 +40,8 @@ other than `native`): it reads the products file and the images from the host.
 Preview first, with the rest of the seed plan (Phase 1.5), then write:
 
 ```bash
-bash -c '$WP eval-file "$1/skills/wp-woocommerce/scripts/product-seed.php" "$2" "$3" dry-run' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' '<products-file>'
-bash -c '$WP eval-file "$1/skills/wp-woocommerce/scripts/product-seed.php" "$2" "$3"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' '<products-file>'
+bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/product-seed.php" "${2}" "${3}" dry-run' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' '<products-file>'
+bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/product-seed.php" "${2}" "${3}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' '<products-file>'
 ```
 
 With `--force-fields`, append `force` to the second call: it overwrites fields the client

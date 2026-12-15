@@ -91,7 +91,7 @@ This approach is storage-format-agnostic and works regardless of how ACF stores 
 `/<slug>/` that no WP Page answers:
 
 ```bash
-bash -c '$WP eval-file "$1/skills/wp-woocommerce/scripts/store-links.php" url "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '<surface>'
+bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/store-links.php" url "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '<surface>'
 ```
 
 `url <surface>: <permalink>`: seed the permalink. `skipped` or `missing`: leave the field's

@@ -70,7 +70,7 @@ code=0; bash bin/store-kit-sync.sh "$p" ../etc >/dev/null 2>&1 || code=$?
 [ "$code" = 1 ] || fail "store-kit-sync accepted a plugin name that is not one of ours (exit $code)"
 
 cmd=commands/wp-woo-setup.md
-need_token "$cmd" 'store-kit-sync.sh" "$2/wp-content/plugins" store-polylang' "$cmd no longer installs store-polylang"
+need_token "$cmd" 'store-kit-sync.sh" "${2}/wp-content/plugins" store-polylang' "$cmd no longer installs store-polylang"
 need_token "$cmd" 'plugin is-active polylang' "$cmd installs store-polylang without asking whether the site runs Polylang"
 need_token "$cmd" 'PLL_WC_BRIDGE' "$cmd no longer reads which bridge runs"
 need_token "$cmd" 'Never deactivate the other one.' "$cmd may deactivate the client's own bridge"

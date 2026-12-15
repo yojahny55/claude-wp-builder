@@ -11,7 +11,7 @@ printed, 1 none matching):
 ```bash
 grep -rlE '<root-class>|<child-ids-or-data-attributes>' demo --include=*.js \
   --exclude=*.min.js --exclude-dir=vendor --exclude-dir=node_modules
-bash -c 'node "$1/bin/demo-scripts.mjs" "$2" --match "$3"' _ "${CLAUDE_PLUGIN_ROOT}" \
+bash -c 'node "${1}/bin/demo-scripts.mjs" "${2}" --match "${3}"' _ "${CLAUDE_PLUGIN_ROOT}" \
   'demo/<page>.html' '<root-class>|<child-ids-or-data-attributes>'
 ```
 
