@@ -1,0 +1,2 @@
+:root { --root: calc(100vw / 120); }
+html { font-size: var(--root); }

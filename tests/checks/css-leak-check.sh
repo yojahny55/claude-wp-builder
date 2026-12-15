@@ -18,19 +18,33 @@ set +e; out=$(node "$tool" "$fx/bad"); code=$?; set -e
 [ "$code" -eq 1 ] || fail "$tool exited $code on $fx/bad, expected 1"
 for want in \
   'FAIL: page-a.css:2 vs page-b.css:2 [collision] .cert: display flex != grid' \
-  'FAIL: page-a.css:6 vs page-b.css:4 [collision] .cert in @media (min-width: 48rem): gap' \
+  'FAIL: page-a.css:6 vs page-b.css:4 [collision] .cert in @media (min-width:768px): gap' \
   'FAIL: page-a.css:8 vs page-b.css:6 [collision] .play: transform' \
+  'FAIL: page-d.css:1 vs page-e.css:1 [collision] .flag: color red !important != red' \
   'WARN: page-a.css:4 vs page-b.css:7 [collision] .crumbs' \
   'page-c.css:3 vs page-c.css:2 [modifier] .page-c .tile (scoped: .page-c) now outranks .tile.is-open' \
   'page-c.css:3 vs page-c.css:4 [modifier] .page-c .tile (scoped: .page-c) now outranks .tile--wide'; do
   grep -Fq "$want" <<<"$out" || fail "$tool missed: $want
 $out"
 done
-[ "$(grep -c '^FAIL: .*\[' <<<"$out")" -eq 5 ] || fail "$tool reported something beyond the five seeded failures:
+[ "$(grep -c '^FAIL: .*\[' <<<"$out")" -eq 6 ] || fail "$tool reported something beyond the six seeded failures:
 $out"
 # .tile:hover ties the scoped base and comes after it; .page-c .card--wide is scoped: neither is a leak.
 grep -Fq '.tile:hover' <<<"$out" && fail "$tool flagged a state that wins by order"
 grep -Fq 'card--wide' <<<"$out" && fail "$tool flagged a scoped modifier"
+
+# A fluid root font-size makes 1rem != 16px: rem and px are different units there, and decimals
+# of the same rem value are still one value. @media spacing is not a difference (a query ignores
+# the root font-size), and an !important modifier is not outranked by a scoped base.
+set +e; out=$(node "$tool" "$fx/bad-fluid"); code=$?; set -e
+[ "$code" -eq 1 ] || fail "$tool exited $code on 1rem vs 16px under a fluid root, expected 1"
+grep -Fq 'padding 1rem != 16px' <<<"$out" || fail "$tool did not compare rem and px as different under a fluid root:
+$out"
+grep -Fq 'root font-size is not 16px' <<<"$out" || fail "$tool did not say the root is fluid"
+set +e; out=$(node "$tool" "$fx/good-fluid"); code=$?; set -e
+[ "$code" -eq 0 ] || fail "$tool flagged 1.17188rem vs 1.171875rem under a fluid root (via a custom property):
+$out"
+grep -Fq 'chip--wide' <<<"$(node "$tool" "$fx/good")" && fail "$tool flagged an !important modifier"
 
 set +e; node "$tool" "$fx/bad" --strict >/dev/null; code=$?; set -e
 [ "$code" -eq 1 ] || fail "$tool --strict exited $code with a warning present, expected 1"

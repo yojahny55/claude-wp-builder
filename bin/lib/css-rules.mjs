@@ -90,6 +90,7 @@ export function parseCss(raw, offset = 0) {
 export function readDecls(body) {
   const decl = {};
   const apply = [];
+  const important = new Set();
   for (const part of body.split(';')) {
     const a = part.trim().match(/^@apply\s+(.+)$/);
     if (a) {
@@ -97,7 +98,11 @@ export function readDecls(body) {
       continue;
     }
     const d = part.match(/^\s*([\w-]+)\s*:\s*([\s\S]+?)\s*$/);
-    if (d) decl[d[1].toLowerCase()] = d[2].replace(/\s*!important\s*$/, '');
+    if (d) {
+      const name = d[1].toLowerCase();
+      decl[name] = d[2].replace(/\s*!\s*important\s*$/i, '');
+      if (/!\s*important\s*$/i.test(d[2])) important.add(name);
+    }
   }
-  return { decl, apply };
+  return { decl, apply, important };
 }

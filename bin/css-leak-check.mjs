@@ -175,40 +175,77 @@ function readSubject(selector) {
 }
 
 // ── declarations ─────────────────────────────────────────────────────────────
-const normValue = (v) =>
-  v
+// `fluid` is true when the root font-size is not the browser's 16px: then 1rem is not 16px and
+// rem and px are different units. Decimals are still normalised, to four places, so a
+// converter's `1.17188rem` equals `1.171875rem`.
+const normValue = (v, fluid) => {
+  let x = v
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/\s*,\s*/g, ',')
     .replace(/\(\s+/g, '(')
-    .replace(/\s+\)/g, ')')
-    // 1rem is 16px: `.125rem`, `0.125rem` and `2px` are one value, and a converter's `1.17188rem`
-    // is `1.171875rem` rounded.
-    .replace(/(?<![\w.])(-?\d*\.?\d+)rem\b/g, (_, n) => `${Math.round(parseFloat(n) * 1600) / 100}px`)
+    .replace(/\s+\)/g, ')');
+  x = fluid
+    ? x.replace(/(?<![\w.])(-?\d*\.?\d+)rem\b/g, (_, n) => `${Math.round(parseFloat(n) * 1e4) / 1e4}rem`)
+    : x.replace(/(?<![\w.])(-?\d*\.?\d+)rem\b/g, (_, n) => `${Math.round(parseFloat(n) * 1600) / 100}px`);
+  return x
     .replace(/(?<![\w.])(-?)0+(?=\.\d)/g, '$1')
-    .replace(/(?<![\w.-])(-?)0(?:px|em|%)(?![\w-])/g, '0')
+    .replace(/(?<![\w.-])(-?)0(?:px|rem|em|%)(?![\w-])/g, '0')
     .trim();
+};
 
-/** property -> value for one rule body; `@apply` is the sorted token set, as one opaque value. */
-function declsOf(body) {
-  const { decl, apply } = readDecls(body);
+/** An at-rule prelude as one string: spacing normalised, rem and em at 16px (media queries ignore the root font-size). */
+const normCtx = (c) =>
+  c
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*:\s*/g, ':')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .replace(/(?<![\w.])(-?\d*\.?\d+)(?:rem|em)\b/g, (_, n) => `${Math.round(parseFloat(n) * 1600) / 100}px`)
+    .replace(/(?<![\w.])(-?)0+(?=\.\d)/g, '$1');
+
+/** property -> value for one rule body, with ` !important` kept; `@apply` is the sorted token set, as one opaque value. */
+function declsOf(body, fluid) {
+  const { decl, apply, important } = readDecls(body);
   const out = {};
-  for (const [k, v] of Object.entries(decl)) out[k] = normValue(v);
+  for (const [k, v] of Object.entries(decl)) out[k] = normValue(v, fluid) + (important.has(k) ? ' !important' : '');
   if (apply.length) out['@apply'] = [...new Set(apply)].sort().join(' ');
   return out;
 }
 
+/** True unless every font-size on html or :root is absent, 100%, 16px or 1rem (a custom property is resolved). */
+function rootIsFluid(files) {
+  const vars = {};
+  const sizes = [];
+  for (const file of files)
+    for (const r of parseCss(readFileSync(file.path, 'utf8'))) {
+      if (!splitList(r.selector).some((x) => /^(html|:root)(?![\w-])/i.test(x.trim()) && !/[\s>+~]/.test(x.trim().replace(/\([^)]*\)/g, '')))) continue;
+      const { decl } = readDecls(r.body);
+      for (const [k, v] of Object.entries(decl)) {
+        if (k.startsWith('--')) vars[k] = v.trim();
+        else if (k === 'font-size') sizes.push(v.trim());
+      }
+    }
+  const plain = (v, depth = 0) => {
+    const m = v.match(/^var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)$/);
+    if (m) return depth < 5 && (m[1] in vars ? plain(vars[m[1]], depth + 1) : m[2] !== undefined && plain(m[2].trim(), depth + 1));
+    return /^(100%|16px|1rem|1em|medium)$/i.test(v);
+  };
+  return !sizes.every((v) => plain(v));
+}
+
 // ── collect ──────────────────────────────────────────────────────────────────
 const SKIP_AT = /^@(font-face|keyframes|-webkit-keyframes|property|counter-style|page)\b/i;
-const ctxKey = (ctx) => ctx.filter((c) => !/^@layer\b/i.test(c)).join(' | ');
+const ctxKey = (ctx) => ctx.filter((c) => !/^@layer\b/i.test(c)).map(normCtx).join(' | ');
 
-function collect(files) {
+function collect(files, fluid) {
   const entries = [];
   for (const file of files) {
     const text = readFileSync(file.path, 'utf8');
     for (const r of parseCss(text)) {
       if (r.ctx.some((c) => SKIP_AT.test(c))) continue;
-      const decls = declsOf(r.body);
+      const decls = declsOf(r.body, fluid);
       if (!Object.keys(decls).length) continue;
       const line = text.slice(0, r.start).split('\n').length;
       for (const sel of splitList(r.selector)) {
@@ -284,6 +321,8 @@ function findModifiers(entries) {
         const c = cmpSpec(base.spec, m.spec);
         if (c < 0 || (c === 0 && base.line < m.line)) continue;
         for (const prop of Object.keys(m.decls)) {
+          // An !important modifier wins whatever the base's specificity is.
+          if (m.decls[prop].endsWith(' !important')) continue;
           if (!(prop in base.decls) || base.decls[prop] === m.decls[prop]) continue;
           found.push({ kind: 'modifier', key: m.selector, ctx: m.ctx, prop, a: base, b: m });
         }
@@ -310,7 +349,8 @@ function main() {
     return BASE_NAME.test(name) || BASE_DIR.test(f.rel) || o.base.some((b) => f.rel.includes(b));
   };
 
-  const entries = collect(files);
+  const fluid = rootIsFluid(files);
+  const entries = collect(files, fluid);
   const seen = new Set();
   const findings = [...findCollisions(entries, isBase), ...findModifiers(entries)].filter((f) => {
     const k = [f.kind, f.key, f.ctx, f.prop, f.a.file.rel, f.a.line, f.b.file.rel, f.b.line].join('\0');
@@ -337,6 +377,7 @@ function main() {
       JSON.stringify(
         {
           files: files.length,
+          fluid_root: fluid,
           findings: lines.map((g) => ({
             level: g.level,
             kind: g.kind,
@@ -363,6 +404,7 @@ function main() {
           `FAIL: ${where(g.a)} vs ${where(g.b)} [modifier] ${g.a.selector} (${scopeOf(g.a)}) now outranks ${g.b.selector}${ctx}: ${diff(g)}. Scope the modifier under the same page class as its base`
         );
     }
+    if (fluid) console.log('NOTE: the root font-size is not 16px (fluid or custom): rem and px are compared as different units');
     const warns = lines.length - fails;
     if (fails) console.log(`FAIL: ${fails} finding(s)${warns ? `, ${warns} warning(s)` : ''}`);
     else console.log(`PASS: css-leak-check (${files.length} file(s))${warns ? `, ${warns} warning(s)` : ''}`);

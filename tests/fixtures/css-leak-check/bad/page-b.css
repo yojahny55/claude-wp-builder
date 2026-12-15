@@ -1,6 +1,6 @@
 /* page B: its own meaning of the same classes, also bare */
 .cert { display: grid; gap: 1rem; }
-@media (min-width: 48rem) {
+@media (min-width:48rem) {
   .cert { gap: 3rem; }
 }
 .play { width: 64px; transform: translateY(2.7rem); }

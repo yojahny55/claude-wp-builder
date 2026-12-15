@@ -11,3 +11,7 @@
   `css-contour-lint.mjs` into `bin/lib/css-rules.mjs` so both lints share it, and `wp-tailwind`
   now says to write page-specific rules under the page's body class, with their modifiers,
   from the first line.
+  Values compare as written apart from decimals: rem and px are one unit only while the root
+  font-size is the browser's 16px (a fluid root is detected, including through a custom
+  property, and reported); media queries always count rem at 16px; `!important` is part of
+  the value and an `!important` modifier is never reported as outranked.

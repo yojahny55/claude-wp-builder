@@ -9,3 +9,5 @@
 .page-a .tile:hover { padding: 3rem; }
 .hero { padding: 0.5rem; }
 @media (min-width: 48rem) { .hero { padding: 1rem; } }
+.page-a .chip { padding: 2rem; }
+.chip--wide { padding: 1rem !important; }
