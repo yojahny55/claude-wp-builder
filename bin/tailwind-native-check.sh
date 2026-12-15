@@ -183,9 +183,12 @@ if [ -d "$theme/assets/css/src" ]; then
       $css =~ s{/\*.*?\*/}{}gs;
       while ($css =~ /([^{}]*)\{([^{}]*)\}/g) {
         my ($sel, $body) = ($1, $2); my $root = 0;
+        $sel =~ s/^.*;//s;                          # an @import/@plugin/@source statement before the rule
+        1 while $sel =~ s/\([^()]*\)//g;            # :has(.a .b, .c) -> :has
+        $sel =~ s/\[[^\]]*\]//g;                    # [lang="es"] -> nothing
         for my $one (split /,/, $sel) { $one =~ s/^\s+|\s+$//g; $root = 1 if $one =~ /^(?:html|:root)(?:[.#\[:][^\s>+~]*)*$/; }
         next unless $root;
-        if ($body =~ /font-size\s*:[^;]*calc\(\s*(?:$vw\s*[\/*]\s*$num|$num\s*\*\s*$vw)\s*\)/i) { $seen{$f} = 1; }
+        if ($body =~ /(?<![-\w])font-size\s*:[^;]*calc\(\s*(?:$vw\s*[\/*]\s*$num|$num\s*\*\s*$vw)\s*\)/i) { $seen{$f} = 1; }
       }
     }
     print join(",", sort keys %seen);' | sed "s#$theme/##g")

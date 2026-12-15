@@ -377,4 +377,13 @@ expect_fail fluid_dark 'root font-size is a bare calc' 'html.dark is the root'
 rootcss fluid_attr '@media (width < 48rem) {html[lang=es]{font-size:calc(100vw / 24.375)}}'
 expect_fail fluid_attr 'root font-size is a bare calc' 'html[lang=es] right after the { of an @media is the root'
 
+rootcss fluid_after_at '@source "../x";
+html { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_after_at 'root font-size is a bare calc' 'a root rule right after a statement at-rule (@import, @plugin, @source) is still the root'
+rootcss fluid_has 'html:has(.a .b, .c) { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_has 'root font-size is a bare calc' 'spaces and commas inside :has() do not make html a descendant selector'
+rootcss fluid_propname ':root { --root-font-size: calc(100vw / 24.375); --font-size: calc(100vw / 24); }
+html { font-size: var(--root-font-size); }'
+expect_pass fluid_propname 'a custom property whose name ends in font-size is the fix, not the defect'
+
 echo PASS
