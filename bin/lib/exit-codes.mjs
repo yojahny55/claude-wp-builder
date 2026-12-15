@@ -69,6 +69,13 @@ export const TOOLS = {
     1: 'findings',
     2: 'usage',
   },
+  'css-leak-check.mjs': {
+    0: 'no failing rule (warnings, if any, are printed; --help)',
+    1: 'a class rule collides across files or outranks its own modifier (--strict: warnings too)',
+    2: 'could not measure: no .css source under the directories',
+    3: 'crash',
+    64: 'usage',
+  },
   'decision-sheet.mjs': {
     0: 'ok',
     1: '--parse: no DECISION line parsed, or a line was dropped',

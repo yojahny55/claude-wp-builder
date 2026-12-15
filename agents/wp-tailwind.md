@@ -361,6 +361,14 @@ TRUTH, not inspiration. Your job is to COPY, not re-author.**
    it spans two or more blocks, so no single block's name can honestly carry it, and
    a `<block>__` name there would be a lie that the next section agent then collides
    with. The two namespaces cannot overlap, which is the point.
+6. **Scope page-specific rules under the page's body class, with their modifiers.** All
+   `components/*.css` compile into one bundle, so a bare `.cert { }` written for one page
+   applies to every page, and a demo gives each page its own meaning of `.crumbs`, `.intro`,
+   `.play`. A rule that belongs to one page is written as `.page-<slug> .cert { }` (or nested
+   in `.page-<slug> { }`) from the first line. Its modifiers and states (`.cert--2`,
+   `.cert.is-open`, `.cert:hover`) go under the same scope: scoping only the base raises its
+   specificity above its own modifiers. Only a rule every page shares stays bare, in a shared
+   component file. `bin/css-leak-check.mjs` checks it.
 
 ### Never
 

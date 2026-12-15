@@ -1,0 +1,7 @@
+/* page C: the base was scoped, its modifier and its state were not */
+.tile.is-open { color: #c00; }
+.page-c .tile { padding: 2rem; color: #111; }
+.tile--wide { padding: 1rem; }
+.tile:hover { padding: 3rem; }
+.page-c .card { padding: 1rem; }
+.page-c .card--wide { padding: 2rem; }

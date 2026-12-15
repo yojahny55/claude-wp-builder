@@ -593,6 +593,7 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `wp-env-setup.sh` | System-level setup behind `/wp-create` — vhosts, SSL, hosts entries |
 | `demo-verify.mjs` | The browser walk behind `/wp-demo-verify` and craft mode's probe — Chromium plus an existing Firefox |
 | `css-contour-lint.mjs` | Static companion to `demo-verify.mjs` — CSS that renders differently across engines |
+| `css-leak-check.mjs` | Static check of a theme's component CSS sources: a class rule that reaches another page, or a scoped base that outranks its own modifiers |
 | `composition-preview.mjs` · `composition-gate.sh` | Render and gate the craft composition library |
 | `image-gen.mjs` | Fills a craft demo's image slots from a client file or a generation API, cached so a plate is never billed twice |
 | `tailwindify-parity.mjs` | Computed-style comparison proving a Tailwind conversion lost no declaration |

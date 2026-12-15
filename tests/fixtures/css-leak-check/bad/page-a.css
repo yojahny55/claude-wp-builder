@@ -1,0 +1,8 @@
+/* page A: bare class rules that every other page also receives */
+.cert { display: flex; gap: 1rem; }
+.cert img { height: 2rem; }
+.crumbs { margin-bottom: 1rem; }
+@media (min-width: 48rem) {
+  .cert { gap: 2rem; }
+}
+.play { width: 4rem; transform: translateY(0); }

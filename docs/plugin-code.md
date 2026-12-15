@@ -29,6 +29,8 @@ load-bearing gates rather than helpers:
 - `wp-config.mjs` — the single definition of a valid `.wp-create.json`.
 - `demo-verify.mjs` — the browser walk behind `/wp-demo-verify` and craft mode's probe,
   Chromium plus an existing Firefox; `css-contour-lint.mjs` is its static cross-engine companion.
+- `css-leak-check.mjs` — the parity gate's CSS collision scan: the same class defined in two
+  component files with different values, where one of them is not scoped to its page.
 - `tailwindify-parity.mjs` — computed-style comparison during CSS conversion.
 - `image-gen.mjs` — the image generator and its cost/key handling.
 - `composition-preview.mjs` — renders `skills/wp-demo-craft/compositions/` previews.
