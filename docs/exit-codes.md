@@ -98,6 +98,16 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | 1 | findings |
 | 2 | usage |
 
+### `css-leak-check.mjs`
+
+| Code | Meaning |
+|---|---|
+| 0 | no failing rule (warnings, if any, are printed; --help) |
+| 1 | a class rule collides across files or outranks its own modifier (--strict: warnings too) |
+| 2 | could not measure: no .css source under the directories |
+| 3 | crash |
+| 64 | usage |
+
 ### `decision-sheet.mjs`
 
 | Code | Meaning |
