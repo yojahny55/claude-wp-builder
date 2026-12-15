@@ -34,7 +34,7 @@ load-bearing gates rather than helpers:
 - `tailwindify-parity.mjs` — computed-style comparison during CSS conversion.
 - `image-gen.mjs` — the image generator and its cost/key handling.
 - `composition-preview.mjs` — renders `skills/wp-demo-craft/compositions/` previews.
-- `theme-template-check.mjs` — the ABSPATH, compiled-class and widget-script gate behind
+- `theme-template-check.mjs` — the ABSPATH, compiled-class, widget-script and PHP-trap gate behind
   `/wp-finalize` Check 4 and the practices audit.
 - `link-sweep.mjs` — the audits' link sweep, with the 4-in-flight cap, sampling, clone-origin
   and CDN-challenge rules built in.
