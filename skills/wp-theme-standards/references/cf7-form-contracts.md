@@ -22,29 +22,38 @@ form whose demo requires that choice is accepted with the value empty.
 How CF7 validates: `Submission::validate()` runs the SWV schema, then
 `apply_filters( "wpcf7_validate_{$type}", $result, $tag )` for every tag, so the filter for a
 hidden tag is `wpcf7_validate_hidden` (verified in `includes/submission.php`; the hidden module
-registers none). Use it. Do **not** add a SWV `required` rule for the field with
-`wpcf7_swv_create_rule()`: the schema is also sent to the browser, which collects values only
-from controls inside a `.wpcf7-form-control-wrap`, and a `[hidden]` tag renders no wrap, so the
-rule would fail on every submit in the browser and the form could never be sent. The filter runs
-on the server only.
+registers none). Use it. A `[hidden]` tag renders no `.wpcf7-form-control-wrap`, so CF7's script
+has nowhere to show a per-field message for it (verified in `includes/js/index.js`: the script's
+only call to `wpcf7.validate` is on `change` of a control inside a
+`.wpcf7-form-control-wrap[data-name]`; a submit goes straight to the server). The server filter
+is the hook CF7 runs for each tag, and the visible control shows the error itself (below).
 
 Seeded in the theme (the seeder of `inc/seed/cf7.php` is not the place: the filter must run on
 every request), in `inc/cf7.php`:
 
 ```php
-/** Names of the [hidden] tags whose demo control is required. */
+/**
+ * The [hidden] tags whose demo control is required: name => allowed values, or null for any
+ * non-empty value. List the demo's options (country codes, area slugs) so a posted value that
+ * is not one of them is refused too.
+ */
 function prefix_cf7_required_hidden_fields() {
-    return array( 'your-country', 'your-area' ); // the names this form really has
+    return array(
+        'your-country' => array( 'DK', 'ES', 'FR' ), // the options the demo's listbox really has
+        'your-area'    => null,
+    );
 }
 
 function prefix_cf7_validate_hidden( $result, $tag ) {
-    if ( ! in_array( $tag->name, prefix_cf7_required_hidden_fields(), true ) ) {
+    $fields = prefix_cf7_required_hidden_fields();
+    if ( ! array_key_exists( $tag->name, $fields ) ) {
         return $result;
     }
     // phpcs:ignore WordPress.Security.NonceVerification.Missing -- CF7 verifies the request before validating.
     $raw   = isset( $_POST[ $tag->name ] ) ? wp_unslash( $_POST[ $tag->name ] ) : '';
     $value = is_scalar( $raw ) ? trim( (string) $raw ) : '';
-    if ( '' === $value ) {
+    $allowed = $fields[ $tag->name ];
+    if ( '' === $value || ( null !== $allowed && ! in_array( $value, $allowed, true ) ) ) {
         $result->invalidate( $tag, wpcf7_get_message( 'invalid_required' ) );
     }
     return $result;
@@ -142,9 +151,12 @@ pushed, never in the seeder alone. The only legitimate difference is the privacy
 grep -ohE '\[(text|email|tel|url|textarea)\*? [^]]*\]' cf7/form-*.html | grep -v 'maxlength:'
 $WP post meta get <form-id> _form | grep -oE '\[(text|email|tel|url|textarea)\*? [^]]*\]' | grep -v 'maxlength:'
 
-# 3. the consent line of each language links to that language's page
-$WP post meta get <form-id> _form | grep -oE '\[acceptance[^]]*\].*\[/acceptance\]' | grep -c '<a href="https\?://'   # 1
-$WP eval 'echo prefix_cf7_privacy_url("es"), "\n", prefix_cf7_privacy_url("en"), "\n";'   # each URL appears in its form's line
+# 3. each language's form carries exactly that language's privacy URL (same esc_url on both sides; prints OK or the mismatch)
+for pair in "<form-id-es> es" "<form-id-en> en"; do set -- $pair
+  want=$($WP eval 'echo esc_url( prefix_cf7_privacy_url( "'$2'" ) );')
+  got=$($WP post meta get $1 _form | grep -oE '\[acceptance[^]]*\].*\[/acceptance\]' | grep -oE 'href="[^"]*"' | sed -E 's/^href="(.*)"$/\1/')
+  [ -n "$want" ] && [ "$want" = "$got" ] && echo "OK $2 $want" || echo "MISMATCH $2 want=[$want] got=[$got]"
+done
 
 # 4. file and live form agree, privacy URL aside (must print nothing)
 diff <($WP post meta get <form-id> _form | sed -E 's#<a href="[^"]*"#<a href="{{privacy_url}}"#') \

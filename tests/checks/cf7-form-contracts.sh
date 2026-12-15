@@ -3,8 +3,8 @@
 #  a. a demo listbox (button + role=listbox) reaches CF7 as a [hidden] tag, which cannot be
 #     required, so the form was sent with an empty country/area the demo requires. CF7 runs
 #     `wpcf7_validate_{$type}` for every tag (includes/submission.php), so the fix is
-#     wpcf7_validate_hidden, not a SWV rule (the browser collects only values inside a
-#     .wpcf7-form-control-wrap, which a hidden tag lacks, so a SWV rule would fail every submit);
+#     wpcf7_validate_hidden, the hook CF7 runs for each tag (a hidden tag has no
+#     .wpcf7-form-control-wrap, so CF7 shows no per-field message for it);
 #  b. text, email, tel and textarea tags shipped with no maxlength;
 #  c. the consent line was plain text instead of a link to the privacy policy of its language;
 #  d. the cf7/*.html files and the seeded form drifted on both.
@@ -21,11 +21,14 @@ grep -Fq 'references/cf7-form-contracts.md' "$a" || fail "$a does not send the a
 grep -Fq 'cf7-form-contracts.md' skills/wp-theme-standards/SKILL.md || fail "wp-theme-standards does not list the reference"
 grep -Fq 'wpcf7_validate_hidden' "$a" || fail "$a does not name the wpcf7_validate_hidden filter"
 grep -Fq "wpcf7_get_message( 'invalid_required' )" "$r" || fail "$r does not return the form's invalid_required message"
-grep -Fq 'SWV `required` rule' "$a" || fail "$a does not warn off a SWV required rule for a hidden tag"
+grep -Fq 'no `.wpcf7-form-control-wrap`' "$a" || fail "$a does not say why the visible control must show the error"
+grep -Eiq 'fail(s)? (it )?on every submit' "$a" "$r" "changes/cf7-hidden-required-maxlength.fixed.md" && fail "a false claim is back: CF7 does not validate on submit in the browser"
+grep -Fq 'strict `in_array`' "$a" || fail "$a does not say the allowed values are matched strictly"
+grep -Fq 'MISMATCH' "$r" || fail "proof 3 does not compare the exact privacy URL per language"
 grep -Fq 'No `[text]`, `[email]`, `[tel]`, `[url]` or `[textarea]` tag without `maxlength:N`' "$a" || fail "$a lacks the maxlength rule"
 grep -Fq 'links to the privacy policy page of that form' "$a" || fail "$a lacks the consent link rule"
 grep -Fq "grep -v 'maxlength:'" "$a" || fail "the final validation does not prove maxlength with a grep"
-grep -Fq 'prefix_cf7_privacy_url()' "$a" || fail "the final validation does not prove the consent URL per language"
+grep -Fq 'esc_url( prefix_cf7_privacy_url( <lang> ) )' "$a" || fail "the final validation does not prove the consent URL per language"
 grep -Fq 'wpcf7_validate_hidden' <(sed -n '/^## Final validation/,$p' "$a") || fail "the final validation does not prove the hidden filter"
 
 # The shipped examples follow the rules (both directions: the proof grep must find none).
@@ -53,6 +56,8 @@ $cases = array(
   array('your-country', array(), true), array('your-country', array('your-country' => '  '), true),
   array('your-country', array('your-country' => array('x')), true), array('your-country', array('your-country' => 'DK'), false),
   array('your-other', array(), false),
+  array('your-country', array('your-country' => 'XX'), true), array('your-country', array('your-country' => 'ES'), false),
+  array('your-country', array('your-country' => '0'), true), array('your-area', array('your-area' => 'anything'), false),
 );
 foreach ($cases as $i => $c) {
   $_POST = $c[1]; $res = new R();

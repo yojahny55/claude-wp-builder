@@ -69,9 +69,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-theme-standards/references/cf7-form-contra
 - **A custom listbox becomes `[hidden]`, and a hidden tag cannot be required.** Every hidden
   tag whose demo control is required is listed in `prefix_cf7_required_hidden_fields()` and
   validated by a `wpcf7_validate_hidden` filter that calls
-  `$result->invalidate( $tag, wpcf7_get_message( 'invalid_required' ) )` on an empty value; the
-  visible button shows the error (`aria-invalid`, message) from the `wpcf7invalid` event. Do not
-  use a SWV `required` rule for it: the browser would fail it on every submit.
+  `$result->invalidate( $tag, wpcf7_get_message( 'invalid_required' ) )` on an empty value or one
+  outside the listed allowed values (`name => array|null`, strict `in_array`); the
+  visible button shows the error (`aria-invalid`, message) from the `wpcf7invalid` event. A hidden tag has
+  no `.wpcf7-form-control-wrap`, so CF7 shows no per-field message for it; the filter is the
+  hook CF7 runs for each tag.
 - **Every `[text]`, `[email]`, `[tel]`, `[url]` and `[textarea]` tag carries `maxlength:N`**:
   100 for names, 150 subject, 254 email, 30 tel, 2048 url, 2000 message, unless the demo's own
   `maxlength` says otherwise.
@@ -672,9 +674,9 @@ something it should not:
 
 - `maxlength`: the `grep ... | grep -v 'maxlength:'` pair over `cf7/form-*.html` and the live
   `_form` prints nothing (rule 16).
-- consent: the live `_form` of each language has exactly one `<a href="https://` inside its
-  `[acceptance]` line, equal to that language's `prefix_cf7_privacy_url()` (rule 17), and the
+- consent: the proof-3 loop prints `OK` for every language: the `href` inside the `[acceptance]`
+  line equals `esc_url( prefix_cf7_privacy_url( <lang> ) )` exactly (rule 17); and the
   `diff` of file against live form, privacy URL aside, prints nothing.
 - hidden: when the form has a `[hidden]` tag the demo requires, the `wp eval` with an empty
-  `$_POST` prints that tag's name in the invalid list (rule 15); `grep -rn wpcf7_validate_hidden
+  `$_POST` prints that tag's name in the invalid list (rule 15), and a value outside its allowed list is refused too; `grep -rn wpcf7_validate_hidden
   <theme-dir>/inc` finds the filter.
