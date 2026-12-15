@@ -18,6 +18,8 @@
  *                     confirmed that host this run; UNMEASURED otherwise
  *       external      any other http(s) host
  *       fragment      `#…` pointing at the page it is on: reported, never requested
+ *       placeholder   exactly `#`, or javascript:void(0)/javascript:; -- a link to nowhere, unless
+ *                     a script handles it: reported, never requested
  *       skipped       mailto:, tel:, javascript: and other non-http schemes
  *   - redirects are followed by hand, at most 5 hops, and every target is checked before it is
  *     requested: the clone-origin host is refused without --follow-clone-origin, link-local and
@@ -60,7 +62,7 @@
  *
  * Output: JSON on stdout, `{ summary, results }`. Each result carries `url`, `class`,
  * `status` (HTTP code or null), `final` (after redirects), `verdict`
- * (ok | broken | redirect | unmeasured | fragment | skipped), `reason` and `pages`.
+ * (ok | broken | redirect | unmeasured | fragment | placeholder | skipped), `reason` and `pages`.
  *
  * exit 0 = sweep ran (findings are in the JSON), 2 = usage, 4 = --stop-on-block stopped it.
  */
@@ -151,6 +153,7 @@ function pageKey(o, page) {
 function classify(o, href, page) {
   let base = o.siteUrl;
   if (page) { try { base = new URL(page, o.siteUrl); } catch { /* malformed page column: resolve against the site */ } }
+  if (/^(#|javascript:\s*(void\(?\s*0\s*\)?)?\s*;?)$/i.test(href)) return { key: `placeholder:${href}`, class: 'placeholder', url: href };
   if (/^#/.test(href)) return { key: `fragment:${base.href}${href}`, class: 'fragment', url: href };
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:/i.test(href)) {
     return { key: `skipped:${href}`, class: 'skipped', url: href };
@@ -311,6 +314,7 @@ async function main() {
   const order = [...all].sort((x, y) => isShared(x) - isShared(y));
   for (const r of order) {
     if (r.class === 'fragment') { Object.assign(r, { verdict: 'fragment', status: null, reason: 'resolves to the page it is on' }); continue; }
+    if (r.class === 'placeholder') { Object.assign(r, { verdict: 'placeholder', status: null, reason: 'the href names no target: a broken link unless a script handles the click' }); continue; }
     if (r.class === 'skipped') { Object.assign(r, { verdict: 'skipped', status: null, reason: r.bad ? 'unparseable href' : 'not an http(s) link' }); continue; }
     if (r.class === 'clone-origin' && !o.followClone) {
       Object.assign(r, { verdict: 'unmeasured', status: null,

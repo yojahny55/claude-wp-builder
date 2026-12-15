@@ -204,7 +204,8 @@ matches nothing the suite emits and both copies survive into the report.
 When you cannot follow them all, report `UNMEASURED` with the remaining count and why
 (sampled, budget, clone-origin, challenged). Never infer a
 link is fine because the target exists in the template hierarchy — a `href="#"` left in a
-menu resolves to the same page and is exactly what this catches.
+menu resolves to the same page and is exactly what this catches. The sweep gives it the verdict
+`placeholder`: report it under `UX-014` unless the element is a control a script handles.
 
 **`UX-006` — count rendered characters, per breakpoint.** Not the CSS, not the container
 width: the characters actually on each line, at mobile, tablet and desktop, reporting the

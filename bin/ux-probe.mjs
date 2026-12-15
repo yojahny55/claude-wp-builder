@@ -199,6 +199,9 @@ function domProbes(collectLinks) {
     if (lineLength.length >= 300) { lineLengthTruncated = true; break; }
     const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
     if (text.length < 60 || !visible(el)) continue;
+    // A menu entry is not a line of reading, and a block that holds paragraphs of its own (a card
+    // in an <li>) adds up columns that sit side by side: its paragraphs are measured themselves.
+    if (el.closest('nav, [role="navigation"]') || (el.tagName !== 'P' && el.querySelector('p, li, dd'))) continue;
     // Text nodes only: a Range over the element also returns the boxes of inline elements
     // (a link, a <strong>), which would count their width twice on their line.
     const lines = new Map();
@@ -274,7 +277,16 @@ function domProbes(collectLinks) {
     if (!(f.required || f.getAttribute('aria-required') === 'true') || !visible(f)) continue;
     const label = (f.id && document.querySelector(`label[for="${CSS.escape(f.id)}"]`)) || f.closest('label');
     const text = label ? label.textContent : (f.getAttribute('placeholder') || '');
-    const marked = /\*|required|obligatori|requerid/i.test(text || '');
+    const mark = /\*|required|obligatori|requerid/i;
+    // The mark can sit in a caption that is not the <label>: an upload field whose <label> is the
+    // button. Only aria-labelledby and label-like elements of the block that holds this field
+    // alone are read, and only visible ones, so a hidden "required" error message is no mark.
+    const captions = (f.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id));
+    let box = f.parentElement;
+    const alone = (n) => n && n.tagName !== 'FORM' && n.querySelectorAll('input:not([type="hidden"]), select, textarea').length === 1;
+    while (alone(box) && alone(box.parentElement)) box = box.parentElement;
+    if (alone(box)) captions.push(...box.querySelectorAll('label, [class*="label" i], [id*="label" i]'));
+    const marked = mark.test(text || '') || captions.some((c) => c && visible(c) && mark.test(c.textContent));
     required.push({ selector: path(f), name: f.name || f.id, label: (text || '').trim().slice(0, 60), marked });
   }
 
