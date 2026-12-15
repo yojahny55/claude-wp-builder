@@ -179,17 +179,53 @@ function hitTestPage(selector) {
     return null;
   };
 
+  // Cut away by an overflow:hidden or clip ancestor: the visitor cannot scroll there, but
+  // scrollIntoView() can, so this is asked before anything scrolls.
+  const clipped = (el) => {
+    let { left, right, top, bottom } = el.getBoundingClientRect();
+    const cuts = (v) => v === 'hidden' || v === 'clip';
+    const scrolls = (v) => v === 'auto' || v === 'scroll';
+    let pos = getComputedStyle(el).position;
+    for (let n = up(el); n && pos !== 'fixed'; n = up(n)) {
+      if (n.nodeType !== 1) continue;
+      const cs = getComputedStyle(n);
+      if (n === document.body || n === document.documentElement) {
+        // Clips at the viewport, sideways; a vertical lock is a modal's, not a parked control.
+        if (cuts(cs.overflowX) && (right + scrollX <= 0 || left + scrollX >= innerWidth)) return true;
+        continue;
+      }
+      if (cs.display === 'contents' || cs.display === 'inline') continue; // overflow does not apply
+      // An absolute box is clipped only from its containing block up.
+      if (pos === 'absolute' && cs.position === 'static' && cs.transform === 'none') continue;
+      const c = n.getBoundingClientRect();
+      if (cuts(cs.overflowX) && (right <= c.left || left >= c.right)) return true;
+      if (cuts(cs.overflowY) && (bottom <= c.top || top >= c.bottom)) return true;
+      // The visitor can bring the control into a scroller: from here up, what must be in reach
+      // is the scroller itself.
+      if (scrolls(cs.overflowX)) ({ left, right } = c);
+      if (scrolls(cs.overflowY)) ({ top, bottom } = c);
+      pos = cs.position;
+    }
+    return false;
+  };
+
   const list = collect(document, []).filter((el) =>
     visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !inRunningText(el));
   const out = { tested: 0, rescued: [], failing: [], unmeasured: [], blocked_by: [], unprobed: 0,
     iframes: document.querySelectorAll('iframe').length };
   if (out.iframes) out.unmeasured.push({ selector: 'iframe', reason: `${out.iframes} iframe(s): their controls are not tested` });
   const pendingFail = [];
+  // For the whole list first: testing one control moves the boxes around the next.
+  const outOfReach = new Set(list.filter(clipped));
   for (const el of list) {
     const b = el.getBoundingClientRect();
     if (!selector && b.width >= MIN && b.height >= MIN) continue;
     out.tested++;
     const box = { w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 };
+    if (outOfReach.has(el)) {
+      out.unmeasured.push({ selector: path(el), box, reason: 'clipped by an overflow:hidden ancestor (a closed drawer, a slide out of view)' });
+      continue;
+    }
     // Parked is what scrolling cannot bring in. The box is read after scrolling to the control:
     // before that it depends on where the previous control left the page.
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });

@@ -125,4 +125,17 @@ run 2 --pages /hostcover/ --viewports desktop
 j "const P=r.pages[0];if(P.failing.length||P.blocked_by.length!==1||!/cookie-banner/.test(P.blocked_by[0].cover)){console.log(JSON.stringify(P));process.exit(1)}" \
   || fail "an overlay that is a shadow host was not recognised"
 
+# 10. A closed drawer clipped by overflow:hidden is out of reach, though a script can scroll it
+# into view: unmeasured. An overflow:auto row is scrolled by the visitor: measured.
+run 1 --pages /drawer/ --viewports desktop,mobile
+j "for(const P of r.pages){const f=P.failing.map(x=>x.selector).join(),u=P.unmeasured.map(x=>x.selector).join();if(/#d\d/.test(f)||!['#d1','#d2','#d3'].every(i=>u.includes(i))||!['#r1','#r2','#r3'].every(i=>f.includes(i))){console.log(JSON.stringify(P));process.exit(1)}}" \
+  || fail "a drawer clipped by overflow:hidden was measured, or a scrollable row was not"
+
+# 11. Clipped means out of the visitor's reach, and nothing else: a far item of a scroller inside
+# an overflow:hidden wrapper, a control whose wrapper moved while its neighbour was tested and a
+# control under display:contents are all measured.
+run 1 --pages /reach/ --viewports desktop,mobile
+j "for(const P of r.pages){const f=P.failing.map(x=>x.selector).join(),u=P.unmeasured.map(x=>x.selector).join();if(!['#c1','#c2','#c3','#edge','#near','#k1'].every(i=>f.includes(i))||!u.includes('#d9')||f.includes('#d9')){console.log(JSON.stringify(P));process.exit(1)}}" \
+  || fail "a reachable small control was set aside as clipped, or one in a closed drawer was not"
+
 echo PASS
