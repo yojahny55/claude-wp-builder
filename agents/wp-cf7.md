@@ -70,7 +70,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-theme-standards/references/cf7-form-contra
   tag whose demo control is required is listed in `prefix_cf7_required_hidden_fields()` and
   validated by a `wpcf7_validate_hidden` filter that calls
   `$result->invalidate( $tag, wpcf7_get_message( 'invalid_required' ) )` on an empty value or one
-  outside the listed allowed values (`name => array|null`, strict `in_array`); the
+  outside the listed allowed values (`name => array|null`, strict `in_array`). Those values are
+  what the demo's listbox script writes into the field (its `data-value` codes), never its visible labels; the
   visible button shows the error (`aria-invalid`, message) from the `wpcf7invalid` event. A hidden tag has
   no `.wpcf7-form-control-wrap`, so CF7 shows no per-field message for it; the filter is the
   hook CF7 runs for each tag.
@@ -678,5 +679,6 @@ something it should not:
   line equals `esc_url( prefix_cf7_privacy_url( <lang> ) )` exactly (rule 17); and the
   `diff` of file against live form, privacy URL aside, prints nothing.
 - hidden: when the form has a `[hidden]` tag the demo requires, the `wp eval` with an empty
-  `$_POST` prints that tag's name in the invalid list (rule 15), and a value outside its allowed list is refused too; `grep -rn wpcf7_validate_hidden
+  `$_POST` prints that tag's name in the invalid list (rule 15), and proof 1b prints only `OK` lines whose
+  values are the ones the demo's listbox writes; `grep -rn wpcf7_validate_hidden
   <theme-dir>/inc` finds the filter.

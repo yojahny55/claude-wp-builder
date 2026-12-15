@@ -39,7 +39,7 @@ every request), in `inc/cf7.php`:
  */
 function prefix_cf7_required_hidden_fields() {
     return array(
-        'your-country' => array( 'DK', 'ES', 'FR' ), // the options the demo's listbox really has
+        'your-country' => array( 'DK', 'ES', 'FR' ), // what the listbox script writes, not the labels
         'your-area'    => null,
     );
 }
@@ -166,4 +166,19 @@ diff <($WP post meta get <form-id> _form | sed -E 's#<a href="[^"]*"#<a href="{{
 $WP eval '$_POST = array(); $f = wpcf7_contact_form(<form-id>); $r = new WPCF7_Validation();
 foreach ( $f->scan_form_tags( array( "type" => "hidden" ) ) as $t ) { $r = apply_filters( "wpcf7_validate_hidden", $r, $t ); }
 echo json_encode( array_keys( $r->get_invalid_fields() ) );'
+# 1b. the allowed list is enforced and accepts every value in it (prints one OK line per field with
+# the values it accepts; any BAD line is a failure). Compare the printed values with the demo's.
+$WP eval '$f = wpcf7_contact_form(<form-id>); $req = prefix_cf7_required_hidden_fields();
+foreach ( $f->scan_form_tags( array( "type" => "hidden" ) ) as $t ) {
+    if ( ! array_key_exists( $t->name, $req ) ) { continue; }
+    $refused = function ( $v ) use ( $t ) {
+        $_POST = array( $t->name => $v );
+        $r = apply_filters( "wpcf7_validate_hidden", new WPCF7_Validation(), $t );
+        return array_key_exists( $t->name, $r->get_invalid_fields() );
+    };
+    $list = $req[ $t->name ];
+    $bad = null !== $list && ! $refused( "__not_an_option__" ) ? array( "accepts a value outside its list" ) : array();
+    foreach ( (array) $list as $v ) { if ( $refused( $v ) ) { $bad[] = "refuses $v"; } }
+    echo ( $bad ? "BAD" : "OK" ) . " {$t->name} " . ( $bad ? implode( ", ", $bad ) : ( null === $list ? "any" : implode( "|", $list ) ) ) . "\n";
+}'
 ```

@@ -31,6 +31,9 @@ grep -Fq "grep -v 'maxlength:'" "$a" || fail "the final validation does not prov
 grep -Fq 'esc_url( prefix_cf7_privacy_url( <lang> ) )' "$a" || fail "the final validation does not prove the consent URL per language"
 grep -Fq 'wpcf7_validate_hidden' <(sed -n '/^## Final validation/,$p' "$a") || fail "the final validation does not prove the hidden filter"
 
+grep -Fq '__not_an_option__' "$r" || fail "proof 1 does not post a value outside the allowed list"
+grep -Fq 'never its visible labels' "$a" || fail "$a does not say the allowed values come from what the listbox script writes"
+
 # The shipped examples follow the rules (both directions: the proof grep must find none).
 bad=$(grep -ohE '\[(text|email|tel|url|textarea)\*? [^]]*\]' "$a" "$r" | grep -v 'maxlength:' || true)
 [ -z "$bad" ] || fail "an example tag in $a or $r has no maxlength: $bad"
@@ -69,4 +72,32 @@ PHP
 } >"$tmp/t.php"
 php -l "$tmp/t.php" >/dev/null || fail "the reference's filter does not lint"
 php "$tmp/t.php" || fail "the reference's wpcf7_validate_hidden filter does not refuse an empty value"
+
+# Run proof 1 itself: its `wp eval` body against the reference's filter, with a good filter,
+# one that ignores the allowed list, and one that refuses a listed value.
+proof=$(awk '/^# 1b\./{on=1} /^```$/{on=0} on' "$r" | sed -n "/eval '/,/';\{0,1\}$/p" | sed "1s/^.*eval '//; \$s/'\$//")
+[ -n "$proof" ] || fail "$r has no runnable proof 1b"
+cat >"$tmp/stubs.php" <<'PHP'
+<?php
+function wp_unslash($v) { return $v; }
+function wpcf7_get_message($k) { return "msg:$k"; }
+function add_filter() {}
+function apply_filters($h, $r, $t) { return ($GLOBALS['cb'])($r, $t); }
+class T { public $name; function __construct($n) { $this->name = $n; } }
+class WPCF7_Validation { public $bad = array(); function invalidate($t, $m) { $this->bad[$t->name] = $m; } function get_invalid_fields() { return $this->bad; } }
+class F { function scan_form_tags($c) { return array(new T('your-country'), new T('your-area'), new T('your-other')); } }
+function wpcf7_contact_form($id) { return new F(); }
+PHP
+sed -n '/^```php$/,/^```$/p' "$r" | sed -n '/prefix_cf7_required_hidden_fields/,/add_filter( .wpcf7_validate_hidden/p' >>"$tmp/stubs.php"
+runproof() { # runproof <callback expression>
+  { cat "$tmp/stubs.php"; printf '$GLOBALS["cb"] = %s;\n%s\n' "$1" "${proof//<form-id>/1}"; } >"$tmp/p.php"
+  php -d display_errors=1 "$tmp/p.php"
+}
+out=$(runproof '"prefix_cf7_validate_hidden"')
+[ "$out" = 'OK your-country DK|ES|FR
+OK your-area any' ] || fail "proof 1b on the reference's filter printed: $out"
+out=$(runproof 'function ($r, $t) { if (empty($_POST[$t->name])) { $r->invalidate($t, "m"); } return $r; }')
+grep -Fq 'BAD your-country accepts a value outside its list' <<<"$out" || fail "proof 1b misses a filter that ignores the list: $out"
+out=$(runproof 'function ($r, $t) { if ("DK" !== ($_POST[$t->name] ?? "")) { $r->invalidate($t, "m"); } return $r; }')
+grep -Fq 'BAD your-country refuses ES' <<<"$out" || fail "proof 1b misses a filter that refuses a listed value: $out"
 echo PASS
