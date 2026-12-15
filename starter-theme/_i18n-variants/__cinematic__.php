@@ -141,15 +141,33 @@ function __starter___hreflang_x_default($hreflangs) {
         return $hreflangs;
     }
     // Polylang keys each entry by the language's w3c code (get_locale('display')),
-    // cut to the part before the first "-" unless two languages share that part. So
-    // try the full code first, then its language part: the part is only the key when
-    // no other language shares it, and then it cannot belong to another language. The
-    // slug and the WP locale are not what the list is keyed by.
+    // cut to the part before the first "-" unless two languages OF THIS PAGE share that
+    // part. So try the full code first, then its language part. The slug and the WP
+    // locale are not what the list is keyed by.
     $url = '';
     $w3c = (string) pll_default_language('w3c');
     $keys = array($w3c);
     if (strpos($w3c, '-') !== false) {
-        $keys[] = substr($w3c, 0, strpos($w3c, '-'));
+        $part = substr($w3c, 0, strpos($w3c, '-'));
+        // On a site with es-ES and es-MX, a page that exists in only one of them is keyed
+        // "es" either way. Accept the part only if no other language of the site shares it,
+        // or Polylang says this page has a version in the default language.
+        $sharing = 0;
+        $codes = function_exists('pll_languages_list') ? pll_languages_list(array('fields' => 'w3c')) : array();
+        foreach ((array) $codes as $code) {
+            if ($code === $part || strpos((string) $code, $part . '-') === 0) {
+                $sharing++;
+            }
+        }
+        $owned = $sharing < 2;
+        if (!$owned && function_exists('pll_the_languages')) {
+            $slug = pll_default_language();
+            $all = pll_the_languages(array('raw' => 1, 'hide_if_empty' => 0));
+            $owned = is_array($all) && isset($all[$slug]) && empty($all[$slug]['no_translation']);
+        }
+        if ($owned) {
+            $keys[] = $part;
+        }
     }
     foreach ($keys as $key) {
         if ($key !== '' && !empty($hreflangs[$key])) {

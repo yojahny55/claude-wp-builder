@@ -20,7 +20,14 @@ eval($m[0]);
 $fail = 0;
 function check($label, $got, $want) { global $fail; if ($got !== $want) { echo "MISMATCH [$label] got: " . var_export($got, true) . " want: " . var_export($want, true) . "\n"; $fail = 1; } }
 function pll_default_language($f = "slug") { return "w3c" === $f ? $GLOBALS["w3c"] : "esp"; }
+function pll_languages_list($a = array()) { return $GLOBALS["site"]; }
+function pll_the_languages($a = array()) {
+  if (empty($a["raw"]) || !isset($a["hide_if_empty"]) || $a["hide_if_empty"]) { echo "switcher called without raw / hide_if_empty=0\n"; exit(1); }
+  return $GLOBALS["raw"];
+}
 $U = "https://example.test/";
+$GLOBALS["site"] = array("es-ES", "en-US");
+$GLOBALS["raw"] = array();
 $GLOBALS["w3c"] = "es-ES";
 // slug "esp" differs from the code; the list is keyed by the reduced w3c "es".
 check("slug differs from code", __starter___hreflang_x_default(array("es" => $U."pagina/", "en" => $U."en/page/"))["x-default"], $U."pagina/");
@@ -35,12 +42,23 @@ $GLOBALS["w3c"] = "de-DE";
 check("formal locale", __starter___hreflang_x_default(array("de" => $U."de/", "en" => $U."en/"))["x-default"], $U."de/");
 $GLOBALS["w3c"] = "es-ES";
 check("no default version, none added", __starter___hreflang_x_default(array("en" => "x")), array("en" => "x"));
+// The site has es-ES (default) and es-MX. Polylang cuts the key to "es" whenever only one of
+// them has this page, so "es" may be the Mexican page: the switcher data says which.
+$GLOBALS["site"] = array("es-ES", "es-MX", "en-US");
+$GLOBALS["raw"] = array("esp" => array("no_translation" => true), "mx" => array("no_translation" => false));
+$only_mx = array("es" => $U."mx/pagina/", "en" => $U."en/page/");
+check("short key of another language", __starter___hreflang_x_default($only_mx), $only_mx);
+$GLOBALS["raw"] = array("esp" => array("no_translation" => false), "mx" => array("no_translation" => true));
+check("short key of the default", __starter___hreflang_x_default(array("es" => $U."pagina/", "en" => $U."en/page/"))["x-default"], $U."pagina/");
+$GLOBALS["raw"] = array();
+check("owner of the short key unknown", __starter___hreflang_x_default($only_mx), $only_mx);
 check("non array", __starter___hreflang_x_default(null), null);
 exit($fail);
 ' "$f" 2>&1) || fail "$f behaviour:"$'\n'"$out"
 done
 
 grep -qF 'pll_rel_hreflang_attributes' skills/wp-polylang/SKILL.md || fail "wp-polylang SKILL.md does not document the x-default filter"
+grep -qF '$hreflangs[pll_default_language()]' skills/wp-polylang/SKILL.md && fail "wp-polylang SKILL.md keys the hreflang list by language slug; Polylang keys it by w3c code"
 grep -qF 'no `x-default`' agents/wp-audit-seo.md || fail "SEO-041 has no x-default sub-point"
 # The 404 title seed is a runnable block: run it with a stub wp that evals the PHP.
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
