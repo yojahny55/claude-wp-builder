@@ -232,6 +232,8 @@ $acf_copied = 0;
 // source_id => target_id of WooCommerce products created this run: they get their shared
 // data (price, SKU, stock, categories) in the product pass below, after the terms exist.
 $new_products = array();
+// Same for the other new posts: their terms are mapped once every term has its counterpart.
+$new_posts = array();
 
 foreach ( $manifest['items'] as $item ) {
 	if ( 'post' === $item['kind'] ) {
@@ -318,6 +320,9 @@ foreach ( $manifest['items'] as $item ) {
 			// falls back to get_current_user_id(), which is 0 under wp eval-file, and
 			// /wp-finalize Check 7 fails every translated page. An existing
 			// counterpart keeps whatever author an editor gave it.
+			// Its dates too: left out, every translation carries its creation moment, so
+			// listings order differently per language and show another date.
+			$postarr                = pllx_counterpart_dates( $postarr, $source_post );
 			$postarr['post_author'] = (int) $source_post->post_author;
 			$target_id              = wp_insert_post( wp_slash( $postarr ), true );
 		}
@@ -362,8 +367,15 @@ foreach ( $manifest['items'] as $item ) {
 		}
 
 		$post_counterparts[ $source_id ] = $target_id;
-		if ( $is_new_post && 'product' === $source_post->post_type ) {
-			$new_products[ $source_id ] = (int) $target_id;
+		if ( $is_new_post ) {
+			pllx_copy_sticky( $source_id, $target_id );
+			if ( 'product' === $source_post->post_type ) {
+				$new_products[ $source_id ] = (int) $target_id;
+			} else {
+				// Terms wait for the term items of this run (they may come later in the
+				// manifest); products get theirs from the store bridge below.
+				$new_posts[ $source_id ] = (int) $target_id;
+			}
 		}
 		$post_hashes[ $source_id ]       = $item['hash'];
 		$written++;
@@ -790,6 +802,20 @@ if ( $hashes_withheld ) {
 		$hashes_withheld,
 		$target
 	) );
+}
+
+// ── Terms of new counterparts ───────────────────────────────────────────────
+//
+// A new counterpart takes the translated counterparts of its source's terms
+// (the same term for an untranslated taxonomy). It runs after every term item of
+// this run has been written, so a term translated in the same manifest is found.
+// An existing translation keeps the terms an editor gave it.
+$terms_missing = 0;
+foreach ( $new_posts as $source_id => $target_id ) {
+	$terms_missing += pllx_copy_post_terms( $source_id, $target_id, $target );
+}
+if ( $terms_missing ) {
+	pllx_warn( sprintf( '%d term(s) of the new translations have no %s counterpart yet and were left off; translate them, then edit those posts.', $terms_missing, $target ) );
 }
 
 // ── WooCommerce products ────────────────────────────────────────────────────

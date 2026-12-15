@@ -24,10 +24,24 @@ Phase 2:
    client approved; re-translating it would throw away human copy and replace
    it with a machine's:
    ```bash
-   COUNTERPART=$(bash -c "$WP post create --post_type=page --post_title='<translated title>' --post_status=publish --post_author=$AUTHOR --porcelain")
+   COUNTERPART=$(bash -c "$WP post create --post_type=page --post_title='<translated title>' --post_status=publish --post_author=$AUTHOR --post_date='<source post_date>' --post_date_gmt='<source post_date_gmt>' --porcelain")
    bash -c "$WP eval \"pll_set_post_language($COUNTERPART, '<secondary_lang>');\""
    bash -c "$WP eval \"pll_save_post_translations(['<primary_lang>' => <page_id>, '<secondary_lang>' => $COUNTERPART]);\""
    ```
+   The counterpart takes its source's `post_date` and `post_date_gmt` (read them with
+   `$WP post get <page_id> --field=post_date`): left out, it gets its creation moment and
+   the second language's listings order and date differently. A new counterpart also
+   takes the source's other post state:
+   - a sticky source: `$WP eval "stick_post($COUNTERPART);"`;
+   - its terms, for a post or a custom post type: for each taxonomy of the source except Polylang's own (`language`, `post_translations`:
+     copying them undoes the counterpart's language and group), the
+     counterpart term in the secondary language (`pll_get_term(<term_id>, '<secondary_lang>')`)
+     when the taxonomy is translated, the same term when it is not, set with
+     `$WP post term set $COUNTERPART <taxonomy> <term_id>...`. Without it every
+     translated post sits in "Uncategorized" and a custom post type's filters come up empty.
+   Never apply any of this to a counterpart that already exists: its editor's date and
+   terms are theirs.
+
    Then seed that page's ACF fields with the demo's secondary-language values,
    using the **unsuffixed** field names — the page is already in its language.
 
