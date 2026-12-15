@@ -207,6 +207,17 @@ fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$pages = 1;\n$numpa
 expect_pass "\$pages in footer.php is local to load_template()"
 fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$post = null;\n$wp_query = null;\n' > "$tmp/t/header.php"
 expect_fail "load_template() does declare \$post and \$wp_query global" 'header.php:3'
+# An arrow function ends with its own expression: the block that follows is top level again.
+fresh; add index.php 'if ( array_filter( $items, fn( $x ) => $x ) ) { $pages = 1; }'
+expect_fail "a block after an arrow function in its condition" 'top-level assignment to the WordPress global $pages'
+fresh; add index.php 'foreach ( array_map( fn( $a, $b ) => $a, $items ) as $i ) { $id = 5; }'
+expect_fail "a loop over an array_map with an arrow function" 'global $id'
+fresh; add index.php '$f = fn( $x, $y = array( 1, 2 ) ) => $page = $x;
+$g = array_map( fn( $x ) => match ( $x ) { 1 => $pages = 1, default => $pages = 2 }, $items );'
+expect_pass "an assignment inside an arrow function's own expression"
+# `=>function` and `=>fn` with no space still open a scope; only `->` is a property.
+fresh; add index.php '$a = array( "k"=>function() { $pages = 1; }, "j"=>fn( $x )=>$page = $x );'
+expect_pass "closures right after => are function scopes"
 # A variable or property named class/function opens no scope.
 fresh; add index.php 'foreach ( $items as $class ) { $pages = 1; }'
 expect_fail "a \$class variable opens no function scope" 'top-level assignment to the WordPress global $pages'

@@ -521,10 +521,17 @@ if (rules.includes('globals')) {
     const stack = [];
     let fnDepth = 0;
     let pending = false;
-    let arrow = false;
+    // An arrow function lasts as long as its own expression: `arrow` is the bracket depth it
+    // started at (-1 outside one), and it ends at a `,` or `;` of that depth or when a bracket
+    // opened before it closes. A block that follows is top level again.
+    let arrow = -1;
+    let depth = 0;
     const loaded = LOADED.test(r);
     for (let i = 0; i < view.length; i++) {
       const c = view[i];
+      if (/[([{]/.test(c)) depth++;
+      else if (/[)\]}]/.test(c) && --depth < arrow) arrow = -1;
+      else if (/[,;]/.test(c) && depth === arrow) arrow = -1;
       if (c === '{') {
         stack.push(pending);
         if (pending) fnDepth++;
@@ -533,9 +540,8 @@ if (rules.includes('globals')) {
         if (stack.pop()) fnDepth--;
       } else if (c === ';') {
         pending = false;
-        arrow = false;
       } else if (c === '$') {
-        if (fnDepth || arrow) continue;
+        if (fnDepth || arrow !== -1) continue;
         ASSIGN.lastIndex = i;
         let m = ASSIGN.exec(view);
         // `[ $pages, $x ] = f();` and `list( $pages ) = f();`
@@ -544,10 +550,10 @@ if (rules.includes('globals')) {
         if (m && !(m[1] === 'post' && usesSetup)) {
           fail(`${r}:${lineAt(view, i)}: top-level assignment to the WordPress global $${m[1]} in a template; the_post() and setup_postdata() overwrite it inside the loop, so what you stored is gone or wrong. Use a prefixed local, or move the code into a function`);
         }
-      } else if (/[a-z]/.test(c) && !/[\w$>\\]/.test(view[i - 1] ?? ' ')) {
+      } else if (/[a-z]/.test(c) && !/(?:[\w$\\]|->)$/.test(view.slice(Math.max(0, i - 2), i))) {
         const w = /^(?:function|class|trait|interface)\b/.exec(view.slice(i, i + 10));
         if (w && view.slice(Math.max(0, i - 2), i) !== '::') pending = true;
-        else if (/^fn\s*[&(]/.test(view.slice(i, i + 6))) arrow = true;
+        else if (/^fn\s*[&(]/.test(view.slice(i, i + 6)) && arrow === -1) arrow = depth;
       }
     }
   }
