@@ -163,5 +163,20 @@ if [ -f "$theme/assets/css/dist/main.css" ]; then
   fi
 fi
 
+# 7. A root font-size that is a bare division of vw is rounded by the minifier.
+# `html{font-size:calc(100vw / 24.375)}` (a composition scaled in rem) is minified by
+# Tailwind v4's Lightning CSS to `html{font-size:4.10256vw}`: the constant is folded and
+# cut to six digits, every rem in the theme moves by a fraction of a pixel, and text wraps
+# differently from the demo. A custom property is not folded: `--rem-phone: calc(100vw /
+# 24.375); html{font-size:var(--rem-phone)}` reaches the browser as written. Source files
+# only (dist/ is already folded, and says nothing about what the author wrote).
+if [ -d "$theme/assets/css/src" ]; then
+  fluid=$( { grep -rlPz '(?:^|[}\s,;])(?:html|:root)\s*\{[^{}]*font-size\s*:\s*calc\((?![^;{}]*var\()[^;{}]*vw' \
+    "$theme/assets/css/src" --include='*.css' 2>/dev/null || true; } | sed "s#^$theme/##" | paste -sd, -)
+  if [ -n "$fluid" ]; then
+    err "root font-size is a bare calc() of vw in: $fluid — the minifier folds it to a rounded vw value (calc(100vw / 24.375) becomes 4.10256vw) and every rem shifts; put the division in a custom property (--rem-phone: calc(100vw / 24.375)) and use font-size: var(--rem-phone)"
+  fi
+fi
+
 [ "$fail" -eq 0 ] || exit 1
 echo PASS

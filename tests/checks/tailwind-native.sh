@@ -335,4 +335,31 @@ printf '<main class="grid grid-cols-1 md:grid-cols-3 gap-6">z</main>\n'  > "$tmp
 printf '<section class="hero__inner max-w-[18ch] text-4xl">h</section>\n' > "$tmp/variants/template-parts/section-hero.php"
 expect_pass variants 'responsive and state variants (md:, hover:), arbitrary values (max-w-[18ch]) and a BEM block sitting alongside utilities are all correct Tailwind markup and must count'
 
+# Rule 7: a root font-size that is a bare division of vw. Lightning CSS (Tailwind v4's
+# minifier) folds `calc(100vw / 24.375)` to `4.10256vw`; the rounding moves every rem by a
+# fraction of a pixel and text wraps differently from the demo. A custom property is left
+# alone, so that is the accepted form.
+rootcss() { # rootcss <name> <css>: the baseline theme plus one extra stylesheet
+  mktheme "$1"
+  printf '%s\n' "$2" > "$tmp/$1/assets/css/src/tailwindcss/components/root.css"
+  printf '@import "./components/root.css";\n' >> "$tmp/$1/assets/css/src/tailwindcss/main.css"
+}
+rootcss fluid_html 'html { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_html 'root font-size is a bare calc' 'html{font-size:calc(100vw / 24.375)} is folded by the minifier to a rounded vw value'
+rootcss fluid_media '@media (max-width: 767px) {
+  html,
+  :root {
+    -webkit-text-size-adjust: 100%;
+    font-size: calc(100vw / 24.375);
+  }
+}'
+expect_fail fluid_media 'components/root.css' 'a multi-line root rule inside @media is the same defect'
+rootcss fluid_var ':root { --rem-phone: calc(100vw / 24.375); }
+html { font-size: var(--rem-phone); }'
+expect_pass fluid_var 'the division inside a custom property is the fix and must pass'
+rootcss fluid_other 'html { font-size: 100%; }
+.hero { font-size: calc(100vw / 24.375); }
+html { font-size: calc(var(--base) * 1.1); }'
+expect_pass fluid_other 'a non-root selector, a plain percentage and a calc over var() are not folded into a rounded vw'
+
 echo PASS
