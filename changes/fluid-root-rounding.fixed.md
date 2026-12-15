@@ -5,4 +5,4 @@
   `wp-tailwind` agent now say to keep the division in a custom property
   (`--rem-phone: calc(100vw / 24.375)`, `html{font-size:var(--rem-phone)}`), which the
   minifier leaves alone, and `bin/tailwind-native-check.sh` fails a source stylesheet whose
-  `html` or `:root` font-size is a bare `calc()` of `vw`.
+  `html` or `:root` font-size holds a `calc()` of one `vw` length and a number, alone or inside `clamp()`/`min()`/`max()`.

@@ -362,4 +362,19 @@ rootcss fluid_other 'html { font-size: 100%; }
 html { font-size: calc(var(--base) * 1.1); }'
 expect_pass fluid_other 'a non-root selector, a plain percentage and a calc over var() are not folded into a rounded vw'
 
+rootcss fluid_mixed 'html { font-size: calc(14px + 0.5vw); }
+/* html { font-size: calc(100vw / 24.375); } */
+.dark html { font-size: calc(100vw / 24.375); }'
+expect_pass fluid_mixed 'a calc mixing px and vw, a commented-out rule and a descendant selector are not a folded root'
+rootcss fluid_min 'html { font-size: min(calc(100vw / 24.375), 16px); }'
+expect_fail fluid_min 'root font-size is a bare calc' 'min(calc(100vw / N), 16px) is folded too (4.10256vw inside min())'
+rootcss fluid_clamp 'html { font-size: clamp(1rem, calc(100vw / 24), 2rem); }'
+expect_fail fluid_clamp 'root font-size is a bare calc' 'clamp(1rem, calc(100vw / N), 2rem) is folded too'
+rootcss fluid_star 'html { font-size: calc(0.04 * 100vw); }'
+expect_fail fluid_star 'root font-size is a bare calc' 'a number times a vw length folds as well'
+rootcss fluid_dark 'html.dark { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_dark 'root font-size is a bare calc' 'html.dark is the root'
+rootcss fluid_attr '@media (width < 48rem) {html[lang=es]{font-size:calc(100vw / 24.375)}}'
+expect_fail fluid_attr 'root font-size is a bare calc' 'html[lang=es] right after the { of an @media is the root'
+
 echo PASS

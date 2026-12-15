@@ -114,4 +114,4 @@ html { font-size: var(--rem-phone); }
 ```
 
 The same goes for every breakpoint's root (`--rem-desktop`, …). `tailwind-native-check.sh`
-fails a source stylesheet whose `html` or `:root` `font-size` is a bare `calc()` of `vw`.
+fails a source stylesheet whose `html` or `:root` `font-size` holds a `calc()` of one `vw` length and a number, alone or inside `clamp()`, `min()` or `max()` (`min(calc(100vw / 24.375), 16px)` folds too). `calc(14px + 0.5vw)` is not folded.
