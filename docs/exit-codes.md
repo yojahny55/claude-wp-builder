@@ -133,6 +133,17 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | 3 | no API key (nothing written, nothing billed) |
 | 4 | one or more slots failed, or crash |
 
+### `head-sweep.mjs`
+
+| Code | Meaning |
+|---|---|
+| 0 | every page read has a title, a description and one H1 of its own (--help) |
+| 1 | findings (in the JSON) |
+| 2 | could not measure: no sitemap, or no page answered |
+| 3 | crash |
+| 4 | blocked by the host, --stop-on-block stopped it |
+| 64 | usage |
+
 ### `link-sweep.mjs`
 
 | Code | Meaning |

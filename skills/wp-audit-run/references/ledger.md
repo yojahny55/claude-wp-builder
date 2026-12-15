@@ -54,6 +54,19 @@ did not run produces `unmeasured`, never `resolved` — otherwise running an aud
 Tier 2 would mark every Tier 2 finding fixed, and a report would show a site cleaning itself
 up by being audited with less access than before.
 
+**A count is resolved by a count.** SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-072
+are counts over a set. One closes only when this run's `measurements` row for it covers the same
+`population` with `measured` equal to `total`. "It ran", a sample, or a row over another set
+leaves the entry as it was, reported as not re-measured. One audit re-read 8 URLs and closed a
+finding about 106; 30 still had the defect.
+
+**A partial fix closes a part.** Page-level counted findings are one entry per URL, so the URLs
+this run read clean become `resolved` and the others stay `still_failing` with their own
+`first_seen`. For a set with one entry (SEO-031, `site`), a lower count that is not zero stays
+`still_failing`: update its `count`, never its status. An old ledger entry that holds many URLs
+under one resource is split first: one entry per URL still failing, same `first_seen`, and the
+old one is removed.
+
 **A folded finding is found, not resolved.** When findings share a `root_cause`,
 `bin/audit-report.mjs` keeps one and lists the others under `also_affects` (the "Same defect,
 one owner" table in `wp-audit-standards` is the common case). Every `check : resource` under
@@ -117,7 +130,7 @@ ones as "awaiting verification", not as open and not as done.
 
 `findings` is an **array of entries**, not an object keyed by identity; read it with
 `ledger["findings"]` and each entry's `check` and `resource`. Decision fields are added only
-when set: `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`.
+when set: `count` (counted checks), `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`.
 
 ### Where the ledger lives, and why not in the manifest
 

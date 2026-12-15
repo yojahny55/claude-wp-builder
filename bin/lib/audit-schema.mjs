@@ -108,6 +108,39 @@ export function classifyUnmeasured(reason) {
   return null;
 }
 
+// Checks whose result is a count over a set of pages or images. Their value is the count: "it
+// ran" says nothing on its own. In one audit the image check was listed as executed with no
+// number and the finding, 109 of 214 images, was closed; 125 were missing. In another, 8 URLs
+// were re-read and a finding about 106 was closed; 30 were still missing.
+export const COUNTED_CHECKS = new Set(['SEO-023', 'SEO-031', 'SEO-035', 'SEO-036', 'SEO-037', 'SEO-070', 'SEO-071', 'SEO-072']);
+export const NO_COUNT_REASON = 'listed as executed without a count (no "measurements" row)';
+
+// One row of a report's `measurements`: { check, population, total, measured, failing, missed[] }.
+export function measurementProblem(row) {
+  if (!row || typeof row !== 'object' || typeof row.check !== 'string') return 'is not an object with a "check"';
+  if (typeof row.population !== 'string' || !row.population.trim()) return `${row.check} has no "population" (what was counted: sitemap, media-library...)`;
+  for (const key of ['total', 'measured', 'failing']) {
+    if (!Number.isInteger(row[key]) || row[key] < 0) return `${row.check} "${key}" must be a whole number`;
+  }
+  if (row.measured > row.total || row.failing > row.measured) return `${row.check} must have failing <= measured <= total`;
+  if (row.missed !== undefined && !Array.isArray(row.missed)) return `${row.check} "missed" must be an array of resources`;
+  return null;
+}
+
+// Whether this run's measurements can say that a counted finding is gone. Any other check
+// answers true: its own rules decide.
+export function countedAgain(finding, measurements) {
+  if (!COUNTED_CHECKS.has(finding.check)) return true;
+  const row = (measurements || []).find((m) => m.check === finding.check);
+  if (!row) return false;
+  if (finding.count?.population && finding.count.population !== row.population) return false;
+  if (row.measured >= row.total) return true;
+  // Part of the set was read. One page can still be answered for, when the row names the pages
+  // it missed and this is not one of them; a site-wide count cannot.
+  return /^page:/.test(finding.resource || '') && Boolean(row.missed?.length)
+    && row.missed.length >= row.total - row.measured && !row.missed.includes(finding.resource);
+}
+
 function pick(obj, canonical) {
   if (obj[canonical] !== undefined) return obj[canonical];
   for (const alias of KEY_ALIASES[canonical] || []) if (obj[alias] !== undefined) return obj[alias];
@@ -210,11 +243,11 @@ function noteStrings(value) {
 
 // Normalize one agent report object ({category, checks_executed, findings[], passes?}) and
 // return { category, executed[], findings[] (FAIL), unmeasured[], na[], passes[], problems[],
-// notes[] (alias translations), vendor_notes[] (scan notes, never findings) }.
+// notes[] (alias translations), vendor_notes[] (scan notes, never findings), measurements[] }.
 export function normalizeReport(report, label = 'report') {
   const problems = [];
   const notes = [];
-  const out = { category: null, executed: [], findings: [], unmeasured: [], na: [], passes: [], problems, notes, vendor_notes: [] };
+  const out = { category: null, executed: [], findings: [], unmeasured: [], na: [], passes: [], problems, notes, vendor_notes: [], measurements: [] };
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     problems.push(`${label} is not an object`);
     return out;
@@ -264,6 +297,24 @@ export function normalizeReport(report, label = 'report') {
       }
     });
   }
+  const failing = new Set(out.findings.map((f) => f.check));
+  const rows = report.measurements ?? [];
+  if (!Array.isArray(rows)) problems.push(`${label} "measurements" must be an array`);
+  else rows.forEach((row, index) => {
+    const problem = measurementProblem(row);
+    if (problem) { problems.push(`${label} measurements[${index}] ${problem}`); return; }
+    if (row.failing > 0 && !failing.has(row.check)) problems.push(`${row.check} counts ${row.failing} failing but the report has no finding for it`);
+    if (row.failing === 0 && failing.has(row.check)) problems.push(`${row.check} counts 0 failing but the report has a finding for it`);
+    out.measurements.push(row);
+  });
+  // A counted check that only says it ran has measured nothing anyone can compare.
+  const counted = new Set(out.measurements.filter((m) => m.measured > 0 || m.total === 0).map((m) => m.check));
+  const silent = new Set([...out.executed, ...out.passes.map((p) => p.check)]
+    .filter((id) => COUNTED_CHECKS.has(id) && !counted.has(id) && !failing.has(id)));
+  out.executed = out.executed.filter((id) => !silent.has(id));
+  out.passes = out.passes.filter((p) => !silent.has(p.check));
+  const answered = new Set([...out.unmeasured, ...out.na].map((e) => e.check));
+  for (const id of silent) if (!answered.has(id)) out.unmeasured.push({ check: id, reason: NO_COUNT_REASON });
   // The same check listed as a pass and as a failure of the same thing is an agent that
   // could not decide; refusing it here is cheaper than a report that says both.
   for (const finding of out.findings) {

@@ -147,6 +147,28 @@ One finding of each status:
 }
 ```
 
+### Counted checks
+
+SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-072 are counts over a set of pages or
+images, so listing one in `checks_executed` says nothing. The report carries a row for each, with
+zero failures too:
+
+```json
+"measurements": [
+  { "check": "SEO-031", "population": "media-library", "total": 214, "measured": 214, "failing": 109 }
+]
+```
+
+- `population` names the set counted, and stays the same between audits (`sitemap`,
+  `media-library`). `missed` lists the resources not read when `measured` is below `total`.
+- The finding carries `"count": { "failing": 109, "total": 214, "population": "media-library" }`.
+- A counted check with no row and no finding is turned into `UNMEASURED` ("listed as executed
+  without a count"), which Step 6.8 counts as missing.
+- A previous finding is resolved only by a row over the same population with every member
+  measured. Without one it stays "not re-measured".
+
+`bin/head-sweep.mjs` prints these rows and findings for every one except SEO-031.
+
 ### Auto-fixable
 
 `auto_fixable: true` only when the fix cannot break the site: adding a missing attribute
