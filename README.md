@@ -601,6 +601,7 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `audit-report.mjs` | Renders an audit run into the dated `.md` + `.html` deliverable, with an optional Scope and coverage section (`notes`, `--notes`) |
 | `audit-runbook.mjs` | Renders `/wp-audit`'s replay record as an ordered production runbook: pre-deploy checks, code, wp-config, WP-CLI with a production `--url`, nginx and Apache server rules marked not applied, post-deploy, verification curls |
 | `audit-suite.sh` | Scaffolds and runs the Tier 3 browser suite (`/wp-audit --suite`) |
+| `head-sweep.mjs` | The SEO audit's head sweep — title, description, duplicates and H1 of every sitemap URL as served, at most 4 requests in flight |
 | `link-sweep.mjs` | The audits' link sweep — at most 4 requests in flight, sampling, clone-origin and CDN-challenge rules built in |
 | `canary.mjs` | `/wp-update` Step 8: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
 | `h2-proxy.mjs` | HTTP/2 + TLS + brotli proxy (runtime self-signed cert, HTML cache) in front of a local HTTP site, so Lighthouse on a clone resembles production |

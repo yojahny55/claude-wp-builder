@@ -111,9 +111,10 @@ grep -qF 'existence is not agreement' "$geo" \
   || fail "$geo GEO-A28 must check agreement, not just that a surface exists"
 
 grep -qE '^\| SEO-053 \|' "$seo" || fail "$seo must tabulate SEO-053 (cannibalization)"
-grep -qF "post_type IN ('post','page')" "$seo" \
-  || fail "$seo SEO-023 must cover posts as well as pages"
-grep -q 'NO DESC' "$seo" || fail "$seo SEO-023 must name the URLs, not report a count"
+# SEO-023 once reported a count over pages only; the sweep names every sitemap URL instead.
+grep -qE '^\| SEO-023 \|.*bin/head-sweep\.mjs' "$seo" \
+  || fail "$seo SEO-023 must be measured by bin/head-sweep.mjs, which covers every post type"
+grep -qF 'The finding names each URL' "$seo" || fail "$seo SEO-023 must name the URLs, not report a count"
 
 grep -qE '^\| WP-046 \|' "$prac" || fail "$prac must tabulate WP-046 (unquoted ABSPATH)"
 grep -qE '^\| WP-047 \|' "$prac" || fail "$prac must tabulate WP-047 (template classes absent from CSS)"

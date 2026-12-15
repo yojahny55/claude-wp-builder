@@ -25,6 +25,11 @@ So: name the reproducing case when the finding is written, while the measurement
 Recovering it afterwards costs more than recording it, and a fix nobody could reproduce is a
 fix nobody ran.
 
+A finding about many pages is verified on all of them. Mark fixed only the URLs that were fixed
+and reloaded (`--mark-fixed SEO-023:page:/a/,SEO-023:page:/b/`); the bare id marks every URL, so
+use it only when every one was. The rest stay open with their URLs. Re-run
+`bin/head-sweep.mjs` after the fix: it reads the whole set again in one command.
+
 A fix whose reproducing case cannot be found is reported as `UNVERIFIED`, exactly like a
 finding that could not be measured. It is not counted as resolved.
 

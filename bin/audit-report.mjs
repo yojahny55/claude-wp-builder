@@ -93,7 +93,7 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, basename, isAbsolute } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { normalizeEntry, normalizeReport, loadReports } from './lib/audit-schema.mjs';
+import { normalizeEntry, normalizeReport, loadReports, countedAgain, NO_COUNT_REASON } from './lib/audit-schema.mjs';
 
 const OWNERSHIP = ['code', 'setting', 'content', 'manual'];
 const SEVERITY_ORDER = { CRITICAL: 0, WARNING: 1, INFO: 2 };
@@ -1007,6 +1007,11 @@ function compare(findings, previous, scope = {}) {
   const coveredCategories = new Set((scope.categories || []).map((name) => String(name).toLowerCase()));
   const measuredNow = (finding) => {
     if (skippedChecks.has(finding.check)) return false;
+    // A counted check (SEO-023 and its like) closes a finding only with a new count over the
+    // same set: re-reading 8 URLs once closed a finding about 106.
+    if (!countedAgain(finding, scope.measurements)) return false;
+    // Nor does it close one that folded URLs this run did not read: they travel with it.
+    if ((finding.also_affects || []).some((a) => !now.has(identity(a)) && !countedAgain({ ...a, count: finding.count }, scope.measurements))) return false;
     if (coveredCategories.size && finding.category && !coveredCategories.has(String(finding.category).toLowerCase())) return false;
     return true;
   };
@@ -1616,6 +1621,7 @@ function aggregateAgents(run, agentPaths) {
   run.findings.forEach((raw) => findings.push(normalizeEntry(raw).entry));
   const extra = [];
   const vendorNotes = [];
+  const measurements = Array.isArray(run.measurements) ? [...run.measurements] : [];
   for (const path of agentPaths) {
     let reports;
     try {
@@ -1627,6 +1633,7 @@ function aggregateAgents(run, agentPaths) {
       const n = normalizeReport(report, label);
       problems.push(...n.problems);
       n.executed.forEach((id) => executed.add(id));
+      measurements.push(...n.measurements);
       n.passes.forEach((p) => executed.add(p.check));
       n.findings.forEach((f) => { executed.add(f.check); findings.push(f); });
       n.vendor_notes.forEach((note) => {
@@ -1640,12 +1647,15 @@ function aggregateAgents(run, agentPaths) {
     }
   }
   run.findings = findings;
+  if (measurements.length) run.measurements = measurements;
+  // A check one shard listed without a count is answered by another shard that counted it.
+  const answered = (entry) => entry.reason === NO_COUNT_REASON && executed.has(entry.check);
   // Scan notes (what a vendor directory held) belong in "Scope and coverage", never in findings.
   if (vendorNotes.length) {
     const prior = run.notes === undefined || run.notes === null ? [] : Array.isArray(run.notes) ? run.notes : [run.notes];
     run.notes = [...prior, ...vendorNotes];
   }
-  run.unmeasured = [...unmeasured.map((e) => (e && typeof e === 'object' ? normalizeEntry(e).entry : e)), ...extra];
+  run.unmeasured = [...unmeasured.map((e) => (e && typeof e === 'object' ? normalizeEntry(e).entry : e)), ...extra.filter((e) => !answered(e))];
   if (executed.size) run.checks_executed = [...executed];
   return problems;
 }
@@ -1663,6 +1673,7 @@ const toSidecarFinding = (finding) => ({
   evidence: finding.evidence || null,
   root_cause: finding.root_cause || null,
   also_affects: finding.also_affects && finding.also_affects.length ? finding.also_affects : null,
+  ...(finding.count ? { count: finding.count } : {}),
   ...(finding.status ? { status: finding.status } : {}),
   ...(finding.not_remeasured ? { not_remeasured: true } : {}),
 });
@@ -1693,7 +1704,7 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
     unmeasured,
     tier3Unmeasured: tier3Unmeasured(run),
     notes: [...baseNotes, ...extraNotes],
-    comparison: compare(open, previous, { unmeasured, categories, keep: setAside.map(identity) }),
+    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(identity) }),
   };
 
   const written = [];
@@ -1725,6 +1736,8 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
         tier: model.tier,
         categories: model.categories,
         notes: baseNotes,
+        // What each counted check counted, so a re-render compares exactly as this run did.
+        ...(run.measurements?.length ? { measurements: run.measurements } : {}),
         unmeasured: model.unmeasured.map((entry) => ({ check: entry.check, reason: entry.reason || null })),
         // A previous finding this run did not measure stays in the baseline, flagged, so the
         // first run that does measure it can report it resolved instead of losing it.
