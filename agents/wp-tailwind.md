@@ -182,6 +182,12 @@ For each element in the HTML:
    Whenever two variants of the same property overlap in range, stack them into one
    non-overlapping variant instead of relying on which one Tailwind happens to sort last.
 
+8. **A fluid root `font-size` is not carried as `calc(100vw / N)`.** A demo scaled in `rem`
+   (`html{font-size:calc(100vw / 24.375)}`) is folded by Tailwind v4's minifier to
+   `4.10256vw`, which shifts every `rem` by a fraction of a pixel and re-wraps text. Put the
+   division in a custom property (`--rem-phone: calc(100vw / 24.375)`) and write
+   `html{font-size:var(--rem-phone)}`. See `skills/wp-tailwind-system/references/breakpoints.md`.
+
 ### Step 4: Preserve Structure
 
 **MUST preserve:**

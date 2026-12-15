@@ -3,6 +3,12 @@
 From the `wp-tailwind-system` skill: how a demo's media queries become Tailwind
 variants. Mobile-first with Tailwind's own breakpoint variants, never a hand-written `@media`.
 
+## Contents
+
+- Name the breakpoints; never ship `max-[<n>px]:`
+- `max-width: N` in the demo is INCLUSIVE; `max-*` in Tailwind is EXCLUSIVE
+- A fluid root font-size goes through a custom property
+
 ## Name the breakpoints; never ship `max-[<n>px]:`
 
 A demo converted from a design tool carries media queries at the FRAME widths it was
@@ -85,3 +91,27 @@ Never adopt Tailwind's stock breakpoint scale (`sm: 640`, `md: 768`, `lg: 1024`,
 Re-measure the layout AT 768 and AT 1024 after converting, not only at 1440
 and 390: those two widths are where the off-by-one hides, and a sweep that
 only samples far from every breakpoint never lands on it.
+
+## A fluid root font-size goes through a custom property
+
+Some demos scale the whole composition in `rem`: the root is `html { font-size:
+calc(100vw / 24.375) }` on the phone frame (390 / 16), and every size below it is in `rem`.
+Carried over as written, the build breaks it. Tailwind v4 minifies with Lightning CSS, which
+folds the constant division and cuts the result to six digits:
+
+```
+in:   html{font-size:calc(100vw / 24.375)}
+out:  html{font-size:4.10256vw}
+```
+
+`4.10256vw` is not `100vw / 24.375` (4.102564102…vw), so every `rem` in the theme moves by a
+fraction of a pixel and text wraps differently from the demo. A custom property is not
+folded, so the browser receives the division as written:
+
+```css
+:root { --rem-phone: calc(100vw / 24.375); }
+html { font-size: var(--rem-phone); }
+```
+
+The same goes for every breakpoint's root (`--rem-desktop`, …). `tailwind-native-check.sh`
+fails a source stylesheet whose `html` or `:root` `font-size` holds a `calc()` of one `vw` length and a number, alone or inside `clamp()`, `min()` or `max()` (`min(calc(100vw / 24.375), 16px)` folds too). `calc(14px + 0.5vw)` is not folded.
