@@ -46,7 +46,9 @@
 // The last five record a decision or read the state WITHOUT auditing. An <id> is a finding's
 // identity as the ledger spells it, `check:resource` (or just `check` when it has no
 // resource); a bare `check` selects every ledger entry of that check. Pass several ids
-// comma-separated or by repeating the flag. They combine: `--mark-fixed ... --rerender
+// comma-separated or by repeating the flag; an id whose resource holds a comma (a selector
+// list) is matched whole against the ledger and the newest report before the value is split.
+// They combine: `--mark-fixed ... --rerender
 // --summary` records, rebuilds the report, then prints the counts.
 //
 //   --accept / --unaccept   a human decision, the only way an entry becomes `accepted`: the
@@ -232,6 +234,7 @@ const USAGE = `usage: audit-report.mjs --run <run.json> [--merge <run.json>]... 
          [--out <dir>] [--format md|html|both] [--lang en|es] [--notes <file>] [--date YYYY-MM-DD]
          [--site-root <dir>] [--ledger <file>]
        audit-report.mjs --accept <id,...> --reason "<why>" | --unaccept <id,...> | --mark-fixed <id,...> --evidence "<what>"
+         (an id whose resource holds a comma is matched against the ledger before splitting)
        audit-report.mjs --rerender | --summary [--json]
 Every value flag also takes --flag=value (the form for a value that starts with "--"). -h, --help prints this.
 The header of this file documents each flag.`;
@@ -284,9 +287,9 @@ function parseArgs(argv) {
       case '--unaccept':
       case '--mark-fixed': {
         if (value === undefined || (!inline && value.startsWith('--'))) die(1, `${flag} needs a value`);
-        // Comma-separated, or the flag repeated. A resource can hold spaces but not a comma
-        // in any identity the ledger spells, so a comma is the separator.
-        opts[DECISION_FLAGS[flag]].push(...value.split(',').map((id) => id.trim()).filter(Boolean));
+        // Kept whole: a comma separates ids, but a resource can hold one too (a selector list,
+        // a font stack), so selectEntries() splits against the ledger, not here.
+        if (value.split(',').some((id) => id.trim())) opts[DECISION_FLAGS[flag]].push(value);
         if (!inline) i += 1;
         break;
       }
@@ -757,31 +760,63 @@ function newestSidecar(outDir) {
 // Every token is resolved before anything is written, so a typo changes nothing. A token
 // the ledger lacks may still name a finding of the newest sidecar (an audit run with
 // --report only, say), which is then added to the ledger as it stood.
-function selectEntries(ledger, tokens, outDir) {
+// A value is a comma-separated list, but an id may hold a comma itself (a selector list), so
+// a value is split against what exists: from each position the longest run of consecutive
+// pieces that joins into a known id wins, and a piece that starts none is an unknown id.
+function selectEntries(ledger, values, outDir) {
+  let sidecar;
+  const sidecarFindings = () => {
+    if (sidecar === undefined) sidecar = newestSidecar(outDir);
+    return sidecar ? sidecar.data.findings.filter((f) => !f.not_remeasured) : [];
+  };
+  // What a token names, without changing anything: ledger entries, else sidecar findings.
+  const lookup = (token) => {
+    let entries = ledger.data.findings.filter((entry) => identity(entry) === token);
+    if (!entries.length) entries = ledger.data.findings.filter((entry) => entry.check === token);
+    if (entries.length) return { entries, findings: [] };
+    return { entries: [], findings: sidecarFindings().filter((f) => identity(f) === token || f.check === token) };
+  };
+  const tokens = [];
+  for (const value of values) {
+    const pieces = value.split(',');
+    for (let i = 0; i < pieces.length;) {
+      if (!pieces[i].trim()) { i += 1; continue; }
+      let end = -1;
+      for (let j = pieces.length; j > i; j -= 1) {
+        const hit = lookup(pieces.slice(i, j).join(',').trim());
+        if (hit.entries.length || hit.findings.length) { end = j; break; }
+      }
+      if (end < 0) end = i + 1;
+      tokens.push(pieces.slice(i, end).join(',').trim());
+      i = end;
+    }
+  }
   const picked = [];
   const missing = [];
-  let sidecar;
   for (const token of tokens) {
-    let matches = ledger.data.findings.filter((entry) => identity(entry) === token);
-    if (!matches.length) matches = ledger.data.findings.filter((entry) => entry.check === token);
-    if (!matches.length) {
-      if (sidecar === undefined) sidecar = newestSidecar(outDir);
-      const found = sidecar ? sidecar.data.findings.filter((f) => !f.not_remeasured && (identity(f) === token || f.check === token)) : [];
-      matches = found.map((f) => {
-        const entry = {
-          check: f.check, resource: f.resource || null, status: 'still_failing', severity: f.severity,
-          first_seen: nowIso(), last_seen: nowIso(), evidence: f.evidence || null,
-        };
-        ledger.data.findings.push(entry);
-        return entry;
-      });
-    }
+    const hit = lookup(token);
+    const matches = hit.entries.length ? hit.entries : hit.findings.map((f) => {
+      const entry = {
+        check: f.check, resource: f.resource || null, status: 'still_failing', severity: f.severity,
+        first_seen: nowIso(), last_seen: nowIso(), evidence: f.evidence || null,
+      };
+      ledger.data.findings.push(entry);
+      return entry;
+    });
     if (!matches.length) missing.push(token);
     for (const entry of matches) if (!picked.includes(entry)) picked.push(entry);
   }
   if (missing.length) {
+    // A `check:resource` with a wrong resource names its check: show that check's real ids.
+    const near = (token) => {
+      const check = token.split(':')[0];
+      if (check === token) return '';
+      const ids = [...new Set(ledger.data.findings.filter((e) => e.check === check).map(identity))];
+      return ids.length ? `\n  ${check} has: ${ids.slice(0, 8).join(' | ')}${ids.length > 8 ? ` | ... (${ids.length - 8} more)` : ''}` : '';
+    };
     die(1, `audit-report: not in the ledger (${ledger.path}) nor in the newest report: ${missing.join(', ')}\n`
-      + '  an id is `check:resource` as the ledger spells it, or a bare `check` for all its resources -- --summary --json lists them');
+      + '  an id is `check:resource` as the ledger spells it, or a bare `check` for all its resources -- --summary --json lists them'
+      + [...new Set(missing.map(near))].join(''));
   }
   return picked;
 }

@@ -91,8 +91,10 @@ node $R --summary                     # counts by status and severity; add --jso
 ```
 
 An id is `check:resource` exactly as the ledger spells it, or a bare `check` for all of its
-resources; several ids go comma-separated or by repeating the flag. An id the ledger and the
-newest report both lack is refused, and nothing is written. `--accept` needs `--reason` and
+resources; several ids go comma-separated or by repeating the flag. A resource that holds a comma
+(a selector list, a font stack) is named whole: the value is matched against the ledger and the newest
+report before it is split, so `--mark-fixed 'A11Y-010:.a, .b,SEO-055'` is two ids. An id the ledger and the
+newest report both lack is refused, naming the ids the ledger does hold for that check, and nothing is written. `--accept` needs `--reason` and
 `--mark-fixed` needs `--evidence`; both store the text and the date on the entry
 (`accepted_reason`, `accepted_at`, `fix_evidence`, `fixed_at`). `--mark-fixed` skips an
 `accepted` entry (unaccept it first) and a `resolved` one.
