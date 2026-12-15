@@ -79,7 +79,10 @@ $WP eval "
 \$opts['pt_page_title']     = '%title% %sep% %sitename%';
 \$opts['tax_category_title'] = '%term% %sep% %sitename% %page%';
 \$opts['search_title']      = 'Search: %searchphrase% %sep% %sitename%';
-\$opts['404_title']         = 'Page Not Found %sep% %sitename%';
+// Primary language of the site (CLAUDE.md), e.g. 'Página no encontrada' for es_ES; the other
+// language's text goes in Polylang string translations (group 'rank-math'), where Rank Math
+// registers 404_title.
+\$opts['404_title']         = '<404 title in the primary language> %sep% %sitename%';
 \$opts['author_archive_title'] = '%name% %sep% %sitename%';
 update_option('rank-math-options-titles', \$opts);
 echo 'Title templates updated.';

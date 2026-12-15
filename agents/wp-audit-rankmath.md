@@ -214,7 +214,11 @@ $WP eval "
 \$opts['pt_page_title']          = '%title% %sep% %sitename%';
 \$opts['tax_category_title']     = '%term% %sep% %sitename% %page%';
 \$opts['search_title']           = 'Search: %searchphrase% %sep% %sitename%';
-\$opts['404_title']              = 'Page Not Found %sep% %sitename%';
+// 404 tab title in the site's PRIMARY language (CLAUDE.md), not English on every site,
+// e.g. 'Página no encontrada' for es_ES. The secondary language's version is a Polylang
+// string translation (Languages > Translations, group 'rank-math'): Rank Math registers
+// 404_title there (class-polylang.php, PLL_Translate_Option).
+\$opts['404_title']              = '<404 title in the primary language> %sep% %sitename%';
 \$opts['author_archive_title']   = '%name% %sep% %sitename%';
 
 // Separator
