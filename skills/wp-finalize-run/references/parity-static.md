@@ -12,13 +12,20 @@ Layer 1 of the 3-layer demo-parity gate (static / theme-file level). Runs agains
 
 2. **CSS collision scan** — `critical`
 
-   Grep all section CSS files for class selectors. Flag two cases:
-   - The **same class block** (identical selector) defined in 2+ section files with **conflicting declarations** (different values for the same property).
-   - A **known-generic block** (e.g. `.services`, `.hero`, `.card`, `.acc`, `.accordion`) used **unscoped**, outside its assigned owner section, where it could bleed into other pages.
+   Run the tool over the theme's CSS source directory (the one holding `components/*.css`; `--exclude <path-part>` leaves out a part built into its own bundle, such as an intranet):
 
-   **IMPORTANT nuance:** a shared component class used under **different page-scoped parents** (e.g. `.sp-services .accordion` vs `.condos .accordion`) is **correct usage, not a collision** — the parent scope makes each rule apply only within its own section. The scan flags **unscoped** redefinition only (a bare `.accordion { }` with no page-scoped ancestor selector competing with another bare `.accordion { }`), never scoped-but-shared component classes.
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/bin/css-leak-check.mjs" <theme>/assets/css/src [--base <shared-file>]... [--exclude <path-part>]...
+   ```
 
-   **PASS** if no unscoped collisions found. **FAIL** listing the colliding selector, the files/lines involved, and whether it's a raw conflict or an unscoped-generic-block issue.
+   It reads nested CSS, `@layer` and `@media` (the same class in a different media query is not compared) and reports, with both file:line, the property and both values:
+   - **collision** (FAIL): the same simple class selector, same media context and state, in two files with different values for the same property, where neither rule has a scoping ancestor (`.page-x .cert`, `body.page-x .cert`).
+   - **modifier** (FAIL): in one file, a base scoped under a page class and its modifier or state left bare (`.page-x .tile` and `.tile--wide`, `.tile.is-open`): scoping the base alone raises its specificity over its own modifiers. Scope the modifier with its base.
+   - **WARN**: a bare rule in one file against a scoped rule for the same class in another. It is the correct base-plus-override pattern when every page that uses the class has its own scoped rule, and a leak onto any page that does not; read the markup before dismissing it (`--strict` makes it a FAIL).
+
+   **IMPORTANT nuance, unchanged:** a shared component class used under **different page-scoped parents** (e.g. `.sp-services .accordion` vs `.condos .accordion`) is **correct usage, not a collision**, and so is a bare rule in a shared base file (`shared`, `common`, `base`, `buttons`, `layout`, or a file named with `--base`) overridden under a page scope. The tool never compares two scoped rules, identical values (`.125rem`, `0.125rem` and `2px` are one value), or @font-face and @keyframes. It compares property names as written, so `padding` against `padding-left` is not seen: when the page still differs from the demo, check shorthands by hand.
+
+   **PASS** if the tool exits 0. **FAIL** listing its FAIL lines; a WARN goes in the report with the verdict on each.
 
 3. **Font parity** — `critical`
 

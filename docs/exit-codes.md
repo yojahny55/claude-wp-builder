@@ -98,6 +98,16 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | 1 | findings |
 | 2 | usage |
 
+### `css-leak-check.mjs`
+
+| Code | Meaning |
+|---|---|
+| 0 | no failing rule (warnings, if any, are printed; --help) |
+| 1 | a class rule collides across files or outranks its own modifier (--strict: warnings too) |
+| 2 | could not measure: no .css source under the directories |
+| 3 | crash |
+| 64 | usage |
+
 ### `decision-sheet.mjs`
 
 | Code | Meaning |
@@ -132,6 +142,17 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | 2 | usage, invalid plan, or the approved prompt changed |
 | 3 | no API key (nothing written, nothing billed) |
 | 4 | one or more slots failed, or crash |
+
+### `head-sweep.mjs`
+
+| Code | Meaning |
+|---|---|
+| 0 | every page read has a title, a description and one H1 of its own (--help) |
+| 1 | findings (in the JSON) |
+| 2 | could not measure: no sitemap, or no page answered |
+| 3 | crash |
+| 4 | blocked by the host, --stop-on-block stopped it |
+| 64 | usage |
 
 ### `link-sweep.mjs`
 
@@ -169,6 +190,15 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | 1 | deltas found, or a page could not be rendered |
 | 2 | no playwright-core or no browser |
 | 3 | crash, or bad usage (missing --against, bad paths, nothing to compare) |
+
+### `target-hit-test.mjs`
+
+| Code | Meaning |
+|---|---|
+| 0 | no control fails the hit test |
+| 1 | at least one control cannot be hit across its 24x24 square |
+| 2 | usage, no playwright-core or no browser, a page that could not be measured, or controls blocked by an overlay |
+| 3 | crash |
 
 ### `theme-template-check.mjs`
 

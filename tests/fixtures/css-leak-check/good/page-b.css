@@ -1,0 +1,6 @@
+.page-b .cert { display: grid; padding: 0; }
+body.page-b .crumbs { margin: 4px; }
+.page-b .intro { padding: 1.5rem; }
+.hero { padding: .5rem; }
+@media (min-width: 64rem) { .hero { padding: 2rem; } }
+@layer components { .page-b .play { width: 4rem; } }

@@ -540,6 +540,10 @@ $cards       = prefix_get_repeater('services_cards', array('title', 'description
 </section>
 ```
 
+## PHP traps
+
+Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-theme-standards/references/template-php-traps.md` for every template. In short: no PHP inside the brackets of a Tailwind class (`style="--w:…"` instead); no top-level assignment to `$pages`, `$id`, `$page`, `$post`… in a main template (`the_post()` overwrites it); never an editable field as the `sprintf()`/`printf()` format (`str_replace` the known placeholders); `wp_date( $f, strtotime( $d . ' 12:00:00 UTC' ) )` for date-only values; and inside any loop pass the post ID to `prefix_get_field( 'x', get_the_ID() )`, or every card reads the queried object's field. `theme-template-check.mjs` gates the first four.
+
 ## Rules
 
 1. **No inline styles or scripts** — all CSS goes in stylesheet files, all JS in script files

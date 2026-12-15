@@ -1,0 +1,13 @@
+@font-face { font-family: "Sans"; src: url(b.woff2); font-weight: 700; }
+@keyframes spin { from { opacity: 1; } to { opacity: 0; } }
+.page-a .cert { display: flex; padding: 1rem; }
+.page-a .btn { padding: 2rem; }
+.page-a .intro { padding: 24px; }
+.page-a { .crumbs { margin: 0; } }
+.page-a .tile { padding: 2rem; }
+.page-a .tile--wide { padding: 1rem; }
+.page-a .tile:hover { padding: 3rem; }
+.hero { padding: 0.5rem; }
+@media (min-width: 48rem) { .hero { padding: 1rem; } }
+.page-a .chip { padding: 2rem; }
+.chip--wide { padding: 1rem !important; }

@@ -182,6 +182,12 @@ For each element in the HTML:
    Whenever two variants of the same property overlap in range, stack them into one
    non-overlapping variant instead of relying on which one Tailwind happens to sort last.
 
+8. **A fluid root `font-size` is not carried as `calc(100vw / N)`.** A demo scaled in `rem`
+   (`html{font-size:calc(100vw / 24.375)}`) is folded by Tailwind v4's minifier to
+   `4.10256vw`, which shifts every `rem` by a fraction of a pixel and re-wraps text. Put the
+   division in a custom property (`--rem-phone: calc(100vw / 24.375)`) and write
+   `html{font-size:var(--rem-phone)}`. See `skills/wp-tailwind-system/references/breakpoints.md`.
+
 ### Step 4: Preserve Structure
 
 **MUST preserve:**
@@ -361,6 +367,14 @@ TRUTH, not inspiration. Your job is to COPY, not re-author.**
    it spans two or more blocks, so no single block's name can honestly carry it, and
    a `<block>__` name there would be a lie that the next section agent then collides
    with. The two namespaces cannot overlap, which is the point.
+6. **Scope page-specific rules under the page's body class, with their modifiers.** All
+   `components/*.css` compile into one bundle, so a bare `.cert { }` written for one page
+   applies to every page, and a demo gives each page its own meaning of `.crumbs`, `.intro`,
+   `.play`. A rule that belongs to one page is written as `.page-<slug> .cert { }` (or nested
+   in `.page-<slug> { }`) from the first line. Its modifiers and states (`.cert--2`,
+   `.cert.is-open`, `.cert:hover`) go under the same scope: scoping only the base raises its
+   specificity above its own modifiers. Only a rule every page shares stays bare, in a shared
+   component file. `bin/css-leak-check.mjs` checks it.
 
 ### Never
 

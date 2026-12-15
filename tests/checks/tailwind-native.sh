@@ -335,4 +335,55 @@ printf '<main class="grid grid-cols-1 md:grid-cols-3 gap-6">z</main>\n'  > "$tmp
 printf '<section class="hero__inner max-w-[18ch] text-4xl">h</section>\n' > "$tmp/variants/template-parts/section-hero.php"
 expect_pass variants 'responsive and state variants (md:, hover:), arbitrary values (max-w-[18ch]) and a BEM block sitting alongside utilities are all correct Tailwind markup and must count'
 
+# Rule 7: a root font-size that is a bare division of vw. Lightning CSS (Tailwind v4's
+# minifier) folds `calc(100vw / 24.375)` to `4.10256vw`; the rounding moves every rem by a
+# fraction of a pixel and text wraps differently from the demo. A custom property is left
+# alone, so that is the accepted form.
+rootcss() { # rootcss <name> <css>: the baseline theme plus one extra stylesheet
+  mktheme "$1"
+  printf '%s\n' "$2" > "$tmp/$1/assets/css/src/tailwindcss/components/root.css"
+  printf '@import "./components/root.css";\n' >> "$tmp/$1/assets/css/src/tailwindcss/main.css"
+}
+rootcss fluid_html 'html { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_html 'root font-size is a bare calc' 'html{font-size:calc(100vw / 24.375)} is folded by the minifier to a rounded vw value'
+rootcss fluid_media '@media (max-width: 767px) {
+  html,
+  :root {
+    -webkit-text-size-adjust: 100%;
+    font-size: calc(100vw / 24.375);
+  }
+}'
+expect_fail fluid_media 'components/root.css' 'a multi-line root rule inside @media is the same defect'
+rootcss fluid_var ':root { --rem-phone: calc(100vw / 24.375); }
+html { font-size: var(--rem-phone); }'
+expect_pass fluid_var 'the division inside a custom property is the fix and must pass'
+rootcss fluid_other 'html { font-size: 100%; }
+.hero { font-size: calc(100vw / 24.375); }
+html { font-size: calc(var(--base) * 1.1); }'
+expect_pass fluid_other 'a non-root selector, a plain percentage and a calc over var() are not folded into a rounded vw'
+
+rootcss fluid_mixed 'html { font-size: calc(14px + 0.5vw); }
+/* html { font-size: calc(100vw / 24.375); } */
+.dark html { font-size: calc(100vw / 24.375); }'
+expect_pass fluid_mixed 'a calc mixing px and vw, a commented-out rule and a descendant selector are not a folded root'
+rootcss fluid_min 'html { font-size: min(calc(100vw / 24.375), 16px); }'
+expect_fail fluid_min 'root font-size is a bare calc' 'min(calc(100vw / N), 16px) is folded too (4.10256vw inside min())'
+rootcss fluid_clamp 'html { font-size: clamp(1rem, calc(100vw / 24), 2rem); }'
+expect_fail fluid_clamp 'root font-size is a bare calc' 'clamp(1rem, calc(100vw / N), 2rem) is folded too'
+rootcss fluid_star 'html { font-size: calc(0.04 * 100vw); }'
+expect_fail fluid_star 'root font-size is a bare calc' 'a number times a vw length folds as well'
+rootcss fluid_dark 'html.dark { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_dark 'root font-size is a bare calc' 'html.dark is the root'
+rootcss fluid_attr '@media (width < 48rem) {html[lang=es]{font-size:calc(100vw / 24.375)}}'
+expect_fail fluid_attr 'root font-size is a bare calc' 'html[lang=es] right after the { of an @media is the root'
+
+rootcss fluid_after_at '@source "../x";
+html { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_after_at 'root font-size is a bare calc' 'a root rule right after a statement at-rule (@import, @plugin, @source) is still the root'
+rootcss fluid_has 'html:has(.a .b, .c) { font-size: calc(100vw / 24.375); }'
+expect_fail fluid_has 'root font-size is a bare calc' 'spaces and commas inside :has() do not make html a descendant selector'
+rootcss fluid_propname ':root { --root-font-size: calc(100vw / 24.375); --font-size: calc(100vw / 24); }
+html { font-size: var(--root-font-size); }'
+expect_pass fluid_propname 'a custom property whose name ends in font-size is the fix, not the defect'
+
 echo PASS

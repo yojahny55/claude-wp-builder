@@ -89,6 +89,75 @@ function pllx_is_date_format( $s ) {
 	return in_array( $s, array( get_option( 'date_format' ), get_option( 'time_format' ) ), true );
 }
 
+/**
+ * Carry the source's dates onto the fields of a NEW counterpart. Left out,
+ * wp_insert_post() stamps every translation with the moment it was created, so
+ * the second language's home, blog and news listed in another order than the
+ * first and printed other dates. Only ever applied to a counterpart that does
+ * not exist yet: an editor's date on an existing translation is theirs.
+ */
+function pllx_counterpart_dates( $postarr, $source_post ) {
+	$postarr['post_date']     = $source_post->post_date;
+	$postarr['post_date_gmt'] = $source_post->post_date_gmt;
+	return $postarr;
+}
+
+/** A sticky source gives a sticky counterpart. Call for new counterparts only. */
+function pllx_copy_sticky( $source_id, $target_id ) {
+	if ( is_sticky( $source_id ) && ! is_sticky( $target_id ) ) {
+		stick_post( $target_id );
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Give a NEW counterpart the terms of its source: the translated counterpart
+ * (pll_get_term) for a translated taxonomy, the same term for an untranslated
+ * one. wp_insert_post() alone leaves a post in the default category and a
+ * custom post type with no term at all, so every filter on the second language
+ * came up empty. Returns the number of source terms that have no counterpart
+ * yet; those are left off rather than replaced by the source-language term. A
+ * taxonomy whose terms cannot all be mapped to anything is not touched, so the
+ * default category stays instead of an empty set.
+ */
+function pllx_copy_post_terms( $source_id, $target_id, $lang ) {
+	$missing = 0;
+	foreach ( get_object_taxonomies( get_post_type( $source_id ) ) as $taxonomy ) {
+		// Polylang's own taxonomies ("language", "post_translations") list the source's
+		// language and group, never content: copying them sends the counterpart back to
+		// the source language and breaks the group. They carry `_pll`; the names are a belt.
+		$tax_object = get_taxonomy( $taxonomy );
+		if ( in_array( $taxonomy, array( 'language', 'post_translations', 'term_language', 'term_translations' ), true )
+			|| ( $tax_object && ! empty( $tax_object->_pll ) ) ) {
+			continue;
+		}
+		$ids = wp_get_object_terms( $source_id, $taxonomy, array( 'fields' => 'ids' ) );
+		if ( is_wp_error( $ids ) || ! $ids ) {
+			continue;
+		}
+		$translated = pll_is_translated_taxonomy( $taxonomy );
+		$mapped     = array();
+		foreach ( $ids as $term_id ) {
+			$term_id = (int) $term_id;
+			if ( ! $translated ) {
+				$mapped[] = $term_id;
+				continue;
+			}
+			$counterpart = (int) pll_get_term( $term_id, $lang );
+			if ( $counterpart ) {
+				$mapped[] = $counterpart;
+			} else {
+				$missing++;
+			}
+		}
+		if ( $mapped ) {
+			wp_set_object_terms( $target_id, $mapped, $taxonomy );
+		}
+	}
+	return $missing;
+}
+
 /** The translatable payload of a post. Used for both export and hashing. */
 function pllx_post_payload( $post_id ) {
 	$p = get_post( $post_id );

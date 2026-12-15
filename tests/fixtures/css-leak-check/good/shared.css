@@ -1,0 +1,5 @@
+/* the base layer: bare rules here are meant to be overridden under a page class */
+.btn { padding: 1rem; color: #fff; }
+.intro { padding: 1.5rem; }
+@font-face { font-family: "Sans"; src: url(a.woff2); font-weight: 400; }
+@keyframes spin { from { opacity: 0; } to { opacity: 1; } }

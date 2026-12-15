@@ -29,13 +29,17 @@ load-bearing gates rather than helpers:
 - `wp-config.mjs` — the single definition of a valid `.wp-create.json`.
 - `demo-verify.mjs` — the browser walk behind `/wp-demo-verify` and craft mode's probe,
   Chromium plus an existing Firefox; `css-contour-lint.mjs` is its static cross-engine companion.
+- `css-leak-check.mjs` — the parity gate's CSS collision scan: the same class defined in two
+  component files with different values, where one of them is not scoped to its page.
 - `tailwindify-parity.mjs` — computed-style comparison during CSS conversion.
 - `image-gen.mjs` — the image generator and its cost/key handling.
 - `composition-preview.mjs` — renders `skills/wp-demo-craft/compositions/` previews.
-- `theme-template-check.mjs` — the ABSPATH, compiled-class and widget-script gate behind
+- `theme-template-check.mjs` — the ABSPATH, compiled-class, widget-script and PHP-trap gate behind
   `/wp-finalize` Check 4 and the practices audit.
 - `link-sweep.mjs` — the audits' link sweep, with the 4-in-flight cap, sampling, clone-origin
   and CDN-challenge rules built in.
+- `head-sweep.mjs` — the SEO audit's title, description and H1 of every sitemap URL as served,
+  with the count each finding is later resolved against.
 - `canary.mjs` — post-deploy check behind `/wp-update` Step 8: snapshots a live site's key
   pages (status, console errors, failed same-site requests, landmarks) before a push and
   compares them after.

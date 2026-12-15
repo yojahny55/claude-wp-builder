@@ -123,3 +123,62 @@ function __starter___lang_switcher(): array {
 
     return $rows;
 }
+
+/**
+ * hreflang x-default on every page.
+ *
+ * Polylang prints x-default only on the front page, and only when the default
+ * language has a URL prefix, so an inner page names its translations but no
+ * fallback for a visitor in neither language. Add it everywhere, pointing at
+ * the default language's version of this page, and leave one Polylang or another
+ * plugin already set. A page with no such version gets none.
+ *
+ * @internal A filter callback; templates never call it.
+ */
+function __starter___hreflang_x_default($hreflangs) {
+    if (!is_array($hreflangs) || isset($hreflangs['x-default'])
+        || !function_exists('pll_default_language')) {
+        return $hreflangs;
+    }
+    // Polylang keys each entry by the language's w3c code (get_locale('display')),
+    // cut to the part before the first "-" unless two languages OF THIS PAGE share that
+    // part. So try the full code first, then its language part. The slug and the WP
+    // locale are not what the list is keyed by.
+    $url = '';
+    $w3c = (string) pll_default_language('w3c');
+    $keys = array($w3c);
+    if (strpos($w3c, '-') !== false) {
+        $part = substr($w3c, 0, strpos($w3c, '-'));
+        // On a site with es-ES and es-MX, a page that exists in only one of them is keyed
+        // "es" either way. Accept the part only if no other language of the site shares it,
+        // or Polylang says this page has a version in the default language.
+        $sharing = 0;
+        $codes = function_exists('pll_languages_list') ? pll_languages_list(array('fields' => 'w3c')) : array();
+        foreach ((array) $codes as $code) {
+            if ($code === $part || strpos((string) $code, $part . '-') === 0) {
+                $sharing++;
+            }
+        }
+        $owned = $sharing < 2;
+        if (!$owned && function_exists('pll_the_languages')) {
+            $slug = pll_default_language();
+            $all = pll_the_languages(array('raw' => 1, 'hide_if_empty' => 0));
+            $owned = is_array($all) && isset($all[$slug]) && empty($all[$slug]['no_translation']);
+        }
+        if ($owned) {
+            $keys[] = $part;
+        }
+    }
+    foreach ($keys as $key) {
+        if ($key !== '' && !empty($hreflangs[$key])) {
+            $url = (string) $hreflangs[$key];
+            break;
+        }
+    }
+    // No default-language version of this page: no x-default. The home page is not its equivalent.
+    if ($url !== '') {
+        $hreflangs['x-default'] = $url;
+    }
+    return $hreflangs;
+}
+add_filter('pll_rel_hreflang_attributes', '__starter___hreflang_x_default');

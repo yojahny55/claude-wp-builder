@@ -12,8 +12,9 @@ Applies when the project's `.claude/CLAUDE.md` says `Template: tailwind`. For
 ## Reference files
 
 - [references/breakpoints.md](references/breakpoints.md) — naming the demo's
-  breakpoints, and why a `max-width: N` becomes `N+1`. Read when converting a
-  demo's `@media` queries or choosing a `max-*` variant.
+  breakpoints, why a `max-width: N` becomes `N+1`, and why a fluid root `font-size` goes
+  through a custom property. Read when converting a demo's `@media` queries, choosing a
+  `max-*` variant, or carrying a demo whose root is `calc(100vw / N)`.
 - [references/components.md](references/components.md) — the card-footer
   `mt-auto` chain, and the starter's tabs, accordion and directory-filter modules.
   Read when a section has a row of cards, tabs, an accordion or FAQ, or a filter bar.
@@ -107,6 +108,8 @@ Converting a demo's `@media` queries — read
    inclusive.
 3. Convert every query to the named variant (`md:`, `max-md:`) — never ship `max-[<n>px]:`.
 4. Re-measure the layout at each breakpoint itself, not only at 1440 and 390.
+5. A root `html { font-size: calc(100vw / N) }` is folded and rounded by the minifier
+   (`4.10256vw`); keep the division in a custom property and use `var()`.
 
 ## `@apply` idiom
 
@@ -464,7 +467,7 @@ plugin and the working directory is the user's project, so every path is rooted 
 2. **Run the checks.**
 
    ```bash
-   # The convention: four directories, no empty or unimported file, no <style>. Exit 0 = PASS, 1 = FAIL.
+   # The convention: four directories, no empty or unimported file, no <style>, no bare calc() of vw as the root font-size. Exit 0 = PASS, 1 = FAIL.
    "${CLAUDE_PLUGIN_ROOT}/bin/tailwind-native-check.sh" <theme-dir>
 
    # Every utility-shaped class exists in the compiled CSS, and no HTML entity sits inside

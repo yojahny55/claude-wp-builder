@@ -102,7 +102,7 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-020 | Rank Math not installed | `$WP plugin is-installed seo-by-rank-math` | WARNING |
 | SEO-021 | RM modules missing | `$WP eval "echo implode(',', get_option('rank_math_modules', []));"` — compare against recommended list from skill | WARNING |
 | SEO-022 | Wrong permalink structure | `$WP option get permalink_structure` — should be `/%postname%/` | WARNING |
-| SEO-023 | Missing meta description | `$WP eval "global \$wpdb; \$rows = \$wpdb->get_results(\"SELECT p.ID, p.post_type, p.post_title FROM \$wpdb->posts p LEFT JOIN \$wpdb->postmeta m ON p.ID=m.post_id AND m.meta_key='rank_math_description' WHERE p.post_status='publish' AND p.post_type IN ('post','page') AND (m.meta_value IS NULL OR m.meta_value='')\"); foreach (\$rows as \$r) { echo 'NO DESC [' . \$r->post_type . '] #' . \$r->ID . ' ' . get_permalink(\$r->ID) . ' - ' . \$r->post_title . PHP_EOL; } echo count(\$rows) . ' published posts/pages have no meta description' . PHP_EOL;"` | WARNING |
+| SEO-023 | Missing meta description | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served page has no description, whatever its post type | WARNING |
 | SEO-024 | Pages missing focus kw | `$WP eval` count pages without `rank_math_focus_keyword` | INFO |
 | SEO-025 | Schema not configured | Check `rank-math-options-titles` for `knowledgegraph_type` | WARNING |
 | SEO-026 | Sitemap not active | Check if `sitemap` in `rank_math_modules` | WARNING |
@@ -110,16 +110,16 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-028 | llms.txt missing | `$WP eval "echo file_exists(ABSPATH . 'llms.txt') ? 'exists' : 'missing';"` | INFO |
 | SEO-029 | IndexNow not enabled | Check `instant-indexing` in modules | INFO |
 | SEO-030 | No OG defaults | Check `rank-math-options-titles` for `open_graph_image` | INFO |
-| SEO-031 | Images missing alt | `$WP eval "global \$wpdb; \$total = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts WHERE post_type='attachment' AND post_mime_type LIKE 'image/%'\"); \$missing = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts p LEFT JOIN \$wpdb->postmeta m ON p.ID=m.post_id AND m.meta_key='_wp_attachment_image_alt' WHERE p.post_type='attachment' AND p.post_mime_type LIKE 'image/%' AND (m.meta_value IS NULL OR m.meta_value='')\"); echo \"\$missing/\$total images missing alt text\";"` | WARNING |
+| SEO-031 | Images missing alt | `$WP eval "global \$wpdb; \$total = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts WHERE post_type='attachment' AND post_mime_type LIKE 'image/%'\"); \$missing = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts p LEFT JOIN \$wpdb->postmeta m ON p.ID=m.post_id AND m.meta_key='_wp_attachment_image_alt' WHERE p.post_type='attachment' AND p.post_mime_type LIKE 'image/%' AND (m.meta_value IS NULL OR m.meta_value='')\"); echo \"\$missing/\$total images missing alt text\";"` — return both numbers as `count` and as a `measurements` row with the population `media-library` | WARNING |
 | SEO-032 | Archives not noindexed | Check `noindex_tax_post_tag`, `noindex_date_archive`, `noindex_author_archive` in `rank-math-options-titles` | INFO |
 | SEO-033 | Breadcrumbs disabled | Check `breadcrumbs` in `rank-math-options-general` | INFO |
 | SEO-034 | Category base not stripped | Check `strip_category_base` in `rank-math-options-general` | INFO |
-| SEO-035 | Title too long (>60 chars) | `$WP eval "global \$wpdb; \$rows = \$wpdb->get_results(\"SELECT p.ID, p.post_title, (SELECT meta_value FROM \$wpdb->postmeta WHERE post_id=p.ID AND meta_key='rank_math_title') AS rm FROM \$wpdb->posts p WHERE p.post_status='publish' AND p.post_type IN ('post','page')\"); foreach (\$rows as \$r) { \$t = \$r->rm ?: \$r->post_title; if (mb_strlen(\$t) > 60) echo 'LONG TITLE [' . mb_strlen(\$t) . '] #' . \$r->ID . ': ' . mb_substr(\$t, 0, 60) . PHP_EOL; }"` | WARNING |
-| SEO-036 | Description too long (>160 chars) | `$WP eval "global \$wpdb; \$rows = \$wpdb->get_results(\"SELECT post_id, meta_value FROM \$wpdb->postmeta WHERE meta_key='rank_math_description' AND meta_value!=''\"); foreach (\$rows as \$r) { if (mb_strlen(\$r->meta_value) > 160) echo 'LONG DESC [' . mb_strlen(\$r->meta_value) . '] #' . \$r->post_id . PHP_EOL; }"` | WARNING |
-| SEO-037 | Description too short (<70 chars) | Same query as SEO-035/036, flag `mb_strlen(\$r->meta_value) < 70` | INFO |
+| SEO-035 | Title too long (>60 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served title, with the site name the SEO plugin appends | WARNING |
+| SEO-036 | Description too long (>160 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served description, which the SEO plugin fills from the excerpt when none is stored | WARNING |
+| SEO-037 | Description too short (<70 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep* | INFO |
 | SEO-038 | Canonical not self-referencing | Compare `canonical` from the rendered-head snapshot (see Procedure) with `get_permalink()` for the same post | WARNING |
 | SEO-040 | hreflang target not published | For each `hreflang` href in the snapshot, resolve it with `url_to_postid()` and check `get_post_status()` is `publish` | WARNING |
-| SEO-041 | hreflang not reciprocal | For each snapshot pair A→B, verify B's snapshot carries an `hreflang` back to A | WARNING |
+| SEO-041 | hreflang not reciprocal, or no `x-default` | For each snapshot pair A→B, verify B's snapshot carries an `hreflang` back to A. On a multilingual site, a page with an `hreflang` set and no `x-default` is INFO (Polylang prints it on the front page only) | WARNING / INFO |
 | SEO-042 | `html lang` mismatch (Polylang) | Compare `html_lang` from the snapshot with `str_replace('_', '-', pll_get_post_language(\$id, 'locale'))` | WARNING |
 | SEO-043 | `og:locale` mismatch (Polylang) | Compare `og_locale` from the snapshot with `pll_get_post_language(\$id, 'locale')` | WARNING |
 | SEO-045 | Polylang language not assigned | `$WP eval "if (!function_exists('pll_get_post_language')) { echo 'SKIP: Polylang not active'; return; } global \$wpdb; \$ids = \$wpdb->get_col(\"SELECT ID FROM \$wpdb->posts WHERE post_status='publish' AND post_type IN ('post','page')\"); \$missing = array(); foreach (\$ids as \$id) { if (!pll_get_post_language(\$id)) \$missing[] = '#' . \$id . ' ' . get_the_title(\$id); } echo count(\$missing) . '/' . count(\$ids) . ' posts have no language: ' . implode(', ', \$missing);"` | WARNING |
@@ -142,6 +142,9 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-067 | Sitemap lists a `noindex` URL | WooCommerce only. Cross-reference product AND product-category URLs in the XML sitemap (skill `references/audit-gotchas.md` §15 and `references/woocommerce-seo.md` §18.4) against each URL's `noindex` signal. Primary method is a WP-CLI database comparison (`rank_math_robots`/Yoast postmeta and term meta), not a live fetch per URL — a catalog-sized sitemap means a catalog-sized number of requests, which does not scale. Only the handful of URLs the database comparison cannot resolve fall back to a capped (50 URL) live fetch. A URL present in the sitemap that also carries `noindex` sends Google two contradictory signals for the same page | WARNING |
 | SEO-068 | Post-migration 301 map and lost reviews | WooCommerce only. Not a live fetch — a reminder fired once when the project shows a migration signal (`.wp-create.json` `project.source: restore`/`migration`, or the operator naming a recent platform or URL change). Names two losses: reviews and their `AggregateRating` vanish unless migrated under the same product IDs, and old indexed URLs lose ranking authority without a one-to-one 301 map (a blanket redirect to the home page reads as a soft 404) | WARNING |
 | SEO-069 | Cached `Product`/`Offer` schema price does not match the visitor's selected currency | Commerce + multi-currency only — same gate as `wp-audit-performance.md` PERF-065 (`N/A` "no WooCommerce" / "no multi-currency plugin"). LIVE, and its own request pair — not a reuse of PERF-067's, since the two agents run independently with no mechanism to share a live result. Against the confirmed production host, request the same product URL twice, selecting a different one of the store's currencies each time exactly as PERF-067 does, and parse the `Product`/`Offer` node's `price` and `priceCurrency` out of each response's JSON-LD | WARNING; CRITICAL when the second request's cache-status header (`cf-cache-status`, or the equivalent header PERF-066 would detect) is `HIT` and the schema still names the first request's currency. Same `N/A`/`UNMEASURED` gates as PERF-065 |
+| SEO-070 | Title or description shared by two URLs | `bin/head-sweep.mjs`, see *Procedure — head sweep*: compared among URLs of one language | WARNING |
+| SEO-071 | No title, or the SEO plugin's default archive title | `bin/head-sweep.mjs`, see *Procedure — head sweep*: a title such as "Projects Archive - Site", which nobody wrote and which stays in English on every language | WARNING |
+| SEO-072 | H1 missing, repeated in the page, or shared with another URL | `bin/head-sweep.mjs`, see *Procedure — head sweep*: a template whose H1 is a fixed phrase ("Apply now") gives every page of that type the same one. SEO-003 reads the templates; this reads the pages | WARNING |
 
 ### Procedure
 
@@ -245,6 +248,9 @@ echo wp_json_encode(\$out);
 2. **SEO-040** — for every `hreflang` href, `url_to_postid()` then `get_post_status()` must be
    `publish`. A hreflang to a draft or a 404 is worse than no hreflang.
 3. **SEO-041** — hreflang must be reciprocal: if A's snapshot lists B, B's snapshot must list A.
+   Same code, INFO: a page whose snapshot has `hreflang` alternates but no `x-default` one
+   (Polylang prints it on the front page only; the fix is the `pll_rel_hreflang_attributes`
+   filter in `skills/wp-polylang/SKILL.md`).
    The sample cap can split a pair, so a counterpart that is simply not in the sample is not a
    finding — fetch that one URL before reporting a broken pair.
 4. **SEO-042 / SEO-043** — skip both unless `pll_get_post_language()` exists and
@@ -296,6 +302,34 @@ echo wp_json_encode(\$out);
    a crawler after it stopped lying to a person. Needs the production host; `UNMEASURED`
    ("needs the public URL") without one.
 
+### Procedure — head sweep (SEO-023, SEO-035 to SEO-037, SEO-070 to SEO-072)
+
+These seven read the served page of **every** sitemap URL. The database answers them wrong: the
+SEO plugin fills an empty description from the excerpt, appends the site name to the title, and
+prints a default title for an archive, and none of that is stored; a query over posts and pages
+also skips custom post types and archives.
+
+```bash
+node ${CLAUDE_PLUGIN_ROOT}/bin/head-sweep.mjs --site "$SITE_URL" > <out>/head-sweep.json
+```
+
+Against a production host, run it through `bin/prod-gate.sh` with `--delay-ms 2000
+--stop-on-block --budget 1800`, and mark the host blocked on exit `4`.
+
+| Exit | Meaning |
+|---|---|
+| `0` | no findings |
+| `1` | findings |
+| `2` | no sitemap, or no page answered. With no sitemap (SEO-026), list the published permalinks and archive links of every public post type with `$WP` and pass them with `--urls <file>` |
+| `4` | `--stop-on-block` stopped it: the pages not read are in `missed` |
+
+Copy `measurements`, `checks_executed` and `findings` into your report as they are. Do not
+reduce the findings to one line: there is one per URL, they fold into one in the document by
+`root_cause`, and the ledger needs each URL to close the ones that get fixed. Never re-check a
+sample of them to report the rest as fixed.
+
+`missed` pages are not passes. When `measured` is below `total`, say so and give the reasons.
+
 ### Procedure — content and link checks
 
 Any step here that requests many URLs — following links, rendering heads — follows
@@ -303,9 +337,8 @@ Any step here that requests many URLs — following links, rendering heads — f
 requests in flight, WP-CLI or the database before HTTP, term archives sampled, and
 `bin/link-sweep.mjs` instead of a hand-written crawler.
 
-1. **SEO-035 to SEO-037** — count with `mb_strlen()`, never `strlen()`; the meta is UTF-8.
-   Fall back to `post_title` when `rank_math_title` is empty. 60 chars is the safe Latin-script
-   limit — Google truncates by pixel width (~580px), so CJK and Cyrillic titles hit it sooner.
+1. **SEO-035 to SEO-037** — 60 characters is the safe Latin-script limit: Google truncates by
+   pixel width (~580px), so CJK and Cyrillic titles hit it sooner.
 2. **SEO-039** — only a finding when Rank Math is active. Rank Math is the single schema source;
    a theme that also emits JSON-LD produces two blocks and Google may trust neither.
    The theme grep misses one duplicate that no theme file prints: **WooCommerce's own
@@ -335,12 +368,10 @@ requests in flight, WP-CLI or the database before HTTP, term archives sampled, a
    report the missing file, not just the attribute.
 7. **SEO-050** — a physical `llms.txt` goes stale the moment content changes; it should be a
    rewrite endpoint generated from Rank Math's schema data.
-8. **SEO-023** — **name the URLs, and cover posts as well as pages.** A count
-   (`18/24 pages have meta descriptions`) is not actionable: the reader has to re-derive which
-   six, and the query behind that count excluded `post` entirely, so a money page published as
-   a post was never even examined. When a description is absent Google writes the snippet
-   itself — and on a non-English page it will often write it in English, which costs the click
-   before the visitor ever sees the site. Report each URL, its post type and its title.
+8. **SEO-023** — when a description is absent Google writes the snippet itself, and on a
+   non-English page it will often write it in English, which costs the click before the visitor
+   ever sees the site. The finding names each URL; a count alone (`18/24 pages have meta
+   descriptions`) leaves the reader to re-derive which six.
 9. **SEO-053** — cannibalization is two of the site's own URLs competing for one intent, and
    the usual pair is a thin term archive against the real article:
 

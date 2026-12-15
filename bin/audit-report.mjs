@@ -37,6 +37,10 @@
 // --lang defaults to the manifest's `languages.primary` when it is es or en, else en.
 // The manifest is ./.wp-create.json, or <--site-root>/.wp-create.json.
 //
+// --reconcile (with --run / --agents only) also writes the ledger: every entry moves by what
+// this run measured, with the rules of skills/wp-audit-run/references/ledger.md. Without it a
+// render never writes the ledger.
+//
 //   bin/audit-report.mjs --accept <id,...> --reason "<why>"   [--ledger <file>] [--out <dir>]
 //   bin/audit-report.mjs --unaccept <id,...>
 //   bin/audit-report.mjs --mark-fixed <id,...> --evidence "<what was done>"
@@ -46,7 +50,9 @@
 // The last five record a decision or read the state WITHOUT auditing. An <id> is a finding's
 // identity as the ledger spells it, `check:resource` (or just `check` when it has no
 // resource); a bare `check` selects every ledger entry of that check. Pass several ids
-// comma-separated or by repeating the flag. They combine: `--mark-fixed ... --rerender
+// comma-separated or by repeating the flag; an id whose resource holds a comma (a selector
+// list) is matched whole against the ledger and the newest report before the value is split.
+// They combine: `--mark-fixed ... --rerender
 // --summary` records, rebuilds the report, then prints the counts.
 //
 //   --accept / --unaccept   a human decision, the only way an entry becomes `accepted`: the
@@ -93,7 +99,7 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, basename, isAbsolute } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { normalizeEntry, normalizeReport, loadReports } from './lib/audit-schema.mjs';
+import { normalizeEntry, normalizeReport, loadReports, countedAgain, NO_COUNT_REASON } from './lib/audit-schema.mjs';
 
 const OWNERSHIP = ['code', 'setting', 'content', 'manual'];
 const SEVERITY_ORDER = { CRITICAL: 0, WARNING: 1, INFO: 2 };
@@ -230,8 +236,9 @@ const VALUE_FLAGS = new Set([
 
 const USAGE = `usage: audit-report.mjs --run <run.json> [--merge <run.json>]... [--agents <dir|file>]...
          [--out <dir>] [--format md|html|both] [--lang en|es] [--notes <file>] [--date YYYY-MM-DD]
-         [--site-root <dir>] [--ledger <file>]
+         [--site-root <dir>] [--ledger <file>] [--reconcile]
        audit-report.mjs --accept <id,...> --reason "<why>" | --unaccept <id,...> | --mark-fixed <id,...> --evidence "<what>"
+         (an id whose resource holds a comma is matched against the ledger before splitting)
        audit-report.mjs --rerender | --summary [--json]
 Every value flag also takes --flag=value (the form for a value that starts with "--"). -h, --help prints this.
 The header of this file documents each flag.`;
@@ -245,7 +252,7 @@ function parseArgs(argv) {
   const opts = {
     out: null, format: 'both', lang: null, run: null, date: null, merge: [], agents: [], siteRoot: '.', ledger: null,
     accept: [], unaccept: [], markFixed: [], reason: null, evidence: null,
-    rerender: false, summary: false, json: false,
+    rerender: false, summary: false, json: false, reconcile: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     let flag = argv[i];
@@ -260,6 +267,7 @@ function parseArgs(argv) {
       case '--rerender':
       case '--summary':
       case '--json':
+      case '--reconcile':
         opts[flag.slice(2)] = true;
         break;
       case '--merge': {
@@ -284,9 +292,9 @@ function parseArgs(argv) {
       case '--unaccept':
       case '--mark-fixed': {
         if (value === undefined || (!inline && value.startsWith('--'))) die(1, `${flag} needs a value`);
-        // Comma-separated, or the flag repeated. A resource can hold spaces but not a comma
-        // in any identity the ledger spells, so a comma is the separator.
-        opts[DECISION_FLAGS[flag]].push(...value.split(',').map((id) => id.trim()).filter(Boolean));
+        // Kept whole: a comma separates ids, but a resource can hold one too (a selector list,
+        // a font stack), so selectEntries() splits against the ledger, not here.
+        if (value.split(',').some((id) => id.trim())) opts[DECISION_FLAGS[flag]].push(value);
         if (!inline) i += 1;
         break;
       }
@@ -319,6 +327,7 @@ function parseArgs(argv) {
     die(1, '--run and --agents render a new audit; it cannot be combined with --accept, --unaccept, --mark-fixed, --rerender or --summary');
   }
   if (opts.merge.length && !rendering) die(1, '--merge needs --run or --agents');
+  if (opts.reconcile && !rendering) die(1, '--reconcile needs --run or --agents: it moves the ledger by what that run measured');
   if (opts.json && !opts.summary) die(1, '--json only applies to --summary');
   if (opts.accept.length && !(opts.reason && opts.reason.trim())) {
     die(1, '--accept needs --reason "<why it stays>": a decision with no reason is the one nobody can review later');
@@ -757,31 +766,63 @@ function newestSidecar(outDir) {
 // Every token is resolved before anything is written, so a typo changes nothing. A token
 // the ledger lacks may still name a finding of the newest sidecar (an audit run with
 // --report only, say), which is then added to the ledger as it stood.
-function selectEntries(ledger, tokens, outDir) {
+// A value is a comma-separated list, but an id may hold a comma itself (a selector list), so
+// a value is split against what exists: from each position the longest run of consecutive
+// pieces that joins into a known id wins, and a piece that starts none is an unknown id.
+function selectEntries(ledger, values, outDir) {
+  let sidecar;
+  const sidecarFindings = () => {
+    if (sidecar === undefined) sidecar = newestSidecar(outDir);
+    return sidecar ? sidecar.data.findings.filter((f) => !f.not_remeasured) : [];
+  };
+  // What a token names, without changing anything: ledger entries, else sidecar findings.
+  const lookup = (token) => {
+    let entries = ledger.data.findings.filter((entry) => identity(entry) === token);
+    if (!entries.length) entries = ledger.data.findings.filter((entry) => entry.check === token);
+    if (entries.length) return { entries, findings: [] };
+    return { entries: [], findings: sidecarFindings().filter((f) => identity(f) === token || f.check === token) };
+  };
+  const tokens = [];
+  for (const value of values) {
+    const pieces = value.split(',');
+    for (let i = 0; i < pieces.length;) {
+      if (!pieces[i].trim()) { i += 1; continue; }
+      let end = -1;
+      for (let j = pieces.length; j > i; j -= 1) {
+        const hit = lookup(pieces.slice(i, j).join(',').trim());
+        if (hit.entries.length || hit.findings.length) { end = j; break; }
+      }
+      if (end < 0) end = i + 1;
+      tokens.push(pieces.slice(i, end).join(',').trim());
+      i = end;
+    }
+  }
   const picked = [];
   const missing = [];
-  let sidecar;
   for (const token of tokens) {
-    let matches = ledger.data.findings.filter((entry) => identity(entry) === token);
-    if (!matches.length) matches = ledger.data.findings.filter((entry) => entry.check === token);
-    if (!matches.length) {
-      if (sidecar === undefined) sidecar = newestSidecar(outDir);
-      const found = sidecar ? sidecar.data.findings.filter((f) => !f.not_remeasured && (identity(f) === token || f.check === token)) : [];
-      matches = found.map((f) => {
-        const entry = {
-          check: f.check, resource: f.resource || null, status: 'still_failing', severity: f.severity,
-          first_seen: nowIso(), last_seen: nowIso(), evidence: f.evidence || null,
-        };
-        ledger.data.findings.push(entry);
-        return entry;
-      });
-    }
+    const hit = lookup(token);
+    const matches = hit.entries.length ? hit.entries : hit.findings.map((f) => {
+      const entry = {
+        check: f.check, resource: f.resource || null, status: 'still_failing', severity: f.severity,
+        first_seen: nowIso(), last_seen: nowIso(), evidence: f.evidence || null,
+      };
+      ledger.data.findings.push(entry);
+      return entry;
+    });
     if (!matches.length) missing.push(token);
     for (const entry of matches) if (!picked.includes(entry)) picked.push(entry);
   }
   if (missing.length) {
+    // A `check:resource` with a wrong resource names its check: show that check's real ids.
+    const near = (token) => {
+      const check = token.split(':')[0];
+      if (check === token) return '';
+      const ids = [...new Set(ledger.data.findings.filter((e) => e.check === check).map(identity))];
+      return ids.length ? `\n  ${check} has: ${ids.slice(0, 8).join(' | ')}${ids.length > 8 ? ` | ... (${ids.length - 8} more)` : ''}` : '';
+    };
     die(1, `audit-report: not in the ledger (${ledger.path}) nor in the newest report: ${missing.join(', ')}\n`
-      + '  an id is `check:resource` as the ledger spells it, or a bare `check` for all its resources -- --summary --json lists them');
+      + '  an id is `check:resource` as the ledger spells it, or a bare `check` for all its resources -- --summary --json lists them'
+      + [...new Set(missing.map(near))].join(''));
   }
   return picked;
 }
@@ -1001,19 +1042,36 @@ function fill(template, values) {
 // whose check is listed as unmeasured, or whose category the run did not cover, is carried
 // as "not re-measured": absence of evidence is not a fix, and calling it one hid the
 // production-only checks a local run skips behind a "Resolved" count.
-function compare(findings, previous, scope = {}) {
-  if (!previous) return null;
+// What this run says about an identity, shared by the report's comparison and by --reconcile
+// so the two can never disagree: `now` holds every identity found (a folded finding's
+// also_affects included), `measuredNow(entry)` says whether this run could have found `entry`.
+function presence(findings, scope = {}) {
   const skippedChecks = new Set((scope.unmeasured || []).map((entry) => entry.check));
   const coveredCategories = new Set((scope.categories || []).map((name) => String(name).toLowerCase()));
+  // A folded finding is still present: its identity travels under its parent's also_affects.
+  // Without this a sibling that outlives its parent reads as resolved-and-new.
+  const now = withFolded(findings);
+  const executed = Array.isArray(scope.executed) ? new Set(scope.executed) : null;
   const measuredNow = (finding) => {
     if (skippedChecks.has(finding.check)) return false;
+    // --reconcile only: a run that lists the checks it executed measured nothing else.
+    if (executed && !executed.has(finding.check)) return false;
+    // A counted check (SEO-023 and its like) closes a finding only with a new count over the
+    // same set: re-reading 8 URLs once closed a finding about 106.
+    if (!countedAgain(finding, scope.measurements)) return false;
+    // Nor does it close one that folded URLs this run did not read: they travel with it.
+    if ((finding.also_affects || []).some((a) => !now.has(identity(a)) && !countedAgain({ ...a, count: finding.count }, scope.measurements))) return false;
     if (coveredCategories.size && finding.category && !coveredCategories.has(String(finding.category).toLowerCase())) return false;
     return true;
   };
-  // A folded finding is still present: its identity travels under its parent's also_affects.
-  // Without this a sibling that outlives its parent reads as resolved-and-new.
-  const withFolded = (list) => new Set(list.flatMap((f) => [identity(f), ...(f.also_affects || []).map((a) => identity(a))]));
-  const now = withFolded(findings);
+  return { now, measuredNow };
+}
+
+const withFolded = (list) => new Set(list.flatMap((f) => [identity(f), ...(f.also_affects || []).map((a) => identity(a))]));
+
+function compare(findings, previous, scope = {}) {
+  if (!previous) return null;
+  const { now, measuredNow } = presence(findings, scope);
   // A finding a human accepted may be left out of the run on purpose; that is not a fix.
   for (const id of scope.keep || []) now.add(id);
   const before = withFolded(previous.findings);
@@ -1616,6 +1674,7 @@ function aggregateAgents(run, agentPaths) {
   run.findings.forEach((raw) => findings.push(normalizeEntry(raw).entry));
   const extra = [];
   const vendorNotes = [];
+  const measurements = Array.isArray(run.measurements) ? [...run.measurements] : [];
   for (const path of agentPaths) {
     let reports;
     try {
@@ -1627,6 +1686,7 @@ function aggregateAgents(run, agentPaths) {
       const n = normalizeReport(report, label);
       problems.push(...n.problems);
       n.executed.forEach((id) => executed.add(id));
+      measurements.push(...n.measurements);
       n.passes.forEach((p) => executed.add(p.check));
       n.findings.forEach((f) => { executed.add(f.check); findings.push(f); });
       n.vendor_notes.forEach((note) => {
@@ -1640,12 +1700,15 @@ function aggregateAgents(run, agentPaths) {
     }
   }
   run.findings = findings;
+  if (measurements.length) run.measurements = measurements;
+  // A check one shard listed without a count is answered by another shard that counted it.
+  const answered = (entry) => entry.reason === NO_COUNT_REASON && executed.has(entry.check);
   // Scan notes (what a vendor directory held) belong in "Scope and coverage", never in findings.
   if (vendorNotes.length) {
     const prior = run.notes === undefined || run.notes === null ? [] : Array.isArray(run.notes) ? run.notes : [run.notes];
     run.notes = [...prior, ...vendorNotes];
   }
-  run.unmeasured = [...unmeasured.map((e) => (e && typeof e === 'object' ? normalizeEntry(e).entry : e)), ...extra];
+  run.unmeasured = [...unmeasured.map((e) => (e && typeof e === 'object' ? normalizeEntry(e).entry : e)), ...extra.filter((e) => !answered(e))];
   if (executed.size) run.checks_executed = [...executed];
   return problems;
 }
@@ -1663,9 +1726,81 @@ const toSidecarFinding = (finding) => ({
   evidence: finding.evidence || null,
   root_cause: finding.root_cause || null,
   also_affects: finding.also_affects && finding.also_affects.length ? finding.also_affects : null,
+  ...(finding.count ? { count: finding.count } : {}),
   ...(finding.status ? { status: finding.status } : {}),
   ...(finding.not_remeasured ? { not_remeasured: true } : {}),
 });
+
+// Moves the ledger by what a freshly measured run found, with the rules of ledger.md and the
+// classification the report's comparison already uses (presence()). Found: new, or
+// still_failing with first_seen kept; a fixed_unverified one that failed again loses its fix
+// fields. Not found: resolved only when this run measured that check on that resource,
+// otherwise untouched. `accepted` is never moved. Prints one line per transition.
+function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
+  const { measuredNow } = presence(folded, scope);
+  const categories = new Map([...(previous?.findings || []), ...folded].map((f) => [identity(f), f.category]));
+  const at = nowIso();
+  const byId = new Map(ledger.data.findings.map((entry) => [identity(entry), entry]));
+  const byCheck = {};
+  const tally = { new: 0, still_failing: 0, resolved: 0, reopened: 0, untouched: 0 };
+  const line = (verb, id, extra = '') => say(`audit-report: reconcile ${verb} ${id}${extra}`);
+  // Every identity found, a folded finding's also_affects included, with the finding that carries it.
+  const found = new Map();
+  for (const f of folded) {
+    found.set(identity(f), f);
+    for (const a of f.also_affects || []) if (!found.has(identity(a))) found.set(identity(a), { ...a, severity: a.severity || f.severity, count: a.count || f.count });
+  }
+  for (const [id, f] of found) {
+    const entry = byId.get(id);
+    if (!entry) {
+      const added = {
+        check: f.check, resource: f.resource || null, status: 'new', severity: f.severity,
+        first_seen: at, last_seen: at, evidence: f.evidence || null, ...(f.count ? { count: f.count } : {}),
+      };
+      ledger.data.findings.push(added);
+      byId.set(id, added);
+      tally.new += 1;
+      line('new', id);
+      continue;
+    }
+    if (entry.status === 'accepted') { tally.untouched += 1; continue; }
+    const was = entry.status;
+    entry.status = 'still_failing';
+    entry.last_seen = at;
+    entry.severity = f.severity || entry.severity;
+    if (f.count) entry.count = f.count;
+    if (f.evidence) entry.evidence = f.evidence;
+    if (!entry.first_seen) entry.first_seen = at;
+    delete entry.fixed_at;
+    delete entry.fix_evidence;
+    delete entry.resolved_at;
+    if (was === 'fixed_unverified') { tally.reopened += 1; line('still_failing', id, ' (the fix did not hold)'); }
+    else if (was === 'resolved') { tally.reopened += 1; line('still_failing', id, ' (was resolved, failing again)'); }
+    else { tally.still_failing += 1; line('still_failing', id); }
+  }
+  for (const entry of ledger.data.findings) {
+    const id = identity(entry);
+    if (found.has(id)) continue;
+    if (['accepted', 'resolved'].includes(entry.status)) { tally.untouched += 1; continue; }
+    // Nothing proves a check ran unless the run lists `checks_executed`; without it only a
+    // counted check whose `measurements` row covers the entry may close.
+    const ran = scope.executed ? true : (scope.measurements || []).some((m) => m.check === entry.check);
+    if (ran && measuredNow({ ...entry, category: entry.category || categories.get(id) })) {
+      entry.status = 'resolved';
+      entry.resolved_at = at;
+      entry.last_seen = entry.last_seen || at;
+      byCheck[entry.check] = (byCheck[entry.check] || 0) + 1;
+      tally.resolved += 1;
+      line('resolved', id, entry.fixed_at ? ' (the fix held)' : '');
+    } else {
+      tally.untouched += 1;
+      line('left as it was (not measured this run)', id, ` [${entry.status}]`);
+    }
+  }
+  say(`audit-report: reconcile total: ${tally.new} new, ${tally.still_failing} still failing, ${tally.reopened} reopened, ${tally.resolved} resolved, ${tally.untouched} untouched`);
+  const per = Object.entries(byCheck).map(([check, n]) => `${check} ${n}`).join(', ');
+  if (per) say(`audit-report: reconcile resolved per check: ${per} (a run scoped to fewer pages than before resolves the pages it skipped: reconcile only what it covered)`);
+}
 
 // Everything both entry points share: split by ledger decision, build the model, write the
 // documents and the sidecar. `stem` names the files (`informe-<date>` or an archived run's).
@@ -1693,7 +1828,7 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
     unmeasured,
     tier3Unmeasured: tier3Unmeasured(run),
     notes: [...baseNotes, ...extraNotes],
-    comparison: compare(open, previous, { unmeasured, categories, keep: setAside.map(identity) }),
+    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(identity) }),
   };
 
   const written = [];
@@ -1725,6 +1860,8 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
         tier: model.tier,
         categories: model.categories,
         notes: baseNotes,
+        // What each counted check counted, so a re-render compares exactly as this run did.
+        ...(run.measurements?.length ? { measurements: run.measurements } : {}),
         unmeasured: model.unmeasured.map((entry) => ({ check: entry.check, reason: entry.reason || null })),
         // A previous finding this run did not measure stays in the baseline, flagged, so the
         // first run that does measure it can report it resolved instead of losing it.
@@ -1741,6 +1878,14 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
   written.push(sidecarPath);
 
   for (const path of written) console.log(`audit-report: wrote ${resolve(path)}`);
+
+  // After the render, so the report splits by the decisions the run started with.
+  if (opts.reconcile && fresh) {
+    reconcileLedger(ledger, folded, { unmeasured, categories, measurements: run.measurements, executed: run.checks_executed }, previous);
+    ledger.data.ledger_version = ledger.data.ledger_version || 1;
+    saveLedger(ledger);
+    console.log(`audit-report: wrote ${resolve(ledger.path)}`);
+  }
 }
 
 function renderRun(opts) {

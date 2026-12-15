@@ -163,5 +163,39 @@ if [ -f "$theme/assets/css/dist/main.css" ]; then
   fi
 fi
 
+# 7. A root font-size that is a bare division of vw is rounded by the minifier.
+# `html{font-size:calc(100vw / 24.375)}` (a composition scaled in rem) is minified by
+# Tailwind v4's Lightning CSS to `html{font-size:4.10256vw}`: the constant is folded and
+# cut to six digits, every rem in the theme moves by a fraction of a pixel, and text wraps
+# differently from the demo. A custom property is not folded: `--rem-phone: calc(100vw /
+# 24.375); html{font-size:var(--rem-phone)}` reaches the browser as written. Source files
+# only (dist/ is already folded, and says nothing about what the author wrote).
+# Read per rule: comments are dropped, a selector must be the root itself (`html`, `:root`,
+# `html.dark`, `html[lang=es]`; not `.x html`), the value may sit inside clamp()/min()/max()
+# (they fold too), and only a calc() made of one vw length, a `/` or `*` and a number is
+# folded (`calc(14px + 0.5vw)` is left alone by the minifier).
+if [ -d "$theme/assets/css/src" ]; then
+  fluid=$(find "$theme/assets/css/src" -name '*.css' -print0 2>/dev/null | xargs -0 -r perl -0777 -e '
+    my $num = qr/\d*\.?\d+/; my $vw = qr/$num(?:vw|svw|dvw|lvw)/i;
+    my %seen;
+    for my $f (@ARGV) {
+      open(my $h, "<", $f) or next; local $/; my $css = <$h>; close $h;
+      $css =~ s{/\*.*?\*/}{}gs;
+      while ($css =~ /([^{}]*)\{([^{}]*)\}/g) {
+        my ($sel, $body) = ($1, $2); my $root = 0;
+        $sel =~ s/^.*;//s;                          # an @import/@plugin/@source statement before the rule
+        1 while $sel =~ s/\([^()]*\)//g;            # :has(.a .b, .c) -> :has
+        $sel =~ s/\[[^\]]*\]//g;                    # [lang="es"] -> nothing
+        for my $one (split /,/, $sel) { $one =~ s/^\s+|\s+$//g; $root = 1 if $one =~ /^(?:html|:root)(?:[.#\[:][^\s>+~]*)*$/; }
+        next unless $root;
+        if ($body =~ /(?<![-\w])font-size\s*:[^;]*calc\(\s*(?:$vw\s*[\/*]\s*$num|$num\s*\*\s*$vw)\s*\)/i) { $seen{$f} = 1; }
+      }
+    }
+    print join(",", sort keys %seen);' | sed "s#$theme/##g")
+  if [ -n "$fluid" ]; then
+    err "root font-size is a bare calc() of vw in: $fluid — the minifier folds it to a rounded vw value (calc(100vw / 24.375) becomes 4.10256vw) and every rem shifts; put the division in a custom property (--rem-phone: calc(100vw / 24.375)) and use font-size: var(--rem-phone)"
+  fi
+fi
+
 [ "$fail" -eq 0 ] || exit 1
 echo PASS

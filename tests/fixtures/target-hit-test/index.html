@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title>
+<style>
+body{margin:0;font:16px sans-serif}
+.row{display:flex;gap:40px;padding:40px}
+.icon{position:relative;display:inline-block;width:12px;height:12px;background:#333;border:0;padding:0}
+.icon.big::before{content:"";position:absolute;left:-10px;top:-10px;right:-10px;bottom:-10px}
+.cover{position:relative}
+.cover-over{position:absolute;left:-6px;top:-6px;width:60px;height:60px;background:rgba(0,0,0,.01)}
+.ok{display:inline-block;width:40px;height:40px}
+header{position:sticky;top:0;height:0}
+</style></head><body>
+<div class="row">
+ <a id="enlarged" class="icon big" href="#a" aria-label="Enlarged"></a>
+ <a id="small" class="icon" href="#b" aria-label="Small"></a>
+ <span class="cover"><a id="covered" class="icon" href="#c" aria-label="Covered"></a><span class="cover-over"></span></span>
+ <button id="fine" class="ok">ok</button>
+ <label for="chk" id="lab" style="display:inline-block;padding:10px"><input id="chk" type="checkbox" style="width:14px;height:14px;margin:0"></label>
+</div>
+<p>Some running text with an <a id="inline" href="#d">inline link</a> that is exempt.</p>
+</body></html>

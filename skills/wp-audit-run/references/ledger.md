@@ -4,6 +4,7 @@
 
 - A finding's identity is its check and its resource
 - Six statuses, and only one of them is a judgement
+- The tool moves the entries: `--reconcile`
 - Recording a decision or a fix without auditing
 - The shape of the file
 - Where the ledger lives, and why not in the manifest
@@ -54,6 +55,19 @@ did not run produces `unmeasured`, never `resolved` — otherwise running an aud
 Tier 2 would mark every Tier 2 finding fixed, and a report would show a site cleaning itself
 up by being audited with less access than before.
 
+**A count is resolved by a count.** SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-072
+are counts over a set. One closes only when this run's `measurements` row for it covers the same
+`population` with `measured` equal to `total`. "It ran", a sample, or a row over another set
+leaves the entry as it was, reported as not re-measured. One audit re-read 8 URLs and closed a
+finding about 106; 30 still had the defect.
+
+**A partial fix closes a part.** Page-level counted findings are one entry per URL, so the URLs
+this run read clean become `resolved` and the others stay `still_failing` with their own
+`first_seen`. For a set with one entry (SEO-031, `site`), a lower count that is not zero stays
+`still_failing`: update its `count`, never its status. An old ledger entry that holds many URLs
+under one resource is split first: one entry per URL still failing, same `first_seen`, and the
+old one is removed.
+
 **A folded finding is found, not resolved.** When findings share a `root_cause`,
 `bin/audit-report.mjs` keeps one and lists the others under `also_affects` (the "Same defect,
 one owner" table in `wp-audit-standards` is the common case). Every `check : resource` under
@@ -71,6 +85,28 @@ count it as resolved.
 `accepted` is set by a human and by nothing else. An audit never promotes its own finding to
 accepted, and never demotes one: re-raising something a client has explicitly accepted, every
 run, is how a report stops being read.
+
+### The tool moves the entries: `--reconcile`
+
+Do not edit the ledger by hand. Add `--reconcile` to the render command of `deliverable.md`,
+once per audit run, and `bin/audit-report.mjs` applies the rules above with the same comparison
+the report uses, so the report and the ledger cannot disagree. Without the flag a render never
+writes the ledger.
+
+- Found: `new`, or `still_failing` with its `first_seen` kept. A `resolved` or
+  `fixed_unverified` entry that fails again goes back to `still_failing` and loses
+  `resolved_at`, `fixed_at` and `fix_evidence`.
+- Not found: `resolved`, with `resolved_at`, only when the run's `checks_executed` lists the
+  check (a counted check also needs its `measurements` row). Anything else stays as it was and
+  is printed as not measured. A run with no `checks_executed` resolves nothing but the counts.
+- `accepted` never moves.
+
+It prints one line per entry it moved or could not measure, and a total. Read the `resolved`
+lines before quoting them.
+
+**The run does not record which pages each check covered.** A page-level check that ran on
+three pages counts as executed for all of them. On a re-audit of fewer pages than the last one,
+leave `--reconcile` out and move only the entries of the pages you covered.
 
 ### Recording a decision or a fix without auditing
 
@@ -91,8 +127,10 @@ node $R --summary                     # counts by status and severity; add --jso
 ```
 
 An id is `check:resource` exactly as the ledger spells it, or a bare `check` for all of its
-resources; several ids go comma-separated or by repeating the flag. An id the ledger and the
-newest report both lack is refused, and nothing is written. `--accept` needs `--reason` and
+resources; several ids go comma-separated or by repeating the flag. A resource that holds a comma
+(a selector list, a font stack) is named whole: the value is matched against the ledger and the newest
+report before it is split, so `--mark-fixed 'A11Y-010:.a, .b,SEO-055'` is two ids. An id the ledger and the
+newest report both lack is refused, naming the ids the ledger does hold for that check, and nothing is written. `--accept` needs `--reason` and
 `--mark-fixed` needs `--evidence`; both store the text and the date on the entry
 (`accepted_reason`, `accepted_at`, `fix_evidence`, `fixed_at`). `--mark-fixed` skips an
 `accepted` entry (unaccept it first) and a `resolved` one.
@@ -117,7 +155,7 @@ ones as "awaiting verification", not as open and not as done.
 
 `findings` is an **array of entries**, not an object keyed by identity; read it with
 `ledger["findings"]` and each entry's `check` and `resource`. Decision fields are added only
-when set: `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`.
+when set: `count` (counted checks), `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`, `resolved_at`.
 
 ### Where the ledger lives, and why not in the manifest
 

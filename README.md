@@ -593,14 +593,16 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `wp-env-setup.sh` | System-level setup behind `/wp-create` — vhosts, SSL, hosts entries |
 | `demo-verify.mjs` | The browser walk behind `/wp-demo-verify` and craft mode's probe — Chromium plus an existing Firefox |
 | `css-contour-lint.mjs` | Static companion to `demo-verify.mjs` — CSS that renders differently across engines |
+| `css-leak-check.mjs` | Static check of a theme's component CSS sources: a class rule that reaches another page, or a scoped base that outranks its own modifiers |
 | `composition-preview.mjs` · `composition-gate.sh` | Render and gate the craft composition library |
 | `image-gen.mjs` | Fills a craft demo's image slots from a client file or a generation API, cached so a plate is never billed twice |
 | `tailwindify-parity.mjs` | Computed-style comparison proving a Tailwind conversion lost no declaration |
 | `tailwind-native-check.sh` · `tailwind-rebuild.sh` | Validate a theme against the Tailwind-native convention; recompile its CSS after agents write new classes |
-| `theme-template-check.mjs` | ABSPATH, compiled-class and widget-script gate behind `/wp-finalize` and the practices audit |
+| `theme-template-check.mjs` | ABSPATH, compiled-class, widget-script and PHP-trap gate behind `/wp-finalize` and the practices audit |
 | `audit-report.mjs` | Renders an audit run into the dated `.md` + `.html` deliverable, with an optional Scope and coverage section (`notes`, `--notes`) |
 | `audit-runbook.mjs` | Renders `/wp-audit`'s replay record as an ordered production runbook: pre-deploy checks, code, wp-config, WP-CLI with a production `--url`, nginx and Apache server rules marked not applied, post-deploy, verification curls |
 | `audit-suite.sh` | Scaffolds and runs the Tier 3 browser suite (`/wp-audit --suite`) |
+| `head-sweep.mjs` | The SEO audit's head sweep — title, description, duplicates and H1 of every sitemap URL as served, at most 4 requests in flight |
 | `link-sweep.mjs` | The audits' link sweep — at most 4 requests in flight, sampling, clone-origin and CDN-challenge rules built in |
 | `canary.mjs` | `/wp-update` Step 8: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
 | `h2-proxy.mjs` | HTTP/2 + TLS + brotli proxy (runtime self-signed cert, HTML cache) in front of a local HTTP site, so Lighthouse on a clone resembles production |

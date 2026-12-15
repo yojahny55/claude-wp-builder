@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title>
+<style>body{margin:0}a{display:inline-block;width:12px;height:12px;background:#333}.hid{overflow:hidden;margin:40px 10px;width:300px}
+.auto{overflow-x:auto;white-space:nowrap}.auto a{margin:24px 100px}
+.slide{position:relative;height:60px}.slide i{display:block;width:1000px;height:1px}.slide a{position:absolute;top:24px}</style></head><body>
+<!-- a carousel: a scroller inside a clipping wrapper. Its far items are reachable. -->
+<div class="hid"><div class="auto"><a id="c1" href="#1" aria-label="1"></a><a id="c2" href="#2" aria-label="2"></a><a id="c3" href="#3" aria-label="3"></a></div></div>
+<!-- the first control crosses the edge, so testing it moves the clipping box under the second. -->
+<div class="hid slide"><i></i><a id="edge" href="#4" style="left:292px" aria-label="4"></a><a id="near" href="#5" style="left:10px" aria-label="5"></a></div>
+<!-- overflow does not apply to a box that does not exist. -->
+<div style="display:contents;overflow:hidden"><a id="k1" href="#6" style="margin:30px" aria-label="6"></a></div>
+<!-- a scroller that is itself inside a closed drawer stays out of reach. -->
+<div class="hid" style="position:relative;height:60px"><div class="auto" style="position:absolute;left:100%;top:0;width:200px"><a id="d9" href="#7" aria-label="7"></a></div></div>
+</body></html>
