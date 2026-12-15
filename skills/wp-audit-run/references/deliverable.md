@@ -59,8 +59,11 @@ must compose is `content`, a judgement is `manual`.
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/bin/audit-report.mjs --run <run.json> --agents <out>/agents \
-  --format <md|html|both>
+  --format <md|html|both> --reconcile
 ```
+
+`--reconcile` also moves the finding ledger by what this run measured (Step 7.5). Pass it once
+per audit run, and leave it out when the run covered fewer pages than the last one (`ledger.md`).
 
 `--agents` reads the agents' report files (`<out>/agents/*.json`, Step 6) and builds the
 findings and the `unmeasured` list from them, so `<run.json>` carries only the metadata below

@@ -4,6 +4,7 @@
 
 - A finding's identity is its check and its resource
 - Six statuses, and only one of them is a judgement
+- The tool moves the entries: `--reconcile`
 - Recording a decision or a fix without auditing
 - The shape of the file
 - Where the ledger lives, and why not in the manifest
@@ -85,6 +86,28 @@ count it as resolved.
 accepted, and never demotes one: re-raising something a client has explicitly accepted, every
 run, is how a report stops being read.
 
+### The tool moves the entries: `--reconcile`
+
+Do not edit the ledger by hand. Add `--reconcile` to the render command of `deliverable.md`,
+once per audit run, and `bin/audit-report.mjs` applies the rules above with the same comparison
+the report uses, so the report and the ledger cannot disagree. Without the flag a render never
+writes the ledger.
+
+- Found: `new`, or `still_failing` with its `first_seen` kept. A `resolved` or
+  `fixed_unverified` entry that fails again goes back to `still_failing` and loses
+  `resolved_at`, `fixed_at` and `fix_evidence`.
+- Not found: `resolved`, with `resolved_at`, only when the run's `checks_executed` lists the
+  check (a counted check also needs its `measurements` row). Anything else stays as it was and
+  is printed as not measured. A run with no `checks_executed` resolves nothing but the counts.
+- `accepted` never moves.
+
+It prints one line per entry it moved or could not measure, and a total. Read the `resolved`
+lines before quoting them.
+
+**The run does not record which pages each check covered.** A page-level check that ran on
+three pages counts as executed for all of them. On a re-audit of fewer pages than the last one,
+leave `--reconcile` out and move only the entries of the pages you covered.
+
 ### Recording a decision or a fix without auditing
 
 Hand-editing the Markdown or HTML report, or keeping a decision in session memory, leaves the
@@ -130,7 +153,7 @@ ones as "awaiting verification", not as open and not as done.
 
 `findings` is an **array of entries**, not an object keyed by identity; read it with
 `ledger["findings"]` and each entry's `check` and `resource`. Decision fields are added only
-when set: `count` (counted checks), `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`.
+when set: `count` (counted checks), `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`, `resolved_at`.
 
 ### Where the ledger lives, and why not in the manifest
 
