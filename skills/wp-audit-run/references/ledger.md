@@ -59,7 +59,8 @@ up by being audited with less access than before.
 are counts over a set. One closes only when this run's `measurements` row for it covers the same
 `population` with `measured` equal to `total`. "It ran", a sample, or a row over another set
 leaves the entry as it was, reported as not re-measured. One audit re-read 8 URLs and closed a
-finding about 106; 30 still had the defect.
+finding about 106; 30 still had the defect. An old entry with no `population` closes only on a
+complete count with zero failing; a `page:` entry needs only its own page read clean.
 
 **A partial fix closes a part.** Page-level counted findings are one entry per URL, so the URLs
 this run read clean become `resolved` and the others stay `still_failing` with their own
@@ -67,6 +68,11 @@ this run read clean become `resolved` and the others stay `still_failing` with t
 `still_failing`: update its `count`, never its status. An old ledger entry that holds many URLs
 under one resource is split first: one entry per URL still failing, same `first_seen`, and the
 old one is removed.
+
+**A report finding under an accepted check is not resolved by its absence.** Agents leave accepted
+defects out of `findings`, and a resource can be worded differently from the ledger's. When the
+previous report has a finding the ledger does not know, and the ledger holds `accepted` entries of
+that check, the comparison lists it apart and never as resolved.
 
 **A folded finding is found, not resolved.** When findings share a `root_cause`,
 `bin/audit-report.mjs` keeps one and lists the others under `also_affects` (the "Same defect,

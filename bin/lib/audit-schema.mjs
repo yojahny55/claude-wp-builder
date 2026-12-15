@@ -134,6 +134,9 @@ export function countedAgain(finding, measurements) {
   const row = (measurements || []).find((m) => m.check === finding.check);
   if (!row) return false;
   if (finding.count?.population && finding.count.population !== row.population) return false;
+  // An entry from before counts carried a population does not say what it counted. A clean count
+  // answers for it; one that still fails may be about another set, so it closes nothing but a page.
+  if (!finding.count?.population && row.failing > 0 && !/^page:/.test(finding.resource || '')) return false;
   if (row.measured >= row.total) return true;
   // Part of the set was read. One page can still be answered for, when the row names the pages
   // it missed and this is not one of them; a site-wide count cannot. An unread child sitemap

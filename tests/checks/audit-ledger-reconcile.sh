@@ -60,4 +60,33 @@ grep -Fq 'not measured' log4.txt || fail "unmeasured entries were not printed"
 node "$R" --run run.json --out out3 --ledger fresh.json --reconcile >/dev/null || fail "missing ledger not handled"
 [ "$(node -e 'console.log(JSON.parse(require("fs").readFileSync("fresh.json")).findings.length)')" = 5 ] || fail "new ledger not filled with the found entries"
 node "$R" --accept X-1 --reason r --reconcile >/dev/null 2>&1 && fail "--reconcile accepted without a render"
+# A folded finding keeps its own evidence and severity; its ledger entry used to get evidence: null.
+cat >run-fold.json <<'JSON'
+{"site":"demo","date":"2026-10-03","checks_executed":["WP-022","WP-063"],"findings":[
+{"check":"WP-063","resource":"b.php","severity":"INFO","ownership":"code","category":"wp","message":"m","evidence":"grep b","root_cause":"globals"},
+{"check":"WP-022","resource":"a.php","severity":"WARNING","ownership":"code","category":"wp","message":"m","evidence":"grep a","root_cause":"globals"},
+{"check":"WP-063","resource":"c.php","severity":"INFO","ownership":"code","category":"wp","message":"m","evidence":"grep c","root_cause":"globals"}]}
+JSON
+node "$R" --run run-fold.json --out out5 --ledger fold.json --reconcile >/dev/null || fail "fold run failed"
+got=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("fold.json")).findings.map(e=>[e.check,e.resource,e.severity,e.evidence].join()).sort().join("|"))')
+[ "$got" = "WP-022,a.php,WARNING,grep a|WP-063,b.php,INFO,grep b|WP-063,c.php,INFO,grep c" ] || fail "folded findings lost evidence or severity: $got"
+# An old counted entry with no population: a count that still fails closes nothing, a clean one does.
+count_run() { printf '{"site":"demo","date":"2026-10-04","checks_executed":["SEO-031"],"findings":[],"measurements":[{"check":"SEO-031","population":"theme-images","total":9,"measured":9,"failing":%s}]}' "$1" >run-count.json
+  echo '{"ledger_version":1,"findings":[{"check":"SEO-031","resource":"media library","status":"new","severity":"WARNING"}]}' >count.json
+  node "$R" --run run-count.json --out "out6-$1" --ledger count.json --reconcile >/dev/null || fail "count run failed"
+  node -e 'console.log(JSON.parse(require("fs").readFileSync("count.json")).findings[0].status)'; }
+[ "$(count_run 3)" = new ] || fail "a failing count over an unknown set closed an entry with no population"
+[ "$(count_run 0)" = resolved ] || fail "a complete clean count did not close an entry with no population"
+# Accepted in the ledger under one resource, in the previous report under another: not resolved.
+prev='{"site":"demo","date":"2026-10-05","categories":["a11y"],"checks_executed":["A11Y-003"],"findings":[{"check":"A11Y-003","resource":"public pages","severity":"WARNING","ownership":"code","category":"a11y","message":"contrast"}]}'
+echo "$prev" >p1.json
+echo '{"site":"demo","date":"2026-10-06","categories":["a11y"],"checks_executed":["A11Y-003"],"findings":[]}' >p2.json
+echo '{"ledger_version":1,"findings":[{"check":"A11Y-003","resource":"--green","status":"accepted","severity":"WARNING","accepted_reason":"brand"}]}' >acc.json
+echo '{"ledger_version":1,"findings":[]}' >none.json
+for l in acc none; do node "$R" --run p1.json --out "out7-$l" --ledger $l.json >/dev/null; node "$R" --run p2.json --out "out7-$l" --ledger $l.json >/dev/null; done
+grep -Fq '**Resolved since the previous run:** 0' out7-acc/informe-2026-10-06.md || fail "a finding whose check is accepted was reported resolved"
+grep -Fq 'Not counted as resolved' out7-acc/informe-2026-10-06.md || fail "the finding left out of resolved is not listed"
+grep -Fq 'Not counted as resolved' out7-acc/informe-2026-10-06.html || fail "the HTML does not list it"
+[ "$(grep -c "decidedCheck: 'No se cuentan" "$R")" = 1 ] || fail "the Spanish report has no text for it"
+grep -Fq '**Resolved since the previous run:** 1' out7-none/informe-2026-10-06.md || fail "a fixed finding with no accepted entry is not resolved"
 echo PASS
