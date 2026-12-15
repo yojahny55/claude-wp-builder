@@ -139,7 +139,7 @@ it; do not leave the placeholder in the live form.
 
 ## 4. Reference files and the live form must not drift
 
-`cf7/form-{lang}.html` is the reference and `_form` is the live form (rule 13). They drifted on
+`cf7/form-{lang}.html` (a theme with several forms: `cf7/<name>-form-{lang}.html`) is the reference and `_form` is the live form (rule 13). They drifted on
 `maxlength` and on the consent line because the seeder built the markup separately from the
 file. The seeder reads the file (`file_get_contents`), so a change is made in the file and
 pushed, never in the seeder alone. The only legitimate difference is the privacy URL.
@@ -148,19 +148,23 @@ pushed, never in the seeder alone. The only legitimate difference is the privacy
 
 ```bash
 # 2. no text-like tag without maxlength, in the file and in the live form (both must print nothing)
-grep -ohE '\[(text|email|tel|url|textarea)\*? [^]]*\]' cf7/form-*.html | grep -v 'maxlength:'
+grep -ohE '\[(text|email|tel|url|textarea)\*? [^]]*\]' cf7/*.html | grep -v 'maxlength:'
 $WP post meta get <form-id> _form | grep -oE '\[(text|email|tel|url|textarea)\*? [^]]*\]' | grep -v 'maxlength:'
 
-# 3. each language's form carries exactly that language's privacy URL (same esc_url on both sides; prints OK or the mismatch)
+# 3. each language's form carries exactly that language's privacy URL (a relative link is compared by its path, an
+# absolute one whole, so a link to another host fails; prints OK, the mismatch, or that the site has no privacy page set)
 for pair in "<form-id-es> es" "<form-id-en> en"; do set -- $pair
-  want=$($WP eval 'echo esc_url( prefix_cf7_privacy_url( "'$2'" ) );')
+  want=$($WP eval '$p = (int) get_option( "wp_page_for_privacy_policy" ); if ( $p && function_exists( "pll_get_post" ) ) { $p = (int) pll_get_post( $p, "'$2'" ) ?: $p; } echo $p ? esc_url( get_permalink( $p ) ) : "";')
   got=$($WP post meta get $1 _form | grep -oE '\[acceptance[^]]*\].*\[/acceptance\]' | grep -oE 'href="[^"]*"' | sed -E 's/^href="(.*)"$/\1/')
-  [ -n "$want" ] && [ "$want" = "$got" ] && echo "OK $2 $want" || echo "MISMATCH $2 want=[$want] got=[$got]"
+  [ -n "$want" ] || { echo "NO PRIVACY PAGE $2: wp_page_for_privacy_policy is not set; the form links to [$got]"; continue; }
+  case $got in /[!/]*) want=$(sed -E 's#^https?://[^/]+##' <<<"$want") ;; esac
+  [ "$want" = "$got" ] && echo "OK $2 $want" || echo "MISMATCH $2 want=[$want] got=[$got]"
 done
 
-# 4. file and live form agree, privacy URL aside (must print nothing)
-diff <($WP post meta get <form-id> _form | sed -E 's#<a href="[^"]*"#<a href="{{privacy_url}}"#') \
-     <(sed -E 's#<a href="[^"]*"#<a href="{{privacy_url}}"#' cf7/form-<lang>.html)
+# 4. file and live form agree, privacy URL aside (must print nothing). `$( )` drops the blank lines at
+# the end: WP-CLI adds one and an editor adds another, and neither is a difference.
+diff <(printf '%s\n' "$($WP post meta get <form-id> _form | sed -E 's#<a href="[^"]*"#<a href="{{privacy_url}}"#')") \
+     <(printf '%s\n' "$(sed -E 's#<a href="[^"]*"#<a href="{{privacy_url}}"#' cf7/<form-file>.html)")
 
 # 1. an empty required hidden value is refused (prints the field names, e.g. ["your-country"])
 $WP eval '$_POST = array(); $f = wpcf7_contact_form(<form-id>); $r = new WPCF7_Validation();
@@ -168,7 +172,12 @@ foreach ( $f->scan_form_tags( array( "type" => "hidden" ) ) as $t ) { $r = apply
 echo json_encode( array_keys( $r->get_invalid_fields() ) );'
 # 1b. the allowed list is enforced and accepts every value in it (prints one OK line per field with
 # the values it accepts; any BAD line is a failure). Compare the printed values with the demo's.
-$WP eval '$f = wpcf7_contact_form(<form-id>); $req = prefix_cf7_required_hidden_fields();
+$WP eval '$f = wpcf7_contact_form(<form-id>);
+if ( ! function_exists( "prefix_cf7_required_hidden_fields" ) ) {
+    echo $f->scan_form_tags( array( "type" => "hidden" ) ) ? "BAD the theme has no prefix_cf7_required_hidden_fields(): nothing lists the allowed values\n" : "OK no hidden tags\n";
+    return;
+}
+$req = prefix_cf7_required_hidden_fields();
 foreach ( $f->scan_form_tags( array( "type" => "hidden" ) ) as $t ) {
     if ( ! array_key_exists( $t->name, $req ) ) { continue; }
     $refused = function ( $v ) use ( $t ) {

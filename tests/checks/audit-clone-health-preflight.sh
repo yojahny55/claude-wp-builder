@@ -107,6 +107,35 @@ bash "$root/$s" --url "http://127.0.0.1:$port" --wp "$t/bin/badwp" --root "$t/si
   && fail "failing WP-CLI exited 0"
 [ $? -ne 0 ] || true
 
+# 4d. A page behind a login redirects inside the site: WordPress answered, so the clone is healthy
+# while another URL is 200. A redirect to another host, or nothing but redirects, is not.
+cat > "$t/redir.py" <<'PY'
+import http.server, sys
+mode = sys.argv[1]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/" or (self.path != "/a-page/" and mode != "all"):
+            self.send_response(200)
+        else:
+            self.send_response(302)
+            self.send_header("Location", {"away": "https://prod.example/x/", "tls": "https://%s/login/" % self.headers["Host"]}.get(mode, "/login/"))
+        self.end_headers()
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+print(s.server_address[1], flush=True)
+s.serve_forever()
+PY
+redir() { : > "$t/port2"; python3 "$t/redir.py" "$1" > "$t/port2" & rp=$!
+  for _ in $(seq 1 50); do [ -s "$t/port2" ] && break; sleep 0.1; done
+  rc=0; out=$(bash "$root/$s" --url "http://127.0.0.1:$(cat "$t/port2")" --wp "$t/bin/wp" --root "$t/site") || rc=$?
+  kill "$rp"; wait "$rp" 2>/dev/null || true; }
+redir inside; [ "$rc" = 0 ] || fail "a login redirect inside the site exited $rc: $out"
+echo "$out" | grep >/dev/null -Fc 'probe_page=302 ' || fail "the redirect is not printed"
+redir tls; [ "$rc" = 0 ] || fail "a redirect to https on the same host exited $rc: $out"
+redir away; [ "$rc" = 4 ] || fail "a redirect to another host passed"
+redir all; [ "$rc" = 4 ] || fail "a site that only redirects passed"
+echo "$out" | grep >/dev/null -Fc 'diagnosis=redirects-only' || fail "only redirects: wrong diagnosis: $out"
+
 # 5. Unreachable host.
 out=$(bash "$root/$s" --url "http://127.0.0.1:1" --wp "$t/bin/wp" --root "$t/site") && fail "dead host exited 0"
 echo "$out" | grep >/dev/null -Fc 'diagnosis=host-unreachable' || fail "dead host not diagnosed"

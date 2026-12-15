@@ -21,7 +21,9 @@
  *            BEM and component classes (`card__title`, `btn--primary`), `js-*` hooks and
  *            plain words are not utility-shaped and are ignored. A token built at runtime
  *            (`card--<?php echo $x; ?>`, `' . $class . '`) cannot be checked statically:
- *            it is listed as CANNOT VERIFY and never fails the run.
+ *            it is listed as CANNOT VERIFY and never fails the run. The theme's own tests/ are
+ *            not rendered and are skipped, and so is a regular expression that looks for
+ *            `class="…"` (`preg_match( '#class="[^"]*crumbs#' )`): it is not markup.
  *
  *   widgets  Markup that needs a script ships with it: `role="tab"` needs the tabs
  *            module, an accordion trigger (`data-accordion-trigger`) the accordion one,
@@ -334,10 +336,13 @@ function classValues(src) {
     out.push({ value: m[1] ?? m[2], line: lineAt(html, m.index) });
   }
   for (const { block, start } of islands) {
+    // A value holding regex syntax comes from a pattern that searches markup, not from markup.
+    const REGEX = /\(\?[:!=<]|\[\^|\\[bdswBDSW]|[.\])][*+]/;
     const patterns = [/(?<![\w-])class\s*=\s*"([^"\\]*)/g, /['"]class['"]\s*=>\s*'([^']*)'/g];
     for (const re of patterns) {
       for (const m of block.matchAll(re)) {
         let v = m[1];
+        if (REGEX.test(v)) continue;
         const brk = v.search(/'|\{\$|\$/);
         if (brk !== -1) v = v.slice(0, brk) + DYN;
         out.push({ value: v, line: lineAt(src, start + m.index) });
@@ -369,6 +374,7 @@ if (rules.includes('classes')) {
     const tokens = themeTokens(existsSync(srcDir) ? walk(srcDir, '.css') : dist);
     let unverifiable = 0;
     for (const f of phpFiles) {
+      if (/^tests[\\/]/.test(rel(f))) continue;
       const src = sources.get(f);
       for (const { value, line } of classValues(src)) {
         for (const token of value.split(/\s+/).filter(Boolean)) {

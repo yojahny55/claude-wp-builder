@@ -104,12 +104,12 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 | SEC-002 | SQL injection | Grep for `\$wpdb->query\(` without `prepare` on same/adjacent line | CRITICAL | No |
 | SEC-003 | Missing CSRF | Grep form handlers for `\$_POST\|\$_GET\|\$_REQUEST` without `wp_verify_nonce` nearby | CRITICAL | No |
 | SEC-004 | Dangerous functions (owner of WP-031) | Grep for `\beval\(\|\bbase64_decode\(\|\bcreate_function\(\|\bserialize\(\|\bunserialize\(` | CRITICAL | No |
-| SEC-005 | Hardcoded credentials | Grep `.php` for `api_key\s*=\|password\s*=\|secret\s*=\|token\s*=` (excluding comments) | CRITICAL | No |
+| SEC-005 | Hardcoded credentials | Grep `.php` for a non-empty literal assigned to `api_key`, `password`, `secret` or `token` (pattern below; not a comment, not a parameter default) | CRITICAL | No |
 | SEC-006 | DISALLOW_FILE_EDIT missing | Read `wp-config.php`, check if constant defined | WARNING | Yes |
 | SEC-007 | FORCE_SSL_ADMIN missing | Read `wp-config.php`, check if constant defined | WARNING | Yes |
 | SEC-008@2 | WP_DEBUG true in production (owner of WP-040) | Read `wp-config.php`, check value is `false` | WARNING (`INFO` on a local clone) | Yes |
 | SEC-009 | WP_DEBUG_DISPLAY true | Read `wp-config.php`, check value is `false` | CRITICAL | Yes |
-| SEC-010 | File permission 777 | Grep config/scripts for `chmod.*777\|0777` | WARNING | No |
+| SEC-010 | File permission 777 | Grep code and scripts for a `chmod` or `mkdir` call, or an `FS_CHMOD_*` constant, that sets 777 (pattern below) | WARNING | No |
 | SEC-011 | PHP execution in uploads | Check if `wp-content/uploads/.htaccess` exists with PHP deny rules | WARNING | Yes |
 | SEC-012 | Sensitive files accessible | Check `.htaccess` for blocking of `readme.html`, `license.txt` | INFO | Yes |
 | SEC-013 | DISALLOW_UNFILTERED_HTML missing | Read `wp-config.php`, check if constant defined | INFO | Yes |
@@ -143,7 +143,7 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 - Message: `Dangerous function <function> found — potential backdoor or unsafe deserialization`
 
 **SEC-005 — Hardcoded credentials:**
-- Pattern: `api_key\s*=\s*['"]|password\s*=\s*['"]|secret\s*=\s*['"]|token\s*=\s*['"]` in `.php` files, excluding lines starting with `//` or `*`
+- Pattern: `(api_key|password|secret|token)\s*=\s*("[^"]+"|'[^']+')` in `.php` files, excluding lines starting with `//` or `*`. An empty string is not a credential, and neither is the default of a parameter in a function signature (`string $token = ''`)
 - Pass: No matches
 - Fail: Any hardcoded credential string
 - Message: `Hardcoded credential found — move to wp-config.php or environment variable`
@@ -160,9 +160,9 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 - Message: `<CONSTANT> is not defined or has an insecure value in wp-config.php`
 
 **SEC-010 — File permission 777:**
-- Pattern: `chmod.*777|0777` in any project file
+- Pattern: `(chmod|mkdir|FS_CHMOD_(DIR|FILE)).*\b0?o?777\b` in `.php`, `.sh`, `.js`, `.mjs`, `.json` and `.yml` files. Never in `.svg` or minified files: path data holds the digits `0777`
 - Pass: No matches
-- Fail: Any reference to 777 permissions
+- Fail: Any call or constant that sets 777
 - Message: `chmod 777 or 0777 found — files should never be world-writable`
 
 **SEC-011 — PHP execution in uploads:**

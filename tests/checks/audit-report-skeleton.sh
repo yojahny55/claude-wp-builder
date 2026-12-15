@@ -24,8 +24,11 @@ skeleton=$(awk '/exactly this skeleton/{on=1; next} on && /^\{$/{grab=1} grab{pr
 SKELETON="$skeleton" node -e '
   let s;
   try { s = JSON.parse(process.env.SKELETON); } catch (e) { console.error("FAIL: dispatch.md skeleton is not valid JSON: " + e.message); process.exit(1); }
-  for (const k of ["category", "checks_executed", "findings", "unmeasured", "not_applicable", "notes"]) {
+  for (const k of ["category", "checks_executed", "findings", "measurements", "unmeasured", "not_applicable", "notes"]) {
     if (!(k in s)) { console.error("FAIL: dispatch.md skeleton has no \"" + k + "\" key"); process.exit(1); }
+  }
+  for (const k of ["population", "total", "measured", "failing"]) {
+    if (!(k in ((s.measurements || [])[0] || {}))) { console.error("FAIL: dispatch.md skeleton measurements row has no \"" + k + "\" key"); process.exit(1); }
   }
   for (const k of ["unmeasured", "not_applicable", "findings"]) {
     if (!Array.isArray(s[k])) { console.error("FAIL: dispatch.md skeleton \"" + k + "\" must be an array, not a map"); process.exit(1); }
@@ -35,6 +38,8 @@ SKELETON="$skeleton" node -e '
     if (!(k in f)) { console.error("FAIL: dispatch.md skeleton finding has no \"" + k + "\" key"); process.exit(1); }
   }
 ' || exit 1
+
+need_token "$d" 'the file on disk wins' "dispatch.md no longer tells an agent loaded before a plugin update which definition to follow"
 
 s=skills/wp-audit-standards/SKILL.md
 need_token "$s" '**One defect, one fix, one `root_cause`.**' "wp-audit-standards lost the one-defect-one-fix rule for root_cause"

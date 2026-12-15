@@ -130,6 +130,10 @@ third 5, report the check UNMEASURED: production gate busy. The local site is no
 The browser suite (Step 6.5) goes through the same gate but is never run beside the agents: it
 starts only after all of them have returned, because it holds the host lock for many minutes.
 
+Read ${CLAUDE_PLUGIN_ROOT}/agents/<agent>.md before you start. When it differs from the definition
+you were loaded with, the file on disk wins (a plugin updated since the session started keeps its
+old agents loaded until /reload-plugins); say in `notes` that it differed.
+
 Run every id on your Must-run list and report each one. Return the findings in the Report contract of skills/wp-audit-standards/SKILL.md, with exactly its key names (`check`, `ownership`, `auto_fixable`, ...), a `checks_executed` array of every id you ran (passes included), each id in one place only (a failing check is not also a pass). Write your full report to `<out>/agents/<agent>.md` (create `agents/` if missing) and return to the parent only the findings JSON plus a summary of fewer than 15 lines. Write the file for each finding in this format:
 
 [<SEVERITY>] <CODE>: <message> (<file>:<line> if applicable)
@@ -168,10 +172,14 @@ its list is empty; `findings` holds FAIL rows only, one object per defect and re
       "fix": "<how to fix it>", "auto_fixable": false, "design_impact": false,
       "root_cause": "<slug or null>", "file": "<path or null>", "line": null }
   ],
+  "measurements": [ { "check": "<a counted CODE>", "population": "<the set counted>", "total": 0, "measured": 0, "failing": 0, "missed": [] } ],
   "unmeasured": [ { "check": "<CODE>", "reason": "<what stopped it>" } ],
   "not_applicable": [ { "check": "<CODE>", "reason": "<why it does not apply>" } ],
   "notes": ["<a note about the scan itself, such as what a vendor directory held>"]
 }
+`measurements` holds one row per counted check you ran ("Counted checks" in
+skills/wp-audit-standards/SKILL.md) and is `[]` when your category has none. `total`, `measured` and
+`failing` are whole numbers, with failing <= measured <= total; a row in any other shape is refused.
 A note about the scan is never a row in `findings`: it has no catalog id and no defect.
 ```
 

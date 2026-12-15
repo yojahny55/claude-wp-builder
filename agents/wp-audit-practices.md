@@ -267,7 +267,8 @@ audited site the sweep found **70** orphaned IDs and exactly **1** reached the H
 
 ```bash
 # 1. every ID stored in a relationship/post-object field that no longer resolves
-$WP eval-file <skills>/wp-cli-patterns/scripts/find-orphan-acf-ids.php
+#    (the theme path is what splits them into REACHES-TEMPLATE and DEAD-DATA; without it all are UNCLASSIFIED)
+$WP eval-file <skills>/wp-cli-patterns/scripts/find-orphan-acf-ids.php <theme>
 
 # 2. which field names a template actually reads
 grep -rhoE "get_field\( *'([a-z0-9_]+)'" <theme> --include='*.php' | sort -u

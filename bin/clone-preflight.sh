@@ -20,8 +20,9 @@
 #
 # Prints key=value lines on stdout (scheme, base, permalinks, probe_<n>, htaccess, server,
 # diagnosis, local_only). Writes nothing without --write-htaccess.
-# Exit: 0 every probed internal URL answered 200, 4 at least one did not (or the host did not
-# answer), 1 bad usage or cannot resolve the site.
+# A redirect that stays on the audited host is WordPress answering (a page behind a login), so it
+# is not a failure as long as another probe answered 200.
+# Exit: 0 the probed internal URLs answer, 4 at least one does not (or the host did not answer), 1 bad usage or cannot resolve the site.
 set -uo pipefail
 
 url="" wp="wp" root="" write=0
@@ -97,17 +98,35 @@ reroot() {
   echo "$base/$p"
 }
 
+# Where the response in $hdrs redirects to, when that is another page of the audited host. The
+# scheme may change: a login page is often the only one forced to https.
+redirect_target() {
+  local to
+  to=$(awk '{ sub(/\r$/, "") } tolower($1)=="location:" { l = $2 } END { print l }' "$hdrs")
+  case "$to" in
+    "") ;;
+    "http://$host$subdir"/*|"https://$host$subdir"/*|/[!/]*) echo "$to" ;;
+  esac
+}
+
+redirects_only=0
 probe() {
-  local fails=0 n=0 kind u c
+  local fails=0 n=0 ok=0 kind u c to
   for kind in post page category; do
     case "$kind" in post) u="$post" ;; page) u="$page" ;; category) u="$cat" ;; esac
     if [ -z "$u" ]; then echo "probe_$kind=none"; continue; fi
     u=$(reroot "$u"); c=$(code "$u" "$hdrs"); c=${c:-000}
-    echo "probe_$kind=$c $u"
-    n=$((n + 1))
-    [ "$c" = "200" ] || fails=$((fails + 1))
+    n=$((n + 1)); to=""
+    case "$c" in
+      200) ok=$((ok + 1)) ;;
+      30[12378]) to=$(redirect_target); [ -n "$to" ] || fails=$((fails + 1)) ;;
+      *) fails=$((fails + 1)) ;;
+    esac
+    echo "probe_$kind=$c $u${to:+ -> $to}"
   done
   [ "$n" -gt 0 ] || fails=1
+  redirects_only=0
+  if [ "$fails" = 0 ] && [ "$ok" = 0 ]; then redirects_only=1; fails=1; fi
   return "$fails"
 }
 
@@ -185,6 +204,8 @@ ht=$(htstate)
 echo "htaccess=$ht"
 if [ -z "$post$page$cat" ]; then
   echo "diagnosis=no-probe-urls (WP-CLI returned no post, page or category to request)"
+elif [ "$redirects_only" = 1 ]; then
+  echo "diagnosis=redirects-only (every probed URL redirects inside the site: a login wall or a coming-soon page; rewrites work, no public page was measured)"
 elif [ "$structure" = "" ]; then
   echo "diagnosis=plain-permalinks (internal URLs use ?p=, rewrite rules are not the cause)"
 elif [ "$ht" != ok ]; then
