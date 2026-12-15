@@ -23,15 +23,16 @@ function check( $label, $got, $want ) {
 }
 class WP_Error {}
 $GLOBALS["sticky"] = array( 10 );
-$GLOBALS["terms"]  = array( 10 => array( "category" => array( 3, 4 ), "kind" => array( 7 ), "post_tag" => array( 9 ) ) );
+$GLOBALS["terms"]  = array( 10 => array( "category" => array( 3, 4 ), "kind" => array( 7 ), "post_tag" => array( 9 ), "post_format" => array( 5 ), "language" => array( 1 ), "post_translations" => array( 2 ) ) );
 $GLOBALS["set"]    = array();
 function is_wp_error( $x ) { return $x instanceof WP_Error; }
 function is_sticky( $id ) { return in_array( $id, $GLOBALS["sticky"], true ); }
 function stick_post( $id ) { $GLOBALS["sticky"][] = $id; }
 function get_post_type( $id ) { return "post"; }
-function get_object_taxonomies( $t ) { return array( "category", "kind", "post_tag" ); }
+function get_object_taxonomies( $t ) { return array( "category", "kind", "post_tag", "post_format", "language", "post_translations" ); }
+function get_taxonomy( $t ) { return (object) ( in_array( $t, array( "language", "post_translations" ), true ) ? array( "_pll" => true ) : array() ); }
 function wp_get_object_terms( $id, $tax, $a ) { return isset( $GLOBALS["terms"][ $id ][ $tax ] ) ? $GLOBALS["terms"][ $id ][ $tax ] : array(); }
-function pll_is_translated_taxonomy( $tax ) { return "post_tag" !== $tax; }
+function pll_is_translated_taxonomy( $tax ) { return ! in_array( $tax, array( "post_tag", "post_format", "language", "post_translations" ), true ); }
 function pll_get_term( $id, $lang ) { $m = array( 3 => 30, 7 => 70 ); return "en" === $lang && isset( $m[ $id ] ) ? $m[ $id ] : 0; }
 function wp_set_object_terms( $id, $ids, $tax ) { $GLOBALS["set"][ $id ][ $tax ] = $ids; }
 
@@ -48,6 +49,9 @@ $missing = pllx_copy_post_terms( 10, 20, "en" );
 check( "translated taxonomy mapped", $GLOBALS["set"][20]["category"], array( 30 ) );
 check( "cpt taxonomy mapped", $GLOBALS["set"][20]["kind"], array( 70 ) );
 check( "untranslated taxonomy same term", $GLOBALS["set"][20]["post_tag"], array( 9 ) );
+check( "post_format copied untranslated", $GLOBALS["set"][20]["post_format"], array( 5 ) );
+check( "language taxonomy skipped", isset( $GLOBALS["set"][20]["language"] ), false );
+check( "group taxonomy skipped", isset( $GLOBALS["set"][20]["post_translations"] ), false );
 check( "unmapped counted", $missing, 1 );
 $GLOBALS["set"] = array();
 $GLOBALS["terms"][12] = array( "category" => array( 4 ) );
@@ -63,4 +67,6 @@ grep -qF 'pllx_copy_post_terms(' "$imp" || fail "$imp does not map the terms of 
 grep -qE 'if \( \$is_new_post \) \{' "$imp" || fail "$imp applies sticky/terms without the new-counterpart guard"
 grep -qF -- '--post_date=' "$rec" && grep -qF 'stick_post' "$rec" && grep -qF 'post term set' "$rec" \
   || fail "$rec does not carry date, sticky and terms for a counterpart"
+grep -qF 'except Polylang'"'"'s own (`language`, `post_translations`' "$rec" \
+  || fail "$rec does not exclude Polylang's own taxonomies from the term copy"
 echo PASS

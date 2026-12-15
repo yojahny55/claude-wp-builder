@@ -28,7 +28,7 @@ prov=tests/fixtures/wp/provision.sh
 # Both fixtures run against ONE provisioned site. Provisioning is the slow part by an
 # order of magnitude, and a second WordPress would buy isolation between two files that
 # create their own posts and field groups anyway.
-SCRIPTS="tests/fixtures/wp/acf-nesting.php tests/fixtures/wp/acf-refs.php"
+SCRIPTS="tests/fixtures/wp/acf-nesting.php tests/fixtures/wp/acf-refs.php tests/fixtures/wp/counterpart-state.php"
 for s in $SCRIPTS; do
   [ -r "$s" ] || fail "$s is missing or unreadable"
 done

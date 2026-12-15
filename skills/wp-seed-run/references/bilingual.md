@@ -33,7 +33,8 @@ Phase 2:
    the second language's listings order and date differently. A new counterpart also
    takes the source's other post state:
    - a sticky source: `$WP eval "stick_post($COUNTERPART);"`;
-   - its terms, for a post or a custom post type: for each taxonomy of the source, the
+   - its terms, for a post or a custom post type: for each taxonomy of the source except Polylang's own (`language`, `post_translations`:
+     copying them undoes the counterpart's language and group), the
      counterpart term in the secondary language (`pll_get_term(<term_id>, '<secondary_lang>')`)
      when the taxonomy is translated, the same term when it is not, set with
      `$WP post term set $COUNTERPART <taxonomy> <term_id>...`. Without it every

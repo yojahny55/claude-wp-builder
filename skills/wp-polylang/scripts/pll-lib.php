@@ -124,6 +124,14 @@ function pllx_copy_sticky( $source_id, $target_id ) {
 function pllx_copy_post_terms( $source_id, $target_id, $lang ) {
 	$missing = 0;
 	foreach ( get_object_taxonomies( get_post_type( $source_id ) ) as $taxonomy ) {
+		// Polylang's own taxonomies ("language", "post_translations") list the source's
+		// language and group, never content: copying them sends the counterpart back to
+		// the source language and breaks the group. They carry `_pll`; the names are a belt.
+		$tax_object = get_taxonomy( $taxonomy );
+		if ( in_array( $taxonomy, array( 'language', 'post_translations', 'term_language', 'term_translations' ), true )
+			|| ( $tax_object && ! empty( $tax_object->_pll ) ) ) {
+			continue;
+		}
 		$ids = wp_get_object_terms( $source_id, $taxonomy, array( 'fields' => 'ids' ) );
 		if ( is_wp_error( $ids ) || ! $ids ) {
 			continue;

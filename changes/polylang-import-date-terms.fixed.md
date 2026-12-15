@@ -7,4 +7,5 @@
   and the translated counterparts (`pll_get_term`) of the source's terms for each translated
   taxonomy, or the same terms for an untranslated one; terms are mapped after the run's term
   items so one translated in the same manifest is found. An existing translation is never
-  touched. `/wp-seed`'s Polylang counterpart recipe states the same three points.
+  touched. Polylang's own `language` and `post_translations` taxonomies are never copied (that sends the
+  counterpart back to the source language). `/wp-seed`'s Polylang counterpart recipe states the same three points.
