@@ -217,6 +217,14 @@ language by design.
 
 Both patterns, with the filters: `references/taxonomies-and-rewrite-bases.md`.
 
+## hreflang x-default on inner pages
+
+Polylang prints `x-default` only on the front page, and only when the default language has a URL
+prefix; every inner page names its translations and no fallback. A theme from the starter ships the
+fix in `inc/i18n.php`. On a site not built from it, filter `pll_rel_hreflang_attributes`: when
+`x-default` is not set, add it as the default language's URL (`$hreflangs[pll_default_language()]`,
+falling back to `pll_home_url(pll_default_language())`).
+
 ## Labels registered in PHP are not translatable strings
 
 `prefix_t()` covers the strings the templates print, but WordPress builds some

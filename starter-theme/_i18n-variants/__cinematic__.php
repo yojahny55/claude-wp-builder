@@ -123,3 +123,42 @@ function __starter___lang_switcher(): array {
 
     return $rows;
 }
+
+/**
+ * hreflang x-default on every page.
+ *
+ * Polylang prints x-default only on the front page, and only when the default
+ * language has a URL prefix, so an inner page names its translations but no
+ * fallback for a visitor in neither language. Add it everywhere, pointing at
+ * the default language's own URL (the translation of this page, falling back to
+ * that language's home), and leave one Polylang or another plugin already set.
+ *
+ * @internal A filter callback; templates never call it.
+ */
+function __starter___hreflang_x_default($hreflangs) {
+    if (!is_array($hreflangs) || isset($hreflangs['x-default'])
+        || !function_exists('pll_default_language')) {
+        return $hreflangs;
+    }
+    $default = (string) pll_default_language();
+    if ($default === '') {
+        return $hreflangs;
+    }
+    // The default language's entry is keyed by its code, or by its locale when
+    // two languages share a code; either way it is the default's own URL.
+    $url = '';
+    foreach (array($default, str_replace('_', '-', (string) pll_default_language('locale'))) as $key) {
+        if ($key !== '' && !empty($hreflangs[$key])) {
+            $url = (string) $hreflangs[$key];
+            break;
+        }
+    }
+    if ($url === '' && function_exists('pll_home_url')) {
+        $url = (string) pll_home_url($default);
+    }
+    if ($url !== '') {
+        $hreflangs['x-default'] = $url;
+    }
+    return $hreflangs;
+}
+add_filter('pll_rel_hreflang_attributes', '__starter___hreflang_x_default');
