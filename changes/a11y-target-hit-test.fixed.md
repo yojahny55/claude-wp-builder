@@ -8,6 +8,7 @@
   Points outside the viewport are not probed, a miss is retried at other scroll positions so a
   sticky header does not fail a control, scrolling is instant so `scroll-behavior: smooth` is not
   probed mid-scroll, and open shadow roots are walked. A parked skip link, an iframe, a non-ok page
-  or a full-screen overlay (`--dismiss`/`--hide`) are listed as unmeasured or `blocked_by`, never
+  or a full-screen overlay (`--dismiss`/`--hide`), and what a page longer than 60 screens loads
+  further down, are listed as unmeasured or `blocked_by`, never
   as failing. `UX-009` spacing is unchanged: it measures the gap
   between boxes and has no size threshold.

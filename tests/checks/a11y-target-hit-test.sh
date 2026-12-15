@@ -99,4 +99,30 @@ run 1 --pages /,/missing/ --viewports desktop
 j "if(!r.unmeasured.some(u=>/404/.test(u.reason)))process.exit(1)" || fail "exit 1 hid the page that was not measured"
 grep -Fq 'UNMEASURED' "$tmp/err" || fail "stderr hides what was not measured when exit is 1"
 
+# 6. A control earlier in the page but later in the DOM: the scroll left by the previous probe
+# must not make it look parked above the document.
+run 1 --pages /order/ --viewports desktop
+j "const P=r.pages[0];if(P.failing.length!==2||P.unmeasured.length){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "a control above the last scroll position was taken for a parked one"
+
+# 7. A page that grows on scroll ends, and says it was cut.
+rc=0; timeout 60 node "$tool" --site "$site" --out "$tmp/r.json" --pages /grows/ --viewports desktop 2>"$tmp/err" || rc=$?
+[ "$rc" = 1 ] || fail "a page with infinite scroll exited $rc, expected 1 (124 = it never ended)"
+j "const P=r.pages[0];if(!P.failing.some(x=>/#small/.test(x.selector))||!P.unmeasured.some(u=>/grows on scroll/.test(u.reason))){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "a page with infinite scroll was not measured, or the cut was not reported"
+
+# 8. An overlay covers the control and does not contain it. A fixed full-screen app shell, or the
+# shared parent of many small controls, is neither: those controls fail.
+run 1 --pages /shell/ --viewports desktop
+j "const P=r.pages[0];if(P.blocked_by.length||!P.failing.some(x=>/#covered/.test(x.selector))){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "a control inside a fixed app shell was reported as blocked by the shell"
+run 1 --pages /many/ --viewports desktop
+j "const P=r.pages[0];if(P.blocked_by.length||P.failing.length!==12){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "twelve small controls in one container were reported as blocked by their own container"
+
+# 9. The full-screen overlay is the host of a shadow root: found through the root.
+run 2 --pages /hostcover/ --viewports desktop
+j "const P=r.pages[0];if(P.failing.length||P.blocked_by.length!==1||!/cookie-banner/.test(P.blocked_by[0].cover)){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "an overlay that is a shadow host was not recognised"
+
 echo PASS

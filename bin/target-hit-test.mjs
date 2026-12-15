@@ -80,6 +80,8 @@ function parseArgs(argv) {
   return o;
 }
 
+const MAX_SCREENS = 60; // how far the page is scrolled to trigger lazy content
+
 async function loadChromium() {
   const tries = [];
   if (process.env.PLAYWRIGHT_CORE) tries.push(pathToFileURL(resolve(process.env.PLAYWRIGHT_CORE, 'index.mjs')).href);
@@ -106,7 +108,8 @@ function hitTestPage(selector) {
   const up = (n) => n.parentNode || n.host || null; // crosses an open shadow root
   const path = (el) => {
     const parts = [];
-    for (let n = el; n && n.nodeType === 1 && parts.length < 4; n = up(n)) {
+    for (let n = el; n && parts.length < 4; n = up(n)) {
+      if (n.nodeType !== 1) continue; // a shadow root: go on to its host
       let s = n.tagName.toLowerCase();
       if (n.id) { parts.unshift(`${s}#${n.id}`); break; }
       const cls = [...n.classList].slice(0, 2).join('.');
@@ -167,7 +170,8 @@ function hitTestPage(selector) {
     return out;
   };
   const viewportCover = (el) => {
-    for (let n = el; n && n.nodeType === 1; n = up(n)) {
+    for (let n = el; n; n = up(n)) {
+      if (n.nodeType !== 1) continue; // a shadow root: go on to its host
       if (getComputedStyle(n).position !== 'fixed') continue;
       const r = n.getBoundingClientRect();
       if (r.width * r.height >= 0.8 * innerWidth * innerHeight) return n;
@@ -186,7 +190,11 @@ function hitTestPage(selector) {
     if (!selector && b.width >= MIN && b.height >= MIN) continue;
     out.tested++;
     const box = { w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 };
-    if ((b.width <= 1 && b.height <= 1) || b.right <= 0 || b.bottom <= 0 || b.left >= document.documentElement.scrollWidth) {
+    // Parked is what scrolling cannot bring in. The box is read after scrolling to the control:
+    // before that it depends on where the previous control left the page.
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const s = el.getBoundingClientRect();
+    if ((b.width <= 1 && b.height <= 1) || s.right <= 0 || s.bottom <= 0 || s.left >= innerWidth || s.top >= innerHeight) {
       out.unmeasured.push({ selector: path(el), box, reason: 'parked off-screen or collapsed (a skip link, a hidden-until-focus control)' });
       continue;
     }
@@ -200,17 +208,20 @@ function hitTestPage(selector) {
     }
     out.unprobed += best.unprobed;
     if (!best.probed) out.unmeasured.push({ selector: path(el), box, reason: 'no point of the 24px square is inside the viewport' });
-    else if (best.missed.length) pendingFail.push({ el, selector: path(el), box, missed: best.missed, cover: best.cover });
+    else if (best.missed.length) pendingFail.push({ el, selector: path(el), box, missed: best.missed, cover: best.missed.length === best.probed ? best.cover : null });
     else out.rescued.push({ selector: path(el), box });
   }
   // A cookie modal or dialog on top of the page makes every control "fail": that is the overlay
   // not being dismissed, not a target-size defect. Report those as blocked, never as failing.
+  // An overlay takes every point of the control and does not contain it: a fixed app shell, or
+  // the common parent of many small controls, is not one.
   const byCover = new Map();
   for (const f of pendingFail) {
     const vc = f.cover && viewportCover(f.cover);
-    const key = vc || f.cover;
+    f.overlay = vc && !isWithin(vc, f.el) ? vc : null;
+    if (f.cover && isWithin(f.cover, f.el)) f.cover = null;
+    const key = f.overlay || f.cover;
     if (!key) continue;
-    f.overlay = vc || null;
     if (!byCover.has(key)) byCover.set(key, []);
     byCover.get(key).push(f);
   }
@@ -253,15 +264,20 @@ async function main() {
           }
           if (o.hide) await page.addStyleTag({ content: `${o.hide} { display: none !important; }` });
           // Scroll the whole page once, a viewport at a time, so lazy content exists before collecting.
-          await page.evaluate(async () => {
+          // Capped: a page that loads more on every scroll has no end.
+          const cut = await page.evaluate(async (max) => {
             const step = innerHeight;
-            for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+            let y = 0;
+            for (let n = 0; n < max && y < document.documentElement.scrollHeight; n++, y += step) {
               window.scrollTo({ top: y, behavior: 'instant' });
               await new Promise((r) => setTimeout(r, 100));
             }
+            const more = y < document.documentElement.scrollHeight;
             window.scrollTo({ top: 0, behavior: 'instant' });
-          });
+            return more;
+          }, MAX_SCREENS);
           const r = await page.evaluate(hitTestPage, o.selector || null);
+          if (cut) r.unmeasured.push({ selector: '(page)', reason: `longer than ${MAX_SCREENS} screens, or grows on scroll: content that loads further down was not tested` });
           report.pages.push({ path: p, viewport: vp, ...r, notes });
           for (const u of r.unmeasured) report.unmeasured.push({ path: p, viewport: vp, ...u });
           for (const b of r.blocked_by) report.unmeasured.push({ path: p, viewport: vp, selector: b.selector || b.cover,
