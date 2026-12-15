@@ -12,7 +12,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 
 a=agents/wp-audit-a11y.md
 grep -Fq '| A11Y-028 | Target smaller than 24x24 |' "$a" || fail "$a A11Y-028 does not fail at 24x24"
-grep -Fq 'Below **24x24 CSS px fails** (WCAG 2.2 AA 2.5.8)' "$a" || fail "$a does not name 2.5.8 as the failing threshold"
+grep -Fq 'Only a control that misses **fails** (WCAG 2.2 AA 2.5.8)' "$a" || fail "$a does not name 2.5.8 as the failing threshold"
 grep -Fq 'desktop (1440) **and** mobile (390)' "$a" || fail "$a does not measure at desktop and mobile"
 grep -Fq 'report it as INFO advice, never as a finding' "$a" || fail "$a still treats 44x44 as a finding"
 grep -Fq 'min 44x44px | WARNING' "$a" && fail "$a still fails targets under 44x44"
