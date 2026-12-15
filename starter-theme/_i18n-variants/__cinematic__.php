@@ -140,14 +140,18 @@ function __starter___hreflang_x_default($hreflangs) {
         || !function_exists('pll_default_language')) {
         return $hreflangs;
     }
-    $default = (string) pll_default_language();
-    if ($default === '') {
-        return $hreflangs;
-    }
-    // The default language's entry is keyed by its code, or by its locale when
-    // two languages share a code; either way it is the default's own URL.
+    // Polylang keys each entry by the language's w3c code (get_locale('display')),
+    // cut to the part before the first "-" unless two languages share that part. So
+    // try the full code first, then its language part: the part is only the key when
+    // no other language shares it, and then it cannot belong to another language. The
+    // slug and the WP locale are not what the list is keyed by.
     $url = '';
-    foreach (array($default, str_replace('_', '-', (string) pll_default_language('locale'))) as $key) {
+    $w3c = (string) pll_default_language('w3c');
+    $keys = array($w3c);
+    if (strpos($w3c, '-') !== false) {
+        $keys[] = substr($w3c, 0, strpos($w3c, '-'));
+    }
+    foreach ($keys as $key) {
         if ($key !== '' && !empty($hreflangs[$key])) {
             $url = (string) $hreflangs[$key];
             break;

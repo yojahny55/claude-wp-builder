@@ -19,12 +19,21 @@ if (!preg_match("/^function __starter___hreflang_x_default\(.*?^}\n/ms", $src, $
 eval($m[0]);
 $fail = 0;
 function check($label, $got, $want) { global $fail; if ($got !== $want) { echo "MISMATCH [$label] got: " . var_export($got, true) . " want: " . var_export($want, true) . "\n"; $fail = 1; } }
-function pll_default_language($f = "slug") { return "locale" === $f ? "es_ES" : "es"; }
-$inner = array("es" => "https://example.test/pagina/", "en" => "https://example.test/en/page/");
-check("added from default entry", __starter___hreflang_x_default($inner)["x-default"], "https://example.test/pagina/");
-$set = $inner + array("x-default" => "https://example.test/");
-check("kept when set", __starter___hreflang_x_default($set)["x-default"], "https://example.test/");
-check("locale key", __starter___hreflang_x_default(array("es-ES" => "https://example.test/a/", "en" => "x"))["x-default"], "https://example.test/a/");
+function pll_default_language($f = "slug") { return "w3c" === $f ? $GLOBALS["w3c"] : "esp"; }
+$U = "https://example.test/";
+$GLOBALS["w3c"] = "es-ES";
+// slug "esp" differs from the code; the list is keyed by the reduced w3c "es".
+check("slug differs from code", __starter___hreflang_x_default(array("es" => $U."pagina/", "en" => $U."en/page/"))["x-default"], $U."pagina/");
+check("kept when set", __starter___hreflang_x_default(array("es" => $U."a/", "x-default" => $U))["x-default"], $U);
+// Two languages share the part: keys are the full codes, and the default is es-ES, not es-MX.
+check("shared language part", __starter___hreflang_x_default(array("es-MX" => $U."mx/", "es-ES" => $U."es/", "en" => $U."en/"))["x-default"], $U."es/");
+// Same part shared, default is the other one.
+$GLOBALS["w3c"] = "es-MX";
+check("shared part, other default", __starter___hreflang_x_default(array("es-MX" => $U."mx/", "es-ES" => $U."es/"))["x-default"], $U."mx/");
+// A WP locale with a variant: the key is the w3c, never the WP locale (de_DE_formal).
+$GLOBALS["w3c"] = "de-DE";
+check("formal locale", __starter___hreflang_x_default(array("de" => $U."de/", "en" => $U."en/"))["x-default"], $U."de/");
+$GLOBALS["w3c"] = "es-ES";
 check("no default version, none added", __starter___hreflang_x_default(array("en" => "x")), array("en" => "x"));
 check("non array", __starter___hreflang_x_default(null), null);
 exit($fail);
@@ -33,8 +42,24 @@ done
 
 grep -qF 'pll_rel_hreflang_attributes' skills/wp-polylang/SKILL.md || fail "wp-polylang SKILL.md does not document the x-default filter"
 grep -qF 'no `x-default`' agents/wp-audit-seo.md || fail "SEO-041 has no x-default sub-point"
+# The 404 title seed is a runnable block: run it with a stub wp that evals the PHP.
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+cat > "$work/wp" <<'STUB'
+#!/usr/bin/env bash
+[ "$1" = eval ] || exit 2
+php -d display_errors=1 -r 'function get_option($n, $d = null) { return array(); } function get_bloginfo($k = "") { return "Site"; } function update_option($n, $v) { echo "T404=" . $v["404_title"] . "\n"; }'" $2"
+STUB
+chmod +x "$work/wp"
 for f in agents/wp-audit-rankmath.md skills/wp-audit-seo-standards/references/seeding-commands.md; do
   grep -qE "404_title.*'Page Not Found" "$f" && fail "$f seeds the 404 title in English on every site"
-  grep -qF "404 title in the primary language" "$f" || fail "$f does not seed 404_title in the primary language"
+  awk '/^```bash/{b="";inb=1;next} /^```/{if(inb&&b~/SEED_404_TITLE/){print b;exit} inb=0} inb{b=b $0 "\n"}' "$f" > "$work/block.sh"
+  [ -s "$work/block.sh" ] || fail "$f has no runnable 404 title block reading SEED_404_TITLE"
+  # Unset or a placeholder: refuses, writes nothing.
+  for v in UNSET '<translated 404 title>'; do
+    if [ "$v" = UNSET ]; then r=$(env -u SEED_404_TITLE WP="$work/wp" bash "$work/block.sh" 2>&1 || true); else r=$(SEED_404_TITLE="$v" WP="$work/wp" bash "$work/block.sh" 2>&1 || true); fi
+    case "$r" in *T404=*) fail "$f seeded the 404 title with SEED_404_TITLE='$v'" ;; esac
+  done
+  r=$(SEED_404_TITLE="Página no encontrada, l'adresse" WP="$work/wp" bash "$work/block.sh" 2>&1) || fail "$f block failed with a title holding an apostrophe: $r"
+  case "$r" in *"T404=Página no encontrada, l'adresse %sep% %sitename%"*) : ;; *) fail "$f did not seed the given title: $r" ;; esac
 done
 echo PASS
