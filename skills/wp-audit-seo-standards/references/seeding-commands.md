@@ -72,17 +72,24 @@ order.
 ### Seed Title Templates via WP-CLI
 
 ```bash
+# The 404 tab title in the site's primary language, from CLAUDE.md (e.g. 'Página no encontrada'
+# for es_ES). Passed in the environment so an apostrophe cannot break the quoted PHP; the
+# block refuses to run (exit 1) when it is unset, empty or still a placeholder.
+#   export SEED_404_TITLE='<translated 404 title>'   # run this first, with the real text
 $WP eval "
 \$opts = (array) get_option('rank-math-options-titles', []);
+\$title404 = (string) getenv('SEED_404_TITLE');
+if (\$title404 === '' || \$title404[0] === '<') { fwrite(STDERR, 'SEED_404_TITLE is not set to the 404 title in the primary language'); exit(1); }
 \$opts['homepage_title']    = '%sitename% %sep% %sitedesc%';
 \$opts['pt_post_title']     = '%title% %sep% %sitename%';
 \$opts['pt_page_title']     = '%title% %sep% %sitename%';
 \$opts['tax_category_title'] = '%term% %sep% %sitename% %page%';
 \$opts['search_title']      = 'Search: %searchphrase% %sep% %sitename%';
-// Primary language of the site (CLAUDE.md), e.g. 'Página no encontrada' for es_ES; the other
+// Primary language of the site (CLAUDE.md), e.g. 'Página no encontrada' for es_ES, from
+// SEED_404_TITLE (set above the block); the other
 // language's text goes in Polylang string translations (group 'rank-math'), where Rank Math
 // registers 404_title.
-\$opts['404_title']         = '<404 title in the primary language> %sep% %sitename%';
+\$opts['404_title']         = \$title404 . ' %sep% %sitename%';
 \$opts['author_archive_title'] = '%name% %sep% %sitename%';
 update_option('rank-math-options-titles', \$opts);
 echo 'Title templates updated.';
