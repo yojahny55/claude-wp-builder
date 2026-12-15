@@ -22,15 +22,22 @@
  *     and passes if any position answers every probed point.
  *   - Links inside running text (text around them in the same block) are skipped: that is the
  *     WCAG 2.5.8 inline exception. Disabled and hidden controls are skipped.
+ *   - scrollIntoView uses behavior 'instant': a page with `scroll-behavior: smooth` would be
+ *     probed mid-scroll. The page is scrolled once in viewport steps first, for lazy content.
+ *   - Never a finding, always listed as `unmeasured` (JSON and stderr, even when exit is 1):
+ *     a control with no probeable point or parked off-screen (skip link), an iframe, a page
+ *     with a non-ok HTTP status. A full-screen overlay (a fixed element over 80% of the
+ *     viewport, or one element answering 10 or more controls) is `blocked_by`: dismiss it
+ *     with `--dismiss <css>` (click once) or `--hide <css>` and rerun.
+ *   - Open shadow roots are walked, for the controls and for elementFromPoint.
  *
  * usage: target-hit-test.mjs --site <origin> --pages </a/,/b/> [--viewports desktop,mobile]
- *          [--selector <css>] [--out <file.json>]
- * output: JSON { pages: [{ path, viewport, tested, rescued: [...], failing: [...], unprobed }] }
+ *          [--selector <css>] [--dismiss <css>] [--hide <css>] [--out <file.json>]
+ * output: JSON { pages: [{ path, viewport, tested, rescued, failing, unmeasured, blocked_by, iframes, unprobed }], unmeasured: [...] }
  *   rescued = under 24 by box but tappable at 24x24 (the false positives of a box measure);
  *   failing = { selector, box: {w,h}, missed: [{x,y,hit}] }; hit is what answered instead.
- * exit 0 = no failing control, 1 = at least one failing control, 2 = usage, no browser/playwright-core
- * or a page that could not be measured,
- * 3 = crash. Nothing is installed or downloaded.
+ * exit 0 = no failing control, 1 = at least one failing control, 2 = usage, no browser/playwright-core,
+ * a page that could not be measured or controls blocked by an overlay, 3 = crash. Nothing is installed or downloaded.
  */
 import './lib/stdio-blocking.mjs';
 import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -39,7 +46,7 @@ import { pathToFileURL } from 'node:url';
 import { findBrowser } from './lib/browsers.mjs';
 
 const USAGE = 'usage: target-hit-test.mjs --site <origin> --pages </a/,/b/> ' +
-  '[--viewports desktop,mobile] [--selector <css>] [--out <file.json>]';
+  '[--viewports desktop,mobile] [--selector <css>] [--dismiss <css>] [--hide <css>] [--out <file.json>]';
 const VIEWPORTS = { mobile: { width: 390, height: 844 }, tablet: { width: 768, height: 1024 },
   desktop: { width: 1440, height: 900 } };
 
@@ -59,6 +66,8 @@ function parseArgs(argv) {
       case '--pages': o.pages = next().split(',').map((s) => s.trim()).filter(Boolean); break;
       case '--viewports': o.viewports = next().split(',').map((s) => s.trim()).filter(Boolean); break;
       case '--selector': o.selector = next(); break;
+      case '--dismiss': o.dismiss = next(); break;
+      case '--hide': o.hide = next(); break;
       case '--out': o.out = next(); break;
       case '-h': case '--help': process.stdout.write(USAGE + '\n'); process.exit(0);
       default: usage(`unknown argument ${a}`);
@@ -87,16 +96,17 @@ async function loadChromium() {
 
 /* Runs inside the page. */
 function hitTestPage(selector) {
-  const HALF = 11.5, DIAG = 8.13, MIN = 24;
+  const HALF = 11.5, DIAG = 8.13, MIN = 24, OVERLAY_MANY = 10;
   const CONTROLS = 'a[href], button, [role="button"], [role="link"], summary, select, textarea, ' +
     'input:not([type="hidden"])';
   const visible = (el) => {
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     return (r.width > 0 || r.height > 0) && cs.visibility !== 'hidden' && cs.display !== 'none';
   };
+  const up = (n) => n.parentNode || n.host || null; // crosses an open shadow root
   const path = (el) => {
     const parts = [];
-    for (let n = el; n && n.nodeType === 1 && parts.length < 4; n = n.parentElement) {
+    for (let n = el; n && n.nodeType === 1 && parts.length < 4; n = up(n)) {
       let s = n.tagName.toLowerCase();
       if (n.id) { parts.unshift(`${s}#${n.id}`); break; }
       const cls = [...n.classList].slice(0, 2).join('.');
@@ -113,10 +123,21 @@ function hitTestPage(selector) {
     for (const n of block.childNodes) if (n !== el && n.nodeType === 3) own += n.textContent;
     return own.replace(/\s+/g, ' ').trim().length >= 8;
   };
+  // elementFromPoint stops at an open shadow host: ask inside it until nothing is deeper.
+  const deepFromPoint = (x, y) => {
+    let el = document.elementFromPoint(x, y);
+    for (let i = 0; el && el.shadowRoot && i < 10; i++) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    return el;
+  };
+  const isWithin = (el, hit) => { for (let n = hit; n; n = up(n)) if (n === el) return true; return false; };
   const answers = (el, hit) => {
     if (!hit) return false;
-    if (el === hit || el.contains(hit)) return true;
-    if (el.labels) for (const l of el.labels) if (l.contains(hit)) return true;
+    if (isWithin(el, hit)) return true;
+    if (el.labels) for (const l of el.labels) if (isWithin(l, hit)) return true;
     const lab = hit.closest && hit.closest('label');
     return !!(lab && lab.control === el);
   };
@@ -126,36 +147,82 @@ function hitTestPage(selector) {
     const pts = [[0, 0], [HALF, 0], [-HALF, 0], [0, HALF], [0, -HALF],
       [DIAG, DIAG], [-DIAG, DIAG], [DIAG, -DIAG], [-DIAG, -DIAG]];
     const missed = [];
-    let unprobed = 0, probed = 0;
+    let unprobed = 0, probed = 0, cover = null;
     for (const [dx, dy] of pts) {
       const x = cx + dx, y = cy + dy;
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) { unprobed++; continue; }
       probed++;
-      const hit = document.elementFromPoint(x, y);
-      if (!answers(el, hit)) missed.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10,
-        hit: hit ? path(hit) : null });
+      const hit = deepFromPoint(x, y);
+      if (!answers(el, hit)) {
+        if (!cover) cover = hit;
+        missed.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, hit: hit ? path(hit) : null });
+      }
     }
-    return { missed, unprobed, probed };
+    return { missed, unprobed, probed, cover };
   };
-  const list = [...document.querySelectorAll(selector || CONTROLS)].filter((el) =>
+  // Controls, through open shadow roots too.
+  const collect = (root, out) => {
+    for (const el of root.querySelectorAll(selector || CONTROLS)) out.push(el);
+    for (const host of root.querySelectorAll('*')) if (host.shadowRoot) collect(host.shadowRoot, out);
+    return out;
+  };
+  const viewportCover = (el) => {
+    for (let n = el; n && n.nodeType === 1; n = up(n)) {
+      if (getComputedStyle(n).position !== 'fixed') continue;
+      const r = n.getBoundingClientRect();
+      if (r.width * r.height >= 0.8 * innerWidth * innerHeight) return n;
+    }
+    return null;
+  };
+
+  const list = collect(document, []).filter((el) =>
     visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !inRunningText(el));
-  const out = { tested: 0, rescued: [], failing: [], unprobed: 0 };
+  const out = { tested: 0, rescued: [], failing: [], unmeasured: [], blocked_by: [], unprobed: 0,
+    iframes: document.querySelectorAll('iframe').length };
+  if (out.iframes) out.unmeasured.push({ selector: 'iframe', reason: `${out.iframes} iframe(s): their controls are not tested` });
+  const pendingFail = [];
   for (const el of list) {
     const b = el.getBoundingClientRect();
     if (!selector && b.width >= MIN && b.height >= MIN) continue;
     out.tested++;
+    const box = { w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 };
+    if ((b.width <= 1 && b.height <= 1) || b.right <= 0 || b.bottom <= 0 || b.left >= document.documentElement.scrollWidth) {
+      out.unmeasured.push({ selector: path(el), box, reason: 'parked off-screen or collapsed (a skip link, a hidden-until-focus control)' });
+      continue;
+    }
     let best = null;
     for (const block of ['center', 'end', 'start']) {
-      el.scrollIntoView({ block, inline: 'center' });
+      // `instant`: a page with scroll-behavior: smooth would otherwise be probed mid-scroll.
+      el.scrollIntoView({ block, inline: 'center', behavior: 'instant' });
       const res = probe(el);
       if (!best) best = res;
       if (!res.missed.length) { best = res; break; }
     }
-    const box = { w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 };
     out.unprobed += best.unprobed;
-    if (best.missed.length) out.failing.push({ selector: path(el), box, missed: best.missed });
-    else if (best.probed) out.rescued.push({ selector: path(el), box });
-    else out.failing.push({ selector: path(el), box, missed: [], note: 'no point of the square could be probed' });
+    if (!best.probed) out.unmeasured.push({ selector: path(el), box, reason: 'no point of the 24px square is inside the viewport' });
+    else if (best.missed.length) pendingFail.push({ el, selector: path(el), box, missed: best.missed, cover: best.cover });
+    else out.rescued.push({ selector: path(el), box });
+  }
+  // A cookie modal or dialog on top of the page makes every control "fail": that is the overlay
+  // not being dismissed, not a target-size defect. Report those as blocked, never as failing.
+  const byCover = new Map();
+  for (const f of pendingFail) {
+    const vc = f.cover && viewportCover(f.cover);
+    const key = vc || f.cover;
+    if (!key) continue;
+    f.overlay = vc || null;
+    if (!byCover.has(key)) byCover.set(key, []);
+    byCover.get(key).push(f);
+  }
+  for (const f of pendingFail) {
+    const key = f.overlay || f.cover;
+    const group = key && byCover.get(key);
+    if (group && (f.overlay || group.length >= OVERLAY_MANY)) {
+      let entry = out.blocked_by.find((e) => e.cover === path(key));
+      if (!entry) { entry = { cover: path(key), controls: 0, selectors: [] }; out.blocked_by.push(entry); }
+      entry.controls++;
+      if (entry.selectors.length < 5) entry.selectors.push(f.selector);
+    } else out.failing.push({ selector: f.selector, box: f.box, missed: f.missed });
   }
   return out;
 }
@@ -169,19 +236,40 @@ async function main() {
   let browser;
   try { browser = await chromium.launch({ executablePath }); }
   catch (e) { usage(`Chromium failed to launch: ${String(e.message || e).split('\n')[0]}`); }
-  const report = { site: o.site, pages: [] };
+  const report = { site: o.site, pages: [], unmeasured: [] };
   try {
     for (const vp of o.viewports) {
       const ctx = await browser.newContext({ viewport: VIEWPORTS[vp] });
       for (const p of o.pages) {
         const page = await ctx.newPage();
         try {
-          await page.goto(new URL(p, o.siteUrl).href, { waitUntil: 'load', timeout: 45000 });
+          const resp = await page.goto(new URL(p, o.siteUrl).href, { waitUntil: 'load', timeout: 45000 });
+          if (!resp || !resp.ok()) throw new Error(`HTTP ${resp ? resp.status() : 'no response'}`);
           await page.waitForTimeout(300);
+          const notes = [];
+          if (o.dismiss) {
+            try { await page.locator(o.dismiss).first().click({ timeout: 3000 }); await page.waitForTimeout(400); }
+            catch { notes.push(`--dismiss ${o.dismiss}: nothing to click`); }
+          }
+          if (o.hide) await page.addStyleTag({ content: `${o.hide} { display: none !important; }` });
+          // Scroll the whole page once, a viewport at a time, so lazy content exists before collecting.
+          await page.evaluate(async () => {
+            const step = innerHeight;
+            for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+              window.scrollTo({ top: y, behavior: 'instant' });
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          });
           const r = await page.evaluate(hitTestPage, o.selector || null);
-          report.pages.push({ path: p, viewport: vp, ...r });
+          report.pages.push({ path: p, viewport: vp, ...r, notes });
+          for (const u of r.unmeasured) report.unmeasured.push({ path: p, viewport: vp, ...u });
+          for (const b of r.blocked_by) report.unmeasured.push({ path: p, viewport: vp, selector: b.selector || b.cover,
+            reason: `${b.controls} control(s) are covered by ${b.cover}; dismiss it with --dismiss or --hide and rerun` });
         } catch (e) {
-          report.pages.push({ path: p, viewport: vp, error: String(e.message || e).split('\n')[0] });
+          const reason = String(e.message || e).split('\n')[0];
+          report.pages.push({ path: p, viewport: vp, error: reason });
+          report.unmeasured.push({ path: p, viewport: vp, selector: '(page)', reason });
         }
         await page.close();
       }
@@ -191,10 +279,11 @@ async function main() {
   const json = JSON.stringify(report, null, 2) + '\n';
   if (o.out) { mkdirSync(dirname(resolve(o.out)), { recursive: true }); writeFileSync(o.out, json); }
   else process.stdout.write(json);
+  // What was not measured is always said, whatever the exit code is.
+  for (const u of report.unmeasured) process.stderr.write(`target-hit-test: UNMEASURED ${u.viewport} ${u.path} ${u.selector}: ${u.reason}\n`);
   const bad = report.pages.some((pg) => pg.failing?.length);
-  const unmeasured = report.pages.some((pg) => pg.error);
-  if (unmeasured) process.stderr.write('target-hit-test: a page could not be measured (see `error` in the report)\n');
-  process.exit(bad ? 1 : unmeasured ? 2 : 0);
+  const blind = report.pages.some((pg) => pg.error || pg.blocked_by?.length);
+  process.exit(bad ? 1 : blind ? 2 : 0);
 }
 
 main().catch((e) => { process.stderr.write(`target-hit-test: ${e.stack || e}\n`); process.exit(3); });

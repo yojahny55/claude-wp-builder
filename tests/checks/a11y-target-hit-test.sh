@@ -15,6 +15,7 @@ tool=bin/target-hit-test.mjs
 a=agents/wp-audit-a11y.md
 grep -Fq 'bin/target-hit-test.mjs' "$a" || fail "$a does not run the hit test before reporting A11Y-028"
 grep -Fq 'only a control that misses' "$a" || fail "$a does not say that only a missed hit test is reported"
+grep -Fq 'go in the report as UNMEASURED, never as a finding' "$a" || fail "$a does not say what to do with unmeasured and blocked entries"
 grep -Fq '### `target-hit-test.mjs`' docs/exit-codes.md || fail "docs/exit-codes.md lacks target-hit-test.mjs"
 
 no_browser() {
@@ -33,21 +34,27 @@ tmp=$(mktemp -d)
 trap 'kill "${srv:-}" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 cat >"$tmp/server.mjs" <<'JS'
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
-const f = process.argv[2];
-const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(readFileSync(f)); });
+import { readFileSync, existsSync } from 'node:fs';
+const dir = process.argv[2];
+const srv = http.createServer((q, r) => {
+  const name = q.url === '/' ? 'index' : q.url.replace(/^\/|\/$/g, '');
+  const f = `${dir}/${name}.html`;
+  if (!/^[a-z]+$/.test(name) || !existsSync(f)) { r.writeHead(404); r.end('nope'); return; }
+  r.writeHead(200, { 'content-type': 'text/html' }); r.end(readFileSync(f));
+});
 srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));
 JS
-node "$tmp/server.mjs" tests/fixtures/target-hit-test/index.html >"$tmp/port" &
+node "$tmp/server.mjs" tests/fixtures/target-hit-test >"$tmp/port" &
 srv=$!
 for _ in $(seq 50); do [ -s "$tmp/port" ] && break; sleep 0.1; done
 [ -s "$tmp/port" ] || fail "fixture server did not start"
 site="http://127.0.0.1:$(cat "$tmp/port")"
-
-rc=0
-node "$tool" --site "$site" --pages / --viewports desktop,mobile --out "$tmp/r.json" 2>"$tmp/err" || rc=$?
-[ "$rc" = 1 ] || { cat "$tmp/err"; fail "expected exit 1 (failing controls in the fixture), got $rc"; }
 j() { node -e "const r=JSON.parse(require('fs').readFileSync('$tmp/r.json','utf8'));$1"; }
+# run <expected exit> <args...>: runs the tool, leaves $tmp/r.json and $tmp/err
+run() { want=$1; shift; rc=0; node "$tool" --site "$site" --out "$tmp/r.json" "$@" 2>"$tmp/err" || rc=$?
+  [ "$rc" = "$want" ] || { cat "$tmp/err"; fail "expected exit $want, got $rc ($*)"; }; }
+
+run 1 --pages / --viewports desktop,mobile
 for vp in desktop mobile; do
   d="const P=r.pages.find(x=>x.viewport==='$vp');const f=P.failing.map(x=>x.selector).join('|'),k=P.rescued.map(x=>x.selector).join('|');"
   j "$d if(!/#enlarged/.test(k)||/#enlarged/.test(f)){console.log(f,'//',k);process.exit(1)}" \
@@ -58,4 +65,38 @@ for vp in desktop mobile; do
   j "$d if(!/#chk/.test(k)||/#chk/.test(f)){console.log(f,'//',k);process.exit(1)}" || fail "$vp: a checkbox answered by its label did not pass"
   j "$d if(/#inline|#fine/.test(f+k))process.exit(1)" || fail "$vp: an inline link or a 40px button was tested"
 done
+
+# 1. scroll-behavior: smooth on the root: probing must not happen mid-scroll.
+run 0 --pages /smooth/ --viewports desktop,mobile
+j "for(const P of r.pages){if(P.failing.length||!P.rescued.some(x=>/#enlarged/.test(x.selector))){console.log(JSON.stringify(P));process.exit(1)}}" \
+  || fail "a control below the fold on a smooth-scrolling page was probed mid-scroll and reported as failing"
+
+# 2 and 4. A parked skip link is unmeasured, never failing; an iframe is counted as not tested.
+run 0 --pages /parked/ --viewports desktop
+j "const P=r.pages[0];if(P.failing.length||!P.unmeasured.some(u=>/#skip/.test(u.selector)&&u.reason)||P.iframes!==1||!P.unmeasured.some(u=>u.selector==='iframe')){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "a parked skip link is not unmeasured with a reason, or the iframe was not reported"
+grep -Fq 'UNMEASURED' "$tmp/err" || fail "stderr does not say what was not measured"
+
+# 3. A cookie overlay covering the page: blocked_by, not failing; --hide / --dismiss measure underneath.
+run 2 --pages /overlay/ --viewports desktop
+j "const P=r.pages[0];if(P.failing.length||P.blocked_by.length!==1||P.blocked_by[0].controls!==12||!/cookie/.test(P.blocked_by[0].cover)){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "controls under a full-screen overlay are not reported as blocked_by the overlay"
+for flag in "--hide #cookie" "--dismiss #accept"; do
+  run 0 --pages /overlay/ --viewports desktop $flag
+  j "const P=r.pages[0];if(P.failing.length||P.blocked_by.length||P.rescued.length!==12){console.log(JSON.stringify(P));process.exit(1)}" \
+    || fail "$flag did not let the controls under the overlay be measured"
+done
+
+# 4. An open shadow root is walked: the enlarged control passes, the small one fails.
+run 1 --pages /shadow/ --viewports desktop
+j "const P=r.pages[0];if(!P.rescued.some(x=>/#sh-big/.test(x.selector))||!P.failing.some(x=>/#sh-small/.test(x.selector))){console.log(JSON.stringify(P));process.exit(1)}" \
+  || fail "controls inside an open shadow root were not hit-tested"
+
+# 5. A non-ok status is an unmeasured page, and exit 1 still lists what was not measured.
+run 2 --pages /missing/ --viewports desktop
+j "if(!/HTTP 404/.test(r.pages[0].error)||!r.unmeasured.length)process.exit(1)" || fail "a 404 page is not an unmeasured page"
+run 1 --pages /,/missing/ --viewports desktop
+j "if(!r.unmeasured.some(u=>/404/.test(u.reason)))process.exit(1)" || fail "exit 1 hid the page that was not measured"
+grep -Fq 'UNMEASURED' "$tmp/err" || fail "stderr hides what was not measured when exit is 1"
+
 echo PASS

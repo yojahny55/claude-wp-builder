@@ -5,6 +5,9 @@
   `bin/target-hit-test.mjs` scrolls each candidate into view and calls `document.elementFromPoint`
   on the 24px square centred on it (centre, edge midpoints, inscribed-circle corners, so round
   controls pass); only a control that misses is reported, with the points and what answered.
-  Points outside the viewport are not probed, and a miss is retried at other scroll positions so a
-  sticky header does not fail a control. `UX-009` spacing is unchanged: it measures the gap
+  Points outside the viewport are not probed, a miss is retried at other scroll positions so a
+  sticky header does not fail a control, scrolling is instant so `scroll-behavior: smooth` is not
+  probed mid-scroll, and open shadow roots are walked. A parked skip link, an iframe, a non-ok page
+  or a full-screen overlay (`--dismiss`/`--hide`) are listed as unmeasured or `blocked_by`, never
+  as failing. `UX-009` spacing is unchanged: it measures the gap
   between boxes and has no size threshold.
