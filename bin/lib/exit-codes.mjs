@@ -132,6 +132,12 @@ export const TOOLS = {
     2: 'no playwright-core or no browser',
     3: 'crash, or bad usage (missing --against, bad paths, nothing to compare)',
   },
+  'target-hit-test.mjs': {
+    0: 'no control fails the hit test',
+    1: 'at least one control cannot be hit across its 24x24 square',
+    2: 'usage, no playwright-core or no browser, a page that could not be measured, or controls blocked by an overlay',
+    3: 'crash',
+  },
   'theme-template-check.mjs': {
     0: 'pass',
     1: 'findings',

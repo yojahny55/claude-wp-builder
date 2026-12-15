@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title></head><body style="margin:0;padding:40px">
+<my-box id="host"></my-box>
+<script>
+const r = document.getElementById('host').attachShadow({mode:'open'});
+r.innerHTML = '<style>.icon{position:relative;display:inline-block;width:12px;height:12px;background:#333;margin:20px}.big::before{content:"";position:absolute;inset:-10px}</style>'
+ + '<a id="sh-big" class="icon big" href="#a" aria-label="Enlarged"></a><a id="sh-small" class="icon" href="#b" aria-label="Small"></a>';
+</script></body></html>
