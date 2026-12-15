@@ -14,4 +14,5 @@
   Values compare as written apart from decimals: rem and px are one unit only while the root
   font-size is the browser's 16px (a fluid root is detected, including through a custom
   property, and reported); media queries always count rem at 16px; `!important` is part of
-  the value and an `!important` modifier is never reported as outranked.
+  the value and an `!important` modifier is reported as outranked only when the
+  base is `!important` too.

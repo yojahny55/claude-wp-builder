@@ -321,9 +321,10 @@ function findModifiers(entries) {
         const c = cmpSpec(base.spec, m.spec);
         if (c < 0 || (c === 0 && base.line < m.line)) continue;
         for (const prop of Object.keys(m.decls)) {
-          // An !important modifier wins whatever the base's specificity is.
-          if (m.decls[prop].endsWith(' !important')) continue;
           if (!(prop in base.decls) || base.decls[prop] === m.decls[prop]) continue;
+          // An !important modifier wins whatever the base's specificity is, unless the base's
+          // declaration is !important too: then specificity decides again.
+          if (m.decls[prop].endsWith(' !important') && !base.decls[prop].endsWith(' !important')) continue;
           found.push({ kind: 'modifier', key: m.selector, ctx: m.ctx, prop, a: base, b: m });
         }
       }

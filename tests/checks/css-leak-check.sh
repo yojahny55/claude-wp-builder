@@ -23,11 +23,12 @@ for want in \
   'FAIL: page-d.css:1 vs page-e.css:1 [collision] .flag: color red !important != red' \
   'WARN: page-a.css:4 vs page-b.css:7 [collision] .crumbs' \
   'page-c.css:3 vs page-c.css:2 [modifier] .page-c .tile (scoped: .page-c) now outranks .tile.is-open' \
-  'page-c.css:3 vs page-c.css:4 [modifier] .page-c .tile (scoped: .page-c) now outranks .tile--wide'; do
+  'page-c.css:3 vs page-c.css:4 [modifier] .page-c .tile (scoped: .page-c) now outranks .tile--wide' \
+  'page-f.css:1 vs page-f.css:2 [modifier] .page-f .badge (scoped: .page-f) now outranks .badge--wide'; do
   grep -Fq "$want" <<<"$out" || fail "$tool missed: $want
 $out"
 done
-[ "$(grep -c '^FAIL: .*\[' <<<"$out")" -eq 6 ] || fail "$tool reported something beyond the six seeded failures:
+[ "$(grep -c '^FAIL: .*\[' <<<"$out")" -eq 7 ] || fail "$tool reported something beyond the seven seeded failures:
 $out"
 # .tile:hover ties the scoped base and comes after it; .page-c .card--wide is scoped: neither is a leak.
 grep -Fq '.tile:hover' <<<"$out" && fail "$tool flagged a state that wins by order"
@@ -35,7 +36,8 @@ grep -Fq 'card--wide' <<<"$out" && fail "$tool flagged a scoped modifier"
 
 # A fluid root font-size makes 1rem != 16px: rem and px are different units there, and decimals
 # of the same rem value are still one value. @media spacing is not a difference (a query ignores
-# the root font-size), and an !important modifier is not outranked by a scoped base.
+# the root font-size), and an !important modifier is not outranked by a scoped base, unless
+# the base is !important too (bad/page-f.css): then specificity decides again.
 set +e; out=$(node "$tool" "$fx/bad-fluid"); code=$?; set -e
 [ "$code" -eq 1 ] || fail "$tool exited $code on 1rem vs 16px under a fluid root, expected 1"
 grep -Fq 'padding 1rem != 16px' <<<"$out" || fail "$tool did not compare rem and px as different under a fluid root:
