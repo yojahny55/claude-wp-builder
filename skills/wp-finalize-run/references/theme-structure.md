@@ -56,7 +56,13 @@ Verify required WordPress theme files and configurations:
      build that was never re-run;
    - `role="tab"`, `data-accordion-trigger` or `data-directory` markup without
      `./tabs.js`, `./accordion.js` or `./directory-filter.js` imported by
-     `assets/js/src/index.js`.
+     `assets/js/src/index.js`;
+   - PHP traps that are silent or fatal only with certain data: PHP inside the brackets of a
+     Tailwind class (`w-[<?php … ?>px]`, never compiled); a top-level assignment to
+     `$pages`, `$id`, `$page`, `$post`… in a main template (`the_post()` overwrites it);
+     `sprintf()`/`printf()` whose format is read straight from an editable field (a `%` typed
+     by an editor is a `ValueError` on PHP 8); `wp_date()` of a zoneless `strtotime()` (the
+     previous day west of UTC).
 
    `CANNOT VERIFY` lines name classes built at runtime. They do not fail the check. Read
    each one and confirm its possible values appear in the templates or a `@source inline()`.

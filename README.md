@@ -597,7 +597,7 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `image-gen.mjs` | Fills a craft demo's image slots from a client file or a generation API, cached so a plate is never billed twice |
 | `tailwindify-parity.mjs` | Computed-style comparison proving a Tailwind conversion lost no declaration |
 | `tailwind-native-check.sh` · `tailwind-rebuild.sh` | Validate a theme against the Tailwind-native convention; recompile its CSS after agents write new classes |
-| `theme-template-check.mjs` | ABSPATH, compiled-class and widget-script gate behind `/wp-finalize` and the practices audit |
+| `theme-template-check.mjs` | ABSPATH, compiled-class, widget-script and PHP-trap gate behind `/wp-finalize` and the practices audit |
 | `audit-report.mjs` | Renders an audit run into the dated `.md` + `.html` deliverable, with an optional Scope and coverage section (`notes`, `--notes`) |
 | `audit-runbook.mjs` | Renders `/wp-audit`'s replay record as an ordered production runbook: pre-deploy checks, code, wp-config, WP-CLI with a production `--url`, nginx and Apache server rules marked not applied, post-deploy, verification curls |
 | `audit-suite.sh` | Scaffolds and runs the Tier 3 browser suite (`/wp-audit --suite`) |

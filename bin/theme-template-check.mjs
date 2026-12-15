@@ -29,8 +29,37 @@
  *            from assets/js/src/index.js. A build's tabs once moved only the underline
  *            marker and never switched a panel.
  *
+ *   arbitrary  A Tailwind arbitrary value or property with PHP inside the brackets
+ *            (`[--w:<?php echo $w; ?>]`, `w-[<?php … ?>px]`). The scanner reads the source,
+ *            so the class is never generated, and a script reading `el.style` never sees it.
+ *            Fails; the value goes in `style="--w:…"`. A token with PHP outside brackets
+ *            (`card--<?php … ?>`) stays CANNOT VERIFY under `classes`.
+ *
+ *   globals  A main template (theme-root index, home, front-page, page*, single*, archive*,
+ *            taxonomy*, category*, tag*, author*, date, search, 404, header, footer, and
+ *            page-templates/*.php) runs at global scope, so a top-level `$pages = …` writes a
+ *            WordPress global that `the_post()` / `setup_postdata()` overwrite on the first
+ *            iteration. An archive pager counted from `$pages` never ended. Only the globals
+ *            core overwrites in the loop are checked (`$id $authordata $currentday
+ *            $currentmonth $page $pages $multipage $numpages $post`), plus `$posts` and
+ *            `$wp_query`, which alias the main query. `$more` is not: `$more = 0` before a
+ *            loop is a documented idiom. Code inside a function or closure is local; a
+ *            `foreach ( … as $post )` and `global $post;` are not assignments; `$post` is
+ *            left alone in a file that calls `setup_postdata()`.
+ *
+ *   sprintf  `sprintf()` / `printf()` / `vsprintf()` / `vprintf()` whose FORMAT is read
+ *            straight from an editable field (`get_field`, `get_sub_field`, `get_option`,
+ *            `get_theme_mod`, `get_post_meta`, with or without a prefix and casts). An editor
+ *            who types "100%" makes it throw a ValueError on PHP 8 and takes the page down.
+ *            Fill the known placeholders with `str_replace` / `strtr`.
+ *
+ *   wpdate   `wp_date( $fmt, strtotime( $x ) )` where `$x` carries no zone. WordPress sets
+ *            PHP to UTC, so a date-only value is midnight UTC and prints the previous day in
+ *            any zone west of it. Fine when the `strtotime()` argument holds a literal with
+ *            a zone (`$x . ' 12:00:00 UTC'`, `+00:00`, `GMT`). `date_i18n()` is not affected.
+ *
  * usage:
- *   theme-template-check.mjs <theme-dir> [--rule abspath|classes|widgets]... [--entry <js-file>]
+ *   theme-template-check.mjs <theme-dir> [--rule abspath|classes|widgets|arbitrary|globals|sprintf|wpdate]... [--entry <js-file>]
  *
  * `widgets` reads the script entry named by `--entry` (relative to the theme), else the file
  * a package.json script passes to `wp-scripts build|start`, else assets/js/src/index.js; the
@@ -42,12 +71,12 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 
-const USAGE = 'usage: theme-template-check.mjs <theme-dir> [--rule abspath|classes|widgets]... [--entry <js-file>]';
+const USAGE = 'usage: theme-template-check.mjs <theme-dir> [--rule abspath|classes|widgets|arbitrary|globals|sprintf|wpdate]... [--entry <js-file>]';
 const usage = (why) => {
   console.error(`${why}\n${USAGE}`);
   process.exit(2);
 };
-const ALL = ['abspath', 'classes', 'widgets'];
+const ALL = ['abspath', 'classes', 'widgets', 'arbitrary', 'globals', 'sprintf', 'wpdate'];
 const args = process.argv.slice(2);
 const picked = [];
 let theme;
@@ -335,6 +364,7 @@ if (rules.includes('classes')) {
             continue;
           }
           if (token.includes(DYN)) {
+            if (rules.includes('arbitrary') && dynInBrackets(token)) continue; // the `arbitrary` rule fails it
             unverifiable++;
             // A whole-attribute `<?php echo … ?>` is counted; a token only partly built
             // at runtime (`card--<?php … ?>`) is named, since its literal half is a guess.
@@ -350,6 +380,181 @@ if (rules.includes('classes')) {
       }
     }
     if (unverifiable) console.log(`classes: ${unverifiable} runtime-built token(s) could not be verified statically`);
+  }
+}
+
+// True when a runtime-built part of a class token sits inside `[ … ]`.
+function dynInBrackets(token) {
+  for (let i = token.indexOf(DYN); i !== -1; i = token.indexOf(DYN, i + 1)) {
+    if (token.lastIndexOf('[', i) > token.lastIndexOf(']', i)) return true;
+  }
+  return false;
+}
+
+// A view of the PHP inside a comment-stripped source: everything outside `<?php … ?>` is
+// blanked (newlines kept) and `?>` becomes `;`. String contents are blanked too, unless
+// keepStrings, so a quoted `'$pages = 1'` or `'sprintf('` is not code.
+function phpView(src, keepStrings) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const open = src.slice(i).search(/<\?(?:php\b|=)?/);
+    if (open === -1) {
+      out += blank(src.slice(i));
+      break;
+    }
+    out += blank(src.slice(i, i + open));
+    i += open;
+    const tag = /^<\?(?:php\b|=)?/.exec(src.slice(i))[0];
+    out += blank(tag);
+    i += tag.length;
+    while (i < n) {
+      const c = src[i];
+      if (c === '?' && src[i + 1] === '>') {
+        out += '; ';
+        i += 2;
+        break;
+      }
+      const doc = c === '<' ? /^<<<[ \t]*(['"]?)([A-Za-z_]\w*)\1\r?\n/.exec(src.slice(i, i + 80)) : null;
+      if (doc) {
+        const close = new RegExp(`\n[ \t]*${doc[2]}\\b`).exec(src.slice(i + doc[0].length - 1));
+        const stop = close ? i + doc[0].length - 1 + close.index + close[0].length : n;
+        out += keepStrings ? src.slice(i, stop) : blank(src.slice(i, stop));
+        i = stop;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        let j = i + 1;
+        while (j < n && src[j] !== c) j += src[j] === '\\' ? 2 : 1;
+        out += keepStrings ? src.slice(i, j + 1) : c + blank(src.slice(i + 1, j)) + (j < n ? c : '');
+        i = j + 1;
+        continue;
+      }
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+// The arguments of the call whose `(` is at `open`, as source text, split on top-level commas.
+function callArgs(text, open) {
+  const args = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'" || c === '"') {
+      i++;
+      while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
+    } else if (c === '(' || c === '[' || c === '{') {
+      depth++;
+    } else if (c === ')' || c === ']' || c === '}') {
+      depth--;
+      if (depth === 0) {
+        args.push(text.slice(start, i));
+        return args;
+      }
+    } else if (c === ',' && depth === 1) {
+      args.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return args;
+}
+
+// Calls to any of `names` (bare or `\name`, not a method, static call, or definition).
+function* calls(text, names) {
+  const re = new RegExp(`(?<![\\w$>:\\\\])\\\\?(?:${names})\\s*\\(`, 'g');
+  for (const m of text.matchAll(re)) {
+    if (/function\s*&?\s*$/.test(text.slice(Math.max(0, m.index - 20), m.index))) continue;
+    yield { index: m.index, args: callArgs(text, m.index + m[0].length - 1) };
+  }
+}
+
+// ── arbitrary ────────────────────────────────────────────────────────────────
+if (rules.includes('arbitrary')) {
+  for (const f of phpFiles) {
+    for (const { value, line } of classValues(sources.get(f))) {
+      for (const token of value.split(/\s+/).filter(Boolean)) {
+        if (token.includes(DYN) && dynInBrackets(token)) {
+          fail(`${rel(f)}:${line}: PHP inside the brackets of class token "${token.replace(DYN, '<php>')}": Tailwind reads the source, never the output, so it generates nothing, and a script reading el.style does not see it either. Put the value in style="--x:…" and read it with var(--x)`);
+        }
+      }
+    }
+  }
+}
+
+// ── globals ──────────────────────────────────────────────────────────────────
+if (rules.includes('globals')) {
+  const MAIN = /^(?:index|home|front-page|singular|attachment|date|search|404|comments|(?:page|single|archive|taxonomy|category|tag|author|header|footer|sidebar)(?:-[^/]*)?)\.php$/;
+  const NAMES = 'id|authordata|currentday|currentmonth|page|pages|multipage|numpages|post|posts|wp_query';
+  const ASSIGN = new RegExp(`\\$(${NAMES})\\b(?:\\s*\\[[^\\]]*\\])*\\s*(?:\\?\\?|\\*\\*|<<|>>|[-+.*/%|&^])?=(?![=>])`, 'y');
+  for (const f of phpFiles) {
+    const r = rel(f).split('\\').join('/');
+    if (!(MAIN.test(r) || /^page-templates\/[^/]+\.php$/.test(r))) continue;
+    const src = sources.get(f);
+    const view = phpView(src, false);
+    const usesSetup = /\bsetup_postdata\s*\(/.test(view);
+    const stack = [];
+    let fnDepth = 0;
+    let pending = false;
+    for (let i = 0; i < view.length; i++) {
+      const c = view[i];
+      if (c === '{') {
+        stack.push(pending);
+        if (pending) fnDepth++;
+        pending = false;
+      } else if (c === '}') {
+        if (stack.pop()) fnDepth--;
+      } else if (c === ';') {
+        pending = false;
+      } else if (c === '$') {
+        if (fnDepth) continue;
+        ASSIGN.lastIndex = i;
+        const m = ASSIGN.exec(view);
+        if (m && !(m[1] === 'post' && usesSetup)) {
+          fail(`${r}:${lineAt(view, i)}: top-level assignment to the WordPress global $${m[1]} in a template; the_post() and setup_postdata() overwrite it inside the loop, so what you stored is gone or wrong. Use a prefixed local, or move the code into a function`);
+        }
+      } else if (/[a-z]/.test(c) && !/\w/.test(view[i - 1] ?? ' ')) {
+        const w = /^(?:function|class|trait|interface)\b/.exec(view.slice(i, i + 10));
+        if (w && view.slice(Math.max(0, i - 2), i) !== '::') pending = true;
+      }
+    }
+  }
+}
+
+// ── sprintf ──────────────────────────────────────────────────────────────────
+if (rules.includes('sprintf')) {
+  const FIELD = /^(?:\(\s*\w+\s*\)\s*|(?:trim|strval|wp_kses_post|esc_html|esc_attr|wp_strip_all_tags)\s*\(\s*)*\\?[a-z0-9_]*(?:get_field|get_sub_field|get_option|get_theme_mod|get_post_meta|get_term_meta)\s*\(/i;
+  for (const f of phpFiles) {
+    const src = sources.get(f);
+    const view = phpView(src, true);
+    for (const { index, args } of calls(view, 'sprintf|printf|vsprintf|vprintf')) {
+      if (args.length && FIELD.test(args[0].trim())) {
+        fail(`${rel(f)}:${lineAt(src, index)}: the format string of ${/\w+/.exec(view.slice(index))[0]}() comes straight from an editable field; an editor typing "100%" makes it throw a ValueError on PHP 8 and the page goes down. Fill only the known placeholders with str_replace() or strtr()`);
+      }
+    }
+  }
+}
+
+// ── wpdate ───────────────────────────────────────────────────────────────────
+if (rules.includes('wpdate')) {
+  const ZONE = /\b(?:UTC|GMT)\b|[+-]\d{2}:\d{2}\b|\d\d(?:\.\d+)?Z\b|[+-]\d{4}\b/;
+  for (const f of phpFiles) {
+    const src = sources.get(f);
+    const view = phpView(src, true);
+    for (const { index, args } of calls(view, 'wp_date')) {
+      const m = /^(?:\(\s*\w+\s*\)\s*)*\\?strtotime\s*\(/i.exec((args[1] ?? '').trim());
+      if (!m) continue;
+      const trimmed = args[1].trim();
+      const inner = callArgs(trimmed, m[0].length - 1)[0] ?? '';
+      if (!/[$(]/.test(inner)) continue; // `strtotime( 'now' )`: nothing to shift
+      const literals = [...inner.matchAll(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g)].map((l) => l[0]);
+      if (literals.some((l) => ZONE.test(l))) continue;
+      fail(`${rel(f)}:${lineAt(src, index)}: wp_date() of strtotime( … ) with no zone: WordPress sets PHP to UTC, so a date-only value is midnight UTC and prints the previous day west of UTC. Use strtotime( $x . ' 12:00:00 UTC' ) for a date-only value, or a DateTimeImmutable with wp_timezone()`);
+    }
   }
 }
 

@@ -129,6 +129,78 @@ usage_err 'not a directory' "$tmp/nope"
 usage_err 'more than one theme dir' "$fx" "$fx"
 node "$bin" --rule abspath "$fx" > "$tmp/out" 2>&1 || { cat "$tmp/out"; fail "--rule before the theme dir is not accepted"; }
 
+# ── PHP traps that are silent, or fatal only with certain data ───────────────
+# add <file> <php or markup>: append to a fixture file (the fixtures end inside PHP).
+add() { printf '%s\n' "$2" >> "$tmp/t/$1"; }
+
+# arbitrary: PHP inside the brackets of a class token is never compiled.
+fresh; add index.php '?>
+<div class="[--w:<?php echo (int) $w; ?>%] w-[<?php echo (int) $x; ?>px]"></div>'
+expect_fail "PHP inside arbitrary brackets" 'PHP inside the brackets of class token'
+grep -Fq 'style="--x:' "$tmp/out" || fail "arbitrary message does not point at style=\"--x:…\""
+fresh; add index.php "echo '<div class=\"w-[' . \$w . 'px]\">';"
+expect_fail "PHP string breaking out inside brackets" 'PHP inside the brackets'
+fresh; add index.php '?>
+<div class="card--<?php echo esc_attr( $m ); ?> w-[<?php echo 1; ?>px]x"></div>'
+node "$bin" "$tmp/t" --rule classes > "$tmp/out" 2>&1 || fail "--rule classes alone must not fail on a bracketed runtime token"
+fresh; add index.php '?>
+<div class="card--<?php echo esc_attr( $m ); ?> mt-4"></div>'
+expect_pass "PHP outside the brackets is CANNOT VERIFY, not a failure"
+grep -Fq 'CANNOT VERIFY' "$tmp/out" || fail "token with PHP outside brackets is no longer CANNOT VERIFY"
+
+# globals: a main template assigning a global that the_post() overwrites.
+fresh; add index.php '$pages = $wp_query->max_num_pages;'
+expect_fail "top-level \$pages in a main template" 'top-level assignment to the WordPress global $pages'
+fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$id = get_the_ID();\n' > "$tmp/t/single-thing.php"
+expect_fail "top-level \$id in single-*.php" 'single-thing.php:3'
+fresh; mkdir "$tmp/t/page-templates"; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\nif ( true ) {\n\t$numpages += 1;\n}\n' > "$tmp/t/page-templates/wide.php"
+expect_fail "assignment in a block of a page template" 'page-templates/wide.php:4'
+fresh; add index.php 'function prefix_pages() { $pages = 1; return $pages; }
+$cb = function () { $page = 2; $post = null; };
+class Prefix_X { public function m() { $pages = 1; } }
+foreach ( $items as $post ) { setup_postdata( $post ); }
+global $post;
+$more = 0;
+$pages_total = 3;
+$note = "$pages = 1 in a string";
+$x = $post->ID === $page;'
+expect_pass "locals, foreach/global idioms, \$more, strings, comparisons"
+fresh; add index.php 'function prefix_pages() { return 1; }
+$pages = 2;'
+expect_fail "top level resumes after a function body" 'top-level assignment to the WordPress global $pages'
+fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$pages = 1;\n' > "$tmp/t/inc/helper.php"
+expect_pass "a file that is not a main template runs in a function scope"
+fresh; printf '<?php\ndefined( '"'"'ABSPATH'"'"' ) || exit;\n$pages = 1;\n' > "$tmp/t/template-parts-card.php"
+expect_pass "a root file whose name is no template-hierarchy name"
+
+# sprintf: the format comes from an editable field.
+fresh; add index.php "printf( get_field( 'count_label' ), \$n );"
+expect_fail "printf with a field as format" 'format string of printf()'
+fresh; add index.php "echo sprintf( (string) prefix_get_field( 'label', \$id ), \$n );"
+expect_fail "sprintf with a cast prefixed helper" 'format string of sprintf()'
+fresh; add index.php "echo vsprintf( trim( get_option( 'prefix_fmt' ) ),
+	array( \$n ) );"
+expect_fail "vsprintf over two lines" 'vsprintf'
+fresh; add index.php "echo sprintf( __( '%d items', 'x' ), \$n ) . sprintf( '%s', get_field( 'a' ) );
+echo str_replace( '{n}', \$n, (string) get_field( 'label' ) );
+\$obj->printf( get_field( 'a' ) );"
+expect_pass "translated format, field as an argument, str_replace, a method"
+
+# wpdate: strtotime of a zoneless value, printed by wp_date.
+fresh; add index.php "echo wp_date( 'j F', strtotime( \$date ) );"
+expect_fail "wp_date of a zoneless strtotime" 'wp_date() of strtotime'
+fresh; add index.php "echo wp_date(
+	'j F',
+	(int) strtotime( get_field( 'when' ) )
+);"
+expect_fail "multi-line wp_date over a field" 'wp_date() of strtotime'
+fresh; add index.php "echo wp_date( 'j F', strtotime( \$date . ' 12:00:00 UTC' ) );
+echo wp_date( 'j', strtotime( \$d . 'T00:00:00+00:00' ) );
+echo wp_date( 'j', strtotime( 'now' ) );
+echo date_i18n( 'j F', strtotime( \$date ) );
+echo wp_date( 'j', \$ts );"
+expect_pass "zone literal, constant, date_i18n, a timestamp"
+
 # Both starters must pass their own gate.
 for st in starter-theme/__tailwind__ starter-theme/__cinematic__; do
   node "$bin" "$st" > "$tmp/out" 2>&1 || { cat "$tmp/out"; fail "$st fails theme-template-check"; }
