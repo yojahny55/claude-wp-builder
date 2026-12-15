@@ -57,6 +57,9 @@ if (s.findings.length) bad('a full clean count did not close the finding');
 const pages = { checks_executed: ['SEO-023'], findings: [desc('/a/', 2), desc('/b/', 2)], measurements: [row('SEO-023', 'sitemap', 100, 100, 2)] };
 s = audits(pages, { checks_executed: ['SEO-023'], findings: [], measurements: [row('SEO-023', 'sitemap', 100, 99, 0, ['page:/b/'])] });
 if (!kept(s, 'SEO-023', 'page:/b/')) bad('a URL the run did not read was closed with the one it did');
+// A child sitemap that did not answer may list any page: none of them can be closed.
+s = audits(pages, { checks_executed: ['SEO-023'], findings: [], measurements: [row('SEO-023', 'sitemap', 99, 98, 0, ['sitemap:/type-sitemap.xml'])] });
+if (!kept(s, 'SEO-023', 'page:/a/')) bad('a page was closed while a child sitemap was unread');
 // A partial fix: /a/ is fixed, /b/ is found again.
 s = audits(pages, { checks_executed: ['SEO-023'], findings: [desc('/b/', 1)], measurements: [row('SEO-023', 'sitemap', 100, 100, 1)] });
 if (s.findings.length !== 1 || s.findings[0].resource !== 'page:/b/' || s.findings[0].not_remeasured) bad('a partial fix did not leave exactly the unfixed URL open');

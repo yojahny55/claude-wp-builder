@@ -136,8 +136,10 @@ export function countedAgain(finding, measurements) {
   if (finding.count?.population && finding.count.population !== row.population) return false;
   if (row.measured >= row.total) return true;
   // Part of the set was read. One page can still be answered for, when the row names the pages
-  // it missed and this is not one of them; a site-wide count cannot.
+  // it missed and this is not one of them; a site-wide count cannot. An unread child sitemap
+  // (`sitemap:...`) hides pages nobody can name, so it keeps every page open.
   return /^page:/.test(finding.resource || '') && Boolean(row.missed?.length)
+    && row.missed.every((m) => /^page:/.test(m))
     && row.missed.length >= row.total - row.measured && !row.missed.includes(finding.resource);
 }
 
