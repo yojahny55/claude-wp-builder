@@ -27,6 +27,7 @@ The `wp-template` agent reads these only when its section needs them (each is ma
 - [references/template-demo-controls.md](references/template-demo-controls.md) — wiring a search, filter, pager or CTA control to real data. Sections whose demo has such a control.
 - [references/template-archive-queries.md](references/template-archive-queries.md) — archive ordering tiebreaker and pagination. Archive, directory and paginated query templates.
 - [references/template-php-traps.md](references/template-php-traps.md) — PHP in Tailwind brackets, top-level WordPress globals, `sprintf()` with an editable format, zoneless `wp_date()`, and the post ID in loops. Every template.
+- [references/cf7-form-contracts.md](references/cf7-form-contracts.md) — the `wp-cf7` agent's custom listbox (`[hidden]`) validation, `maxlength`, privacy-policy consent link and reference-vs-live drift, each with its proof. Contact forms built with CF7.
 
 ---
 

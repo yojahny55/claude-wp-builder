@@ -38,17 +38,18 @@ Extract the contact section from `demo/index.html`. Parse all form elements and 
 
 | HTML Element | CF7 Tag |
 |---|---|
-| `<input type="text">` | `[text* your-name]` |
-| `<input type="email">` | `[email* your-email]` |
-| `<input type="tel">` | `[tel your-phone]` |
-| `<input type="url">` | `[url your-website]` |
-| `<textarea>` | `[textarea your-message]` |
+| `<input type="text">` | `[text* your-name maxlength:100]` |
+| `<input type="email">` | `[email* your-email maxlength:254]` |
+| `<input type="tel">` | `[tel your-phone maxlength:30]` |
+| `<input type="url">` | `[url your-website maxlength:2048]` |
+| `<textarea>` | `[textarea your-message maxlength:2000]` |
 | `<select>` | `[select your-subject]` |
+| custom listbox (`button` + `role="listbox"`) | `[hidden your-country]`, validated on the server: see "Custom controls, maxlength and consent" |
 | `<input type="checkbox">` | `[acceptance your-acceptance]` |
 
 Parsing rules:
 - Detect labels and placeholders from the demo HTML
-- Mark required fields with `*` (e.g., `[text* your-name]`)
+- Mark required fields with `*` (e.g., `[text* your-name maxlength:100]`)
 - Skip `<input type="file">` elements — CF7 file uploads require server configuration
 - Use the field's `name`, `id`, or `placeholder` attribute to determine a descriptive `your-` name
 - Preserve field order from the demo
@@ -58,7 +59,28 @@ Parsing rules:
   never moves to a first error because the browser never lets the submit happen at all. With
   the option on, the button stays active and an unchecked box becomes an ordinary validation
   error, shown next to the checkbox like every other field: `[acceptance* your-acceptance
-  acceptance_as_validation:on] I agree to the privacy policy [/acceptance]`.
+  acceptance_as_validation:on] I agree to the <a href="{{privacy_url}}">privacy policy</a> [/acceptance]`
+  (the link is mandatory, see below).
+
+## Custom controls, maxlength and consent (read the reference)
+
+Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-theme-standards/references/cf7-form-contracts.md` and follow it; it holds the code and the proofs. The rules:
+
+- **A custom listbox becomes `[hidden]`, and a hidden tag cannot be required.** Every hidden
+  tag whose demo control is required is listed in `prefix_cf7_required_hidden_fields()` and
+  validated by a `wpcf7_validate_hidden` filter that calls
+  `$result->invalidate( $tag, wpcf7_get_message( 'invalid_required' ) )` on an empty value or one
+  outside the listed allowed values (`name => array|null`, strict `in_array`). Those values are
+  what the demo's listbox script writes into the field (its `data-value` codes), never its visible labels; the
+  visible button shows the error (`aria-invalid`, message) from the `wpcf7invalid` event. A hidden tag has
+  no `.wpcf7-form-control-wrap`, so CF7 shows no per-field message for it; the filter is the
+  hook CF7 runs for each tag.
+- **Every `[text]`, `[email]`, `[tel]`, `[url]` and `[textarea]` tag carries `maxlength:N`**:
+  100 for names, 150 subject, 254 email, 30 tel, 2048 url, 2000 message, unless the demo's own
+  `maxlength` says otherwise.
+- **The consent line is a link** to the privacy policy page of that form's language
+  (`{{privacy_url}}` in the file, replaced per language by the seeder, es and en alike), never
+  plain text.
 
 ## CF7 Form Generation
 
@@ -74,22 +96,22 @@ For each configured language, generate a complete CF7 form markup file:
 ```html
 <div class="contact-form__group">
     <label class="contact-form__label" for="your-name">Full Name</label>
-    [text* your-name id:your-name class:contact-form__input placeholder "John Doe"]
+    [text* your-name id:your-name class:contact-form__input maxlength:100 placeholder "John Doe"]
 </div>
 
 <div class="contact-form__group">
     <label class="contact-form__label" for="your-email">Email Address</label>
-    [email* your-email id:your-email class:contact-form__input placeholder "email@example.com"]
+    [email* your-email id:your-email class:contact-form__input maxlength:254 placeholder "email@example.com"]
 </div>
 
 <div class="contact-form__group">
     <label class="contact-form__label" for="your-phone">Phone Number</label>
-    [tel your-phone id:your-phone class:contact-form__input placeholder "(555) 123-4567"]
+    [tel your-phone id:your-phone class:contact-form__input maxlength:30 placeholder "(555) 123-4567"]
 </div>
 
 <div class="contact-form__group">
     <label class="contact-form__label" for="your-message">Message</label>
-    [textarea your-message id:your-message class:contact-form__textarea placeholder "How can we help you?"]
+    [textarea your-message id:your-message class:contact-form__textarea maxlength:2000 placeholder "How can we help you?"]
 </div>
 
 <div class="contact-form__group contact-form__group--submit">
@@ -111,7 +133,7 @@ broken sites:
 
    ```html
    <div class="contact-form__row">
-     [text* your-name id:your-name class:contact-form__input placeholder "John Doe"]
+     [text* your-name id:your-name class:contact-form__input maxlength:100 placeholder "John Doe"]
    </div>
    <button class="contact-form__submit" type="submit">Send message</button>
    ```
@@ -148,7 +170,7 @@ its field:
 
 ```
 <label>Your name
-    [text* your-name]</label>
+    [text* your-name maxlength:100]</label>
 ```
 
 That renders a line break between them, and with the wrap's box and the `<p>`'s own
@@ -160,7 +182,7 @@ against the demo's 0.4rem, closing to 6px once the rows were on one line.
 Write them joined:
 
 ```
-<label>Your name [text* your-name]</label>
+<label>Your name [text* your-name maxlength:100]</label>
 ```
 
 Two more from the same cause: zero the `<p>` margin in the bridge stylesheet, and use
@@ -461,7 +483,8 @@ $form->set_title('Contact Form - EN');
 
 // Set form body
 $form->set_properties(array(
-    'form' => file_get_contents($cf7_dir . '/form-en.html'),
+    // The consent line's {{privacy_url}} becomes the page of THIS form's language (reference, section 3).
+    'form' => str_replace('{{privacy_url}}', esc_url(prefix_cf7_privacy_url('en')), file_get_contents($cf7_dir . '/form-en.html')),
     'mail' => array(
         'active'             => true,
         'subject'            => '[your-subject] - New contact from [your-name]',
@@ -627,6 +650,9 @@ Do NOT create variants for languages the project does not have.
 12. **Size the control itself to `width: 100%`, not only its `.wpcf7-form-control-wrap`**; keep the AJAX spinner's margins inside the form's box; write loading-state padding as `padding-inline-end`, never `padding-right` — a physical longhand does not beat the logical `padding-inline` an `@apply px-*` compiles to
 13. **The `_form` post meta is the live form; `cf7/*.html` is only a reference.** Push every change through the seeder (or directly to `_form`), and push every language's form together — a fix landing on one language's post and not the other's is a bilingual bug.
 14. **`mail.sender` and `mail_2.sender` are on the site's domain, never `admin_email` unchecked and never a free-mail domain**; `[your-email]` is a recipient only in `mail_2` on a protected form; CF7's `WPCF7_ConfigValidator` runs after every save and its messages are reported
+15. **A `[hidden]` tag whose demo control is required is validated by `wpcf7_validate_hidden`**, and its visible control shows the error (reference, section 1).
+16. **No `[text]`, `[email]`, `[tel]`, `[url]` or `[textarea]` tag without `maxlength:N`**, in `cf7/form-*.html` and in the live `_form`.
+17. **The consent line links to the privacy policy page of that form's language**, es and en alike, and `cf7/form-{lang}.html` equals the live `_form` apart from that URL (rule 13 covers pushing; this covers comparing).
 
 ## Final validation — MANDATORY, the last step before you report
 
@@ -642,3 +668,17 @@ php -l <theme-dir>/inc/seed/cf7.php
 
 Then re-read the form you pushed with `$WP post meta get <form-id> _form` and confirm it is
 the markup you generated (rule 13): the lint proves syntax, not that the live form changed.
+
+Then run the three proofs of `${CLAUDE_PLUGIN_ROOT}/skills/wp-theme-standards/references/cf7-form-contracts.md`
+section 5 for every form id and report their output. Each is a failure when it prints
+something it should not:
+
+- `maxlength`: the `grep ... | grep -v 'maxlength:'` pair over `cf7/form-*.html` and the live
+  `_form` prints nothing (rule 16).
+- consent: the proof-3 loop prints `OK` for every language: the `href` inside the `[acceptance]`
+  line equals `esc_url( prefix_cf7_privacy_url( <lang> ) )` exactly (rule 17); and the
+  `diff` of file against live form, privacy URL aside, prints nothing.
+- hidden: when the form has a `[hidden]` tag the demo requires, the `wp eval` with an empty
+  `$_POST` prints that tag's name in the invalid list (rule 15), and proof 1b prints only `OK` lines whose
+  values are the ones the demo's listbox writes; `grep -rn wpcf7_validate_hidden
+  <theme-dir>/inc` finds the filter.
