@@ -119,7 +119,7 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-037 | Description too short (<70 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep* | INFO |
 | SEO-038 | Canonical not self-referencing | Compare `canonical` from the rendered-head snapshot (see Procedure) with `get_permalink()` for the same post | WARNING |
 | SEO-040 | hreflang target not published | For each `hreflang` href in the snapshot, resolve it with `url_to_postid()` and check `get_post_status()` is `publish` | WARNING |
-| SEO-041 | hreflang not reciprocal | For each snapshot pair A→B, verify B's snapshot carries an `hreflang` back to A | WARNING |
+| SEO-041 | hreflang not reciprocal, or no `x-default` | For each snapshot pair A→B, verify B's snapshot carries an `hreflang` back to A. On a multilingual site, a page with an `hreflang` set and no `x-default` is INFO (Polylang prints it on the front page only) | WARNING / INFO |
 | SEO-042 | `html lang` mismatch (Polylang) | Compare `html_lang` from the snapshot with `str_replace('_', '-', pll_get_post_language(\$id, 'locale'))` | WARNING |
 | SEO-043 | `og:locale` mismatch (Polylang) | Compare `og_locale` from the snapshot with `pll_get_post_language(\$id, 'locale')` | WARNING |
 | SEO-045 | Polylang language not assigned | `$WP eval "if (!function_exists('pll_get_post_language')) { echo 'SKIP: Polylang not active'; return; } global \$wpdb; \$ids = \$wpdb->get_col(\"SELECT ID FROM \$wpdb->posts WHERE post_status='publish' AND post_type IN ('post','page')\"); \$missing = array(); foreach (\$ids as \$id) { if (!pll_get_post_language(\$id)) \$missing[] = '#' . \$id . ' ' . get_the_title(\$id); } echo count(\$missing) . '/' . count(\$ids) . ' posts have no language: ' . implode(', ', \$missing);"` | WARNING |
@@ -248,6 +248,9 @@ echo wp_json_encode(\$out);
 2. **SEO-040** — for every `hreflang` href, `url_to_postid()` then `get_post_status()` must be
    `publish`. A hreflang to a draft or a 404 is worse than no hreflang.
 3. **SEO-041** — hreflang must be reciprocal: if A's snapshot lists B, B's snapshot must list A.
+   Same code, INFO: a page whose snapshot has `hreflang` alternates but no `x-default` one
+   (Polylang prints it on the front page only; the fix is the `pll_rel_hreflang_attributes`
+   filter in `skills/wp-polylang/SKILL.md`).
    The sample cap can split a pair, so a counterpart that is simply not in the sample is not a
    finding — fetch that one URL before reporting a broken pair.
 4. **SEO-042 / SEO-043** — skip both unless `pll_get_post_language()` exists and

@@ -205,8 +205,14 @@ Determine the schema type from the **industry** in CLAUDE.md:
 - SaaS, portfolios, agencies, nonprofits → `Organization`
 
 ```bash
+# The 404 tab title in the site's primary language, from CLAUDE.md (e.g. 'Página no encontrada'
+# for es_ES). Passed in the environment so an apostrophe cannot break the quoted PHP; the
+# block refuses to run (exit 1) when it is unset, empty or still a placeholder.
+#   export SEED_404_TITLE='<translated 404 title>'   # run this first, with the real text
 $WP eval "
 \$opts = (array) get_option('rank-math-options-titles', []);
+\$title404 = (string) getenv('SEED_404_TITLE');
+if (\$title404 === '' || \$title404[0] === '<') { fwrite(STDERR, 'SEED_404_TITLE is not set to the 404 title in the primary language'); exit(1); }
 
 // Title formulas (from wp-audit-seo-standards skill Section 6)
 \$opts['homepage_title']         = '%sitename% %sep% %sitedesc%';
@@ -214,7 +220,11 @@ $WP eval "
 \$opts['pt_page_title']          = '%title% %sep% %sitename%';
 \$opts['tax_category_title']     = '%term% %sep% %sitename% %page%';
 \$opts['search_title']           = 'Search: %searchphrase% %sep% %sitename%';
-\$opts['404_title']              = 'Page Not Found %sep% %sitename%';
+// 404 tab title in the site's PRIMARY language (CLAUDE.md), not English on every site,
+// e.g. 'Página no encontrada' for es_ES. It comes from SEED_404_TITLE.
+// The secondary language's version is a Polylang string translation (Languages > Translations, group 'rank-math'): Rank Math registers
+// 404_title there (class-polylang.php, PLL_Translate_Option).
+\$opts['404_title']              = \$title404 . ' %sep% %sitename%';
 \$opts['author_archive_title']   = '%name% %sep% %sitename%';
 
 // Separator
