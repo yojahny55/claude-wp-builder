@@ -72,7 +72,7 @@ j "$d const l=P('desktop','/').dom.linkStyle;if(l.length!==1||l[0].text!=='a lin
 j "$d if(P('desktop','/').dom.imageLinks.length!==1)process.exit(1)" || fail "UX-019 did not find the unnamed image link"
 j "$d const q=P('desktop','/').dom.required;const n=q.find(x=>x.name==='name'),e=q.find(x=>x.name==='email');if(!n||n.marked||!e||!e.marked)process.exit(1)" \
   || fail "UX-001 did not separate the marked and unmarked required fields"
-j "$d const q=P('desktop','/').dom.required,g=n=>q.find(x=>x.name===n);if(!g('cv')?.marked||g('city')?.marked!==false||g('phone')?.marked!==false){console.log(JSON.stringify(q));process.exit(1)}" \
+j "$d const q=P('desktop','/').dom.required,g=n=>q.find(x=>x.name===n);if(!g('cv')?.marked||!g('photo')?.marked||g('city')?.marked!==false||g('phone')?.marked!==false){console.log(JSON.stringify(q));process.exit(1)}" \
   || fail "UX-001 missed a mark beside the label, or read an error message or a note elsewhere as one"
 j "$d const l=P('desktop','/').dom.lineLength;if(l.some(x=>/wide|li.card$/.test(x.selector))||l.filter(x=>/card/.test(x.selector)).length!==2){console.log(JSON.stringify(l));process.exit(1)}" \
   || fail "UX-006 measured a menu entry, or a card's columns as one line"
