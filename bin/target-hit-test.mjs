@@ -108,6 +108,9 @@ function hitTestPage(selector) {
   const HALF = 11.5, DIAG = 8.13, MIN = 24, OVERLAY_MANY = 10;
   const CONTROLS = 'a[href], button, [role="button"], [role="link"], summary, select, textarea, ' +
     'input:not([type="hidden"])';
+  // What a neighbour can be besides a control: a label that acts on its field, a block that takes
+  // the focus or a click. They are counted for the spacing exception, never tested.
+  const NEIGHBOURS = `${CONTROLS}, label, [tabindex]:not([tabindex^="-"]), [onclick]`;
   const visible = (el) => {
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     return (r.width > 0 || r.height > 0) && cs.visibility !== 'hidden' && cs.display !== 'none';
@@ -220,7 +223,7 @@ function hitTestPage(selector) {
   };
 
   const all = collect(document, []);
-  const targets = (selector ? collect(document, [], CONTROLS) : all).filter(visible);
+  const targets = collect(document, [], NEIGHBOURS).filter((el) => visible(el) && (el.tagName !== 'LABEL' || el.control));
   const list = all.filter((el) =>
     visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !inRunningText(el));
   const out = { tested: 0, rescued: [], failing: [], unmeasured: [], blocked_by: [], unprobed: 0,
@@ -232,7 +235,10 @@ function hitTestPage(selector) {
   // answer at its own centre is covered, and room around it does not make it usable.
   const spacingExempt = (el, { hits, covered }) => {
     if (covered) return false;
-    const related = (o) => isWithin(o, el) || isWithin(el, o);
+    // Not a neighbour: what is inside the control, its own label, and a block around it, except a
+    // clickable one (a card that is a link): a tap that misses the control activates that.
+    const related = (o) => isWithin(el, o) || (o.tagName === 'LABEL' && o.control === el)
+      || (isWithin(o, el) && !o.matches('a[href], button, summary, [role="button"], [role="link"]'));
     if (hits.some((h) => targets.some((o) => !related(o) && isWithin(o, h)))) return false;
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -248,7 +254,7 @@ function hitTestPage(selector) {
   };
   const pendingFail = [];
   // For the whole list first: testing one control moves the boxes around the next.
-  const outOfReach = new Set(list.filter(clipped));
+  const outOfReach = new Set([...new Set([...list, ...targets])].filter(clipped));
   for (const el of list) {
     const b = el.getBoundingClientRect();
     if (!selector && b.width >= MIN && b.height >= MIN) continue;

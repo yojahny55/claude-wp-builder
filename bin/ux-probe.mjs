@@ -195,19 +195,23 @@ function domProbes(collectLinks) {
   // document order and would otherwise use it up and report "no long lines".
   const lineLength = [];
   let lineLengthTruncated = false;
-  for (const el of document.querySelectorAll('p, li, dd, blockquote, figcaption')) {
+  const BLOCKS = 'p, li, dd, blockquote, figcaption';
+  for (const el of document.querySelectorAll(BLOCKS)) {
     if (lineLength.length >= 300) { lineLengthTruncated = true; break; }
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    // Only the block's own text: one that holds other blocks (a card in an <li>, a bullet with a
+    // sub-list) would add up columns that sit side by side, and those are measured themselves.
+    const own = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement.closest(BLOCKS) === el) own.push(n);
+    const text = own.map((n) => n.data).join('').replace(/\s+/g, ' ').trim();
     if (text.length < 60 || !visible(el)) continue;
-    // A menu entry is not a line of reading, and a block that holds paragraphs of its own (a card
-    // in an <li>) adds up columns that sit side by side: its paragraphs are measured themselves.
-    if (el.closest('nav, [role="navigation"]') || (el.tagName !== 'P' && el.querySelector('p, li, dd'))) continue;
+    // A menu entry is not a line of reading.
+    if (el.tagName !== 'P' && el.closest('nav, [role="navigation"]')) continue;
     // Text nodes only: a Range over the element also returns the boxes of inline elements
     // (a link, a <strong>), which would count their width twice on their line.
     const lines = new Map();
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    for (const n of own) {
       range.selectNodeContents(n);
       for (const r of range.getClientRects()) {
         if (r.width > 1) lines.set(Math.round(r.top), (lines.get(Math.round(r.top)) || 0) + r.width);
@@ -280,12 +284,15 @@ function domProbes(collectLinks) {
     const mark = /\*|required|obligatori|requerid/i;
     // The mark can sit in a caption that is not the <label>: an upload field whose <label> is the
     // button. Only aria-labelledby and label-like elements of the block that holds this field
-    // alone are read, and only visible ones, so a hidden "required" error message is no mark.
+    // alone are read, and only visible ones that are not an error message. The block ends at the
+    // form or section: above it, a page with one field would offer every label-like text it has.
     const captions = (f.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id));
     let box = f.parentElement;
     const alone = (n) => n && n.tagName !== 'FORM' && n.querySelectorAll('input:not([type="hidden"]), select, textarea').length === 1;
-    while (alone(box) && alone(box.parentElement)) box = box.parentElement;
-    if (alone(box)) captions.push(...box.querySelectorAll('label, [class*="label" i], [id*="label" i]'));
+    const ends = 'body, main, form, fieldset, section, article, dialog';
+    while (alone(box) && alone(box.parentElement) && !box.parentElement.matches(ends)) box = box.parentElement;
+    if (alone(box)) captions.push(...[...box.querySelectorAll('label, [class*="label" i], [id*="label" i]')]
+      .filter((c) => c.tagName === 'LABEL' || !c.closest('[role="alert"], [class*="error" i], [class*="invalid" i]')));
     const marked = mark.test(text || '') || captions.some((c) => c && visible(c) && mark.test(c.textContent));
     required.push({ selector: path(f), name: f.name || f.id, label: (text || '').trim().slice(0, 60), marked });
   }

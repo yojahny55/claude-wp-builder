@@ -140,11 +140,12 @@ j "for(const P of r.pages){const f=P.failing.map(x=>x.selector).join(),u=P.unmea
 
 # 12. The spacing exception of WCAG 2.5.8: a small control with room around it misses the hit test
 # and is exempt; two that touch, one next to a neighbour enlarged by ::before, and one that a
-# layer covers, are not.
+# layer covers, are not. Nor is one beside a focusable block or another field's label, or inside a
+# clickable card; a focusable region around it, or its own label, is no neighbour.
 run 1 --pages /spacing/ --viewports desktop,mobile
-j "for(const P of r.pages){const g=i=>(P.failing.find(x=>x.selector.includes(i))||{}).spacing_exempt;if(g('#alone')!==true||g('#t1')!==false||g('#t2')!==false||g('#bynear')!==false||g('#bybig')!==false||g('#covered')!==false){console.log(JSON.stringify(P.failing));process.exit(1)}}" \
+j "for(const P of r.pages){const g=i=>(P.failing.find(x=>x.selector.includes(i))||{}).spacing_exempt;if(g('#alone')!==true||g('#t1')!==false||g('#t2')!==false||g('#bynear')!==false||g('#bybig')!==false||g('#covered')!==false||g('#bytab')!==false||g('#bylabel')!==false||g('#incard')!==false||g('#inregion')!==true||g('#own')!==true){console.log(JSON.stringify(P.failing));process.exit(1)}}" \
   || fail "spacing_exempt does not follow the WCAG 2.5.8 spacing exception"
-grep -Fq '1 of them exempt by spacing' "$tmp/err" || grep -Fq '2 of them exempt by spacing' "$tmp/err" || fail "stderr does not count the exempt controls"
+grep -Fq '6 of them exempt by spacing' "$tmp/err" || fail "stderr does not count the exempt controls"
 grep -Fq 'spacing_exempt: false' "$a" || fail "$a does not say which failing entries to report"
 
 # 13. --not-found measures a page that answers 404, and refuses one that does not.
