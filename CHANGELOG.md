@@ -2,6 +2,188 @@
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-16
+
+### Added
+
+- **The SEO audit reads the head of every sitemap URL.** New `bin/head-sweep.mjs` fetches each
+  one (at most 4 in flight) and measures the served title, description and H1. SEO-023, SEO-035,
+  SEO-036 and SEO-037 now come from it. They used to query posts and pages in the database, so
+  they missed custom post types and archives, descriptions the SEO plugin fills from the
+  excerpt, and the site name it appends to titles. Three checks are new: SEO-070 (title or
+  description shared by two URLs), SEO-071 (the plugin's default "<Type> Archive" title) and
+  SEO-072 (H1 missing, repeated, or shared by every page of a template).
+
+- **Deterministic CSS leak check in the parity gate.** New `bin/css-leak-check.mjs` reads a
+  theme's component CSS sources (nested rules, `@layer`, `@media`, `@apply` as one opaque
+  declaration) and fails when the same class rule, in the same media context and state, is
+  defined in two files with different values and neither is scoped to its page, or when a
+  base scoped under a page class now outranks its own unscoped modifiers (`.page-x .tile`
+  against `.tile--wide`). A bare rule against a scoped override in another file is a warning.
+  `/wp-finalize`'s collision scan (parity gate, Layer 1, item 2) used to be a paragraph asking
+  the model to grep for it; on a real multi-page build the scan missed about ten leaks (collapsed
+  logos, a play button 43px off, wrong phone padding) that were then found by hand over days,
+  because a grep cannot tell `.page-x .cert` from `.cert`. The css rules reader moved from
+  `css-contour-lint.mjs` into `bin/lib/css-rules.mjs` so both lints share it, and `wp-tailwind`
+  now says to write page-specific rules under the page's body class, with their modifiers,
+  from the first line.
+  Values compare as written apart from decimals: rem and px are one unit only while the root
+  font-size is the browser's 16px (a fluid root is detected, including through a custom
+  property, and reported); media queries always count rem at 16px; `!important` is part of
+  the value and an `!important` modifier is reported as outranked only when the
+  base is `!important` too.
+
+- **`bin/audit-report.mjs --reconcile` writes the audit ledger from the run.** With `--run` or
+  `--agents` it moves every entry by the rules of `ledger.md`: new, still failing, resolved only
+  when the run lists that check as executed, and `accepted` never. Before, a render did not touch
+  the ledger and Step 7.5 asked the model to edit it by hand; on one re-audit fifteen entries had
+  to be moved with a throwaway script. Without the flag nothing changes.
+
+- **hreflang `x-default` on every page of a Polylang theme.** Polylang prints `x-default` only on
+  the front page and only when the default language has a URL prefix, so inner pages named their
+  translations and no fallback. Both Polylang `inc/i18n.php` variants now filter
+  `pll_rel_hreflang_attributes` and add `x-default` as the default language's URL when it is not
+  already set; `wp-polylang` documents the filter for sites not built from the starter, and
+  SEO-041 reports a page with alternates and no `x-default` as INFO.
+
+- **Post-deploy canary in `/wp-update`.** New `bin/canary.mjs` snapshots a live site's key
+  pages (status, console errors, failed same-site requests, landmarks) and compares the
+  snapshot taken before a push with the one taken after; `/wp-update` Step 8 runs it around
+  each staging and production push, and a regression stops the promotion. Before, `/wp-update`
+  verified only the root it ran on, so an update that broke the live site after `git push`
+  (a 404 stylesheet, a script error) went unnoticed until someone opened the page.
+
+- **`theme-template-check.mjs`: four PHP traps that shipped silently.** New rules `arbitrary`,
+  `globals`, `sprintf` and `wpdate`. Before, PHP inside the brackets of a Tailwind class
+  (`w-[<?php … ?>px]`) only printed `CANNOT VERIFY` although it is never compiled; a main
+  template assigning `$pages`, `$id`, `$post`… at top level was accepted although
+  `the_post()` overwrites them (an archive pager counted from `$pages` never ended);
+  `sprintf()` with a format read from an editable field was accepted although an editor typing
+  `100%` takes the page down on PHP 8; and `wp_date( $f, strtotime( $date ) )` was accepted
+  although a date-only value prints the previous day west of UTC. The wp-template agent gets a
+  short "PHP traps" section and `references/template-php-traps.md`, which also covers the one
+  trap no static rule sees: the bilingual field helper inside a loop needs the post ID.
+
+### Fixed
+
+- **A11Y-028 confirms a small target by hit test.** The audit measured targets with
+  `getBoundingClientRect()`, as axe's `target-size` does, so a control whose hit area is enlarged
+  by an absolutely positioned `::before`/`::after` (already tappable at 24x24) was reported as
+  failing; on one real audit of a whole list only one control really failed. The new
+  `bin/target-hit-test.mjs` scrolls each candidate into view and calls `document.elementFromPoint`
+  on the 24px square centred on it (centre, edge midpoints, inscribed-circle corners, so round
+  controls pass); only a control that misses is reported, with the points and what answered.
+  Points outside the viewport are not probed, a miss is retried at other scroll positions so a
+  sticky header does not fail a control, scrolling is instant so `scroll-behavior: smooth` is not
+  probed mid-scroll, and open shadow roots are walked. A parked skip link, a control clipped by an `overflow:hidden` drawer, an iframe, a non-ok page
+  or a full-screen overlay (`--dismiss`/`--hide`), and what a page longer than 60 screens loads
+  further down, are listed as unmeasured or `blocked_by`, never
+  as failing. `UX-009` spacing is unchanged: it measures the gap
+  between boxes and has no size threshold.
+
+- **A finding about many pages is no longer closed by re-reading a few.** Counted checks
+  (SEO-023, SEO-031, SEO-035 to SEO-037, SEO-070 to SEO-072) carry a `measurements` row with
+  the set counted, and `bin/audit-report.mjs` reports a previous finding as resolved only when
+  the new row covers that same set in full. One listed as executed with no count becomes
+  `UNMEASURED`. Before, a check of 8 URLs closed a finding about 106, and an image check
+  reported with no number closed one about 109. A partial fix now closes the URLs it fixed and
+  leaves the rest open.
+
+- **The audit's browser probes stop reporting what is not a defect.** `bin/target-hit-test.mjs`
+  left the WCAG 2.5.8 spacing exception to the reader: on one real audit 523 of 542 entries met
+  it. Each `failing` entry now carries `spacing_exempt`, and `--not-found` measures the 404
+  template, which was always unmeasured. `bin/ux-probe.mjs` no longer measures a menu entry or a
+  card's side-by-side columns as one line of text, and finds a required mark that sits beside the
+  `<label>`. `bin/link-sweep.mjs` gives `href="#"` and `javascript:void(0)` the verdict
+  `placeholder` instead of `fragment`, the same as a working anchor.
+
+- **The audit's probes drop the last rows that were not defects.** On a real build 192 of the 204
+  `UX-018` rows of `bin/ux-probe.mjs` were buttons, icons and card titles; only a link that reads
+  as running text is listed now. A required field that is the only one of its form carries
+  `only_field: true`: there is nothing optional to tell it apart from. `bin/target-hit-test.mjs`
+  measures a page named in both `--pages` and `--not-found` once, not twice, and
+  `bin/theme-template-check.mjs` no longer prints a NUL byte for a class with two PHP parts, which
+  made `grep` treat the whole report as binary.
+
+- **`audit-report.mjs --accept`, `--unaccept` and `--mark-fixed` can name a resource that contains a comma.**
+  The value was split on every comma, so a finding on a CSS selector list or a font stack could not be
+  addressed; the only way out was the bare check id, which marks every entry of that check. The value is now
+  matched against the ledger and the newest report before it is split (longest run of consecutive pieces that
+  forms a known id wins, also inside a comma-separated list), and repeating the flag still works. An unknown id
+  still refuses and writes nothing, and the refusal now lists the ids the ledger holds for that check, so a
+  wrong resource suffix no longer costs a whole list.
+
+- **The audit ledger keeps the evidence of a folded finding, and an accepted defect is not called
+  resolved.** Findings that share a `root_cause` fold into one, and only `check` and `resource`
+  of the others survived, so their ledger entries were written with `evidence: null`. They now
+  carry their own severity, evidence and count. The comparison also listed a finding as resolved
+  when the same check was accepted in the ledger under a differently worded resource; it is now
+  listed apart. A counted ledger entry with no `population` was closed by a count over any set,
+  even one that still failed; it now needs a complete count with zero failing.
+
+- **The audit's tools and instructions stop misreading a healthy site.** `bin/clone-preflight.sh`
+  called a page behind a login (`302` inside the site) a rewrite failure and blocked every page
+  check; a redirect on the audited host now counts as an answer, and a site that only redirects
+  gets its own diagnosis. `bin/theme-template-check.mjs` reported regular expressions and the
+  theme's `tests/` as missing Tailwind utilities. The dispatch JSON skeleton had no
+  `measurements`, so agents guessed its shape and the coverage gate refused the report; it also
+  tells an agent loaded before a plugin update to follow the file on disk. SEC-005 and SEC-010
+  matched empty defaults and SVG path data, WP-048 ran without the theme path it classifies by,
+  GEO-A11 assumed English slugs, and GEO-A04 gave no verdict for a cut slug that redirects to its
+  own post (now INFO under its own resource).
+
+- **`wp-cf7` forms with custom listboxes, `maxlength` and the consent link.** A demo listbox
+  (button plus `role="listbox"`) reaches CF7 as a `[hidden]` tag, which cannot be required, so a
+  form was sent with an empty country or area the demo requires. The agent now validates those
+  tags on the server with the `wpcf7_validate_hidden` filter (CF7 runs `wpcf7_validate_{type}` for
+  every tag), returning the form's own `invalid_required` message, and has the visible control show
+  the error (a hidden tag has no `.wpcf7-form-control-wrap`, so CF7 shows no per-field message
+  for it). The field list carries the allowed values per name, and anything else is refused.
+  Text, email, tel, url and textarea tags now carry an explicit `maxlength` (it was only CF7's
+  implicit 400 or 2000), and the consent line links to the privacy policy page of that form's
+  language instead of being plain text. The final validation proves each with a grep or `wp eval`
+  and compares `cf7/form-{lang}.html` with the live `_form`, which had drifted on both. The code
+  lives in the new `skills/wp-theme-standards/references/cf7-form-contracts.md`.
+
+- **The Contact Form 7 proofs run on a theme the plugin did not write.** They read only
+  `cf7/form-*.html`, died on an undefined function when the theme had no hidden-field helper,
+  reported a relative privacy link and a blank last line as drift, and did not say when the site
+  has no privacy page set. They now read every `cf7/*.html`, name the missing helper or page, and
+  compare a relative link by its path.
+
+- **A command given arguments no longer breaks its own shell calls.** Claude Code replaces `$1`,
+  `$2`... in a command's text with the words typed after it, so `/wp-audit` with flags ran
+  `node "--report/bin/wp-config.mjs" validate "--out"` and stopped at the manifest gate. Every
+  command that calls `bash -c '... "$1" ...'` had the defect. They now write `${1}`, which bash
+  reads the same and Claude Code leaves alone.
+
+- **A demo's fluid root `font-size` is no longer rounded by the build.** A demo scaled in rem
+  has `html{font-size:calc(100vw / 24.375)}`; Tailwind v4's Lightning CSS minifies it to
+  `html{font-size:4.10256vw}`, so every rem moved by a fraction of a pixel and text wrapped
+  differently from the demo. `wp-tailwind-system` (`references/breakpoints.md`) and the
+  `wp-tailwind` agent now say to keep the division in a custom property
+  (`--rem-phone: calc(100vw / 24.375)`, `html{font-size:var(--rem-phone)}`), which the
+  minifier leaves alone, and `bin/tailwind-native-check.sh` fails a source stylesheet whose
+  `html` or `:root` font-size holds a `calc()` of one `vw` length and a number, alone or inside `clamp()`/`min()`/`max()`.
+
+- **A new Polylang counterpart keeps its source's date, stickiness and terms.** `pll-import.php`
+  created translations with `wp_insert_post()` and only copied the author, so every translation
+  got its creation moment (the second language's home, blog and news listed in another order and
+  showed another date), the translation of a sticky post was not sticky, and every translated
+  post sat in "Uncategorized" while a translated custom post type had no term, leaving its
+  filters empty. A new counterpart now takes `post_date` and `post_date_gmt`, the sticky state,
+  and the translated counterparts (`pll_get_term`) of the source's terms for each translated
+  taxonomy, or the same terms for an untranslated one; terms are mapped after the run's term
+  items so one translated in the same manifest is found. An existing translation is never
+  touched. Polylang's own `language` and `post_translations` taxonomies are never copied (that sends the
+  counterpart back to the source language). `/wp-seed`'s Polylang counterpart recipe states the same three points.
+
+- **The seeded Rank Math 404 title follows the site's primary language.** `/wp-audit` seeded
+  `404_title` as the English "Page Not Found" on every site, so the 404 tab title of a site whose
+  primary language is not English was in English. It is now seeded in the primary language, and the
+  docs say its translation lives in Polylang string translations (Rank Math registers `404_title`
+  there, group `rank-math`).
+
 ## [1.42.0] - 2026-11-23
 
 ### Added

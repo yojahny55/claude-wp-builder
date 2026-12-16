@@ -13,12 +13,12 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on November 23, 2026 against `main` at v1.42.0. Every open and partial
-item was checked against what 1.42.0 shipped. Delivered and marked so: visual regression
-testing, whose baselines now cover a colour-and-type page with four mutants that must
-each exceed the tolerance. The rest of 1.42.0 is headroom for six commands, test
-stability and a plugin header, none of which opens or closes an item. Still partial: the
-craft-family item, which waits for the next real craft demo. No item is open. The full pass against
+**Reconciled** on December 16, 2026 against `main` at v1.43.0. Every open and partial
+item was checked against what 1.43.0 shipped. None changes state: the release makes the
+audit's probes, counts and ledger more accurate, adds the head sweep, the CSS leak check
+and the post-deploy canary, and fixes Contact Form 7, Polylang and command-argument
+defects; none of that opens or closes an item. Still partial: the craft-family item,
+which waits for the next real craft demo. No item is open. The full pass against
 the command, agent or script that would own each item was last made at v1.31.0. An item
 claiming to be open while the behavior ships reads as a project that does not know what it
 has built.
