@@ -673,10 +673,11 @@ Then run the three proofs of `${CLAUDE_PLUGIN_ROOT}/skills/wp-theme-standards/re
 section 5 for every form id and report their output. Each is a failure when it prints
 something it should not:
 
-- `maxlength`: the `grep ... | grep -v 'maxlength:'` pair over `cf7/form-*.html` and the live
+- `maxlength`: the `grep ... | grep -v 'maxlength:'` pair over `cf7/*.html` and the live
   `_form` prints nothing (rule 16).
 - consent: the proof-3 loop prints `OK` for every language: the `href` inside the `[acceptance]`
-  line equals `esc_url( prefix_cf7_privacy_url( <lang> ) )` exactly (rule 17); and the
+  line equals `esc_url( prefix_cf7_privacy_url( <lang> ) )` (rule 17), or its path when the
+  link is relative; `NO PRIVACY PAGE` means the site has none set, which is a finding of its own; and the
   `diff` of file against live form, privacy URL aside, prints nothing.
 - hidden: when the form has a `[hidden]` tag the demo requires, the `wp eval` with an empty
   `$_POST` prints that tag's name in the invalid list (rule 15), and proof 1b prints only `OK` lines whose

@@ -52,6 +52,29 @@ expect_fail "theme-colour utility missing from dist" '"text-primary"'
 # design it is not utility-shaped, so the typo is a known blind spot, not a finding.
 if grep -Fq '"bg-brandx"' "$tmp/out"; then cat "$tmp/out"; fail "bg-brandx was read as a utility"; fi
 
+# A regular expression that looks for class="..." is not markup, and tests/ is never rendered; a real
+# utility in the same file still fails.
+fresh; mkdir -p "$tmp/t/tests"
+cat >"$tmp/t/inc/regex.php" <<'PHP'
+<?php
+defined( 'ABSPATH' ) || exit;
+preg_match( '#<nav\b[^>]*class="[^"]*crumbs[^"]*"[^>]*>#', $html );
+preg_match( '#class="(?:field__label|mt-[31px])"#', $html );
+PHP
+printf "<?php\ndefined( 'ABSPATH' ) || exit;\necho '<p class=\"mt-[77px]\">';\n" >"$tmp/t/tests/t.php"
+expect_pass "regular expressions and tests/ are not markup"
+printf "echo '<p class=\"mt-[78px]\">';\n" >>"$tmp/t/inc/regex.php"
+expect_fail "a real utility beside a pattern" '"mt-[78px]"'
+# `)*` and `)+` inside brackets are calc() arithmetic or a selector, not a quantifier.
+for u in 'w-[calc(var(--gap)*2)]' '[--gap:calc(var(--a)*2)]' '[&:has(.a)+*]:m-1' '[&[data-open]+*]:m-1'; do
+  fresh
+  printf "<?php\ndefined( 'ABSPATH' ) || exit;\necho '<p class=\"%s mt-[79px]\">';\n" "$u" >"$tmp/t/inc/calc.php"
+  expect_fail "a utility beside $u" '"mt-[79px]"'
+done
+fresh
+printf "<?php\ndefined( 'ABSPATH' ) || exit;\npreg_match( '#class=\"[a-z-]*crumbs mt-[79px]#', \$h );\n" >"$tmp/t/inc/quant.php"
+expect_pass "a quantified character class is a pattern"
+
 # Noise stays out: BEM, js-* hooks, plain words, partly-dynamic tokens.
 fresh
 sed -i 's/card__title js-toggle text-block/card__title card--featured js-open-menu text-block menu-item/' "$tmp/t/index.php"

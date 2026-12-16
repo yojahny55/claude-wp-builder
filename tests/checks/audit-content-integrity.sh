@@ -36,6 +36,7 @@ grep -qE "^\| WP-048 \|" "$PRA" || fail "$PRA: WP-048 is not tabulated"
 grep -qE "^\| SEO-054 \|" "$SEO" || fail "$SEO: SEO-054 is not tabulated"
 
 # --- WP-048: the split is what makes the finding readable --------------------
+grep -Fq 'find-orphan-acf-ids.php <theme>' "$PRA" || fail "$PRA: WP-048 runs the sweep without the theme path, so nothing is classified"
 grep -q "REACHES-TEMPLATE" "$ORPHAN" || fail "$ORPHAN: findings are not split by template reach"
 grep -q "DEAD-DATA" "$ORPHAN" || fail "$ORPHAN: findings are not split by template reach"
 grep -qiE "70 |70\b" "$PRA" || fail "$PRA: WP-048 does not carry the measured ratio that justifies the split"

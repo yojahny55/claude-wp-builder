@@ -100,4 +100,39 @@ out=$(runproof 'function ($r, $t) { if (empty($_POST[$t->name])) { $r->invalidat
 grep -Fq 'BAD your-country accepts a value outside its list' <<<"$out" || fail "proof 1b misses a filter that ignores the list: $out"
 out=$(runproof 'function ($r, $t) { if ("DK" !== ($_POST[$t->name] ?? "")) { $r->invalidate($t, "m"); } return $r; }')
 grep -Fq 'BAD your-country refuses ES' <<<"$out" || fail "proof 1b misses a filter that refuses a listed value: $out"
+# A theme without the helper is told so instead of dying on an undefined function.
+out=$({ sed '/^function prefix_cf7_required_hidden_fields/,/^}/d; /^function prefix_cf7_validate_hidden/,/^}/d; /^add_filter/d' "$tmp/stubs.php"; echo "${proof//<form-id>/1}"; } >"$tmp/q.php"; php -d display_errors=1 "$tmp/q.php")
+grep -Fq 'BAD the theme has no prefix_cf7_required_hidden_fields()' <<<"$out" || fail "proof 1b without the helper printed: $out"
+
+# Proofs 2 to 4 run as written against a stub $WP and a theme with its own file names.
+proofs=$(sed -n '/^## 5\./,$p' "$r" | awk '/^```bash$/ && !done{on=1;next} on&&/^```$/{on=0;done=1} on')
+part() { awk -v n="# $1." 'index($0,"# ")==1 && /^# [0-9]b?\./{on=(index($0,n)==1)} on' <<<"$proofs"; }
+mkdir -p "$tmp/th/cf7"; cd "$tmp/th"
+form='[text* your-name maxlength:100]
+[acceptance* a acceptance_as_validation:on] I read the <a href="%s">policy</a> [/acceptance]'
+# shellcheck disable=SC2059
+printf "$form\n\n" '{{privacy_url}}' >cf7/contact-form-es.html
+cat >wp <<'SH'
+#!/usr/bin/env bash
+case "$1" in eval) printf '%s' "$FAKE_PRIVACY" ;; post) cat live ;; esac
+SH
+chmod +x wp; WP="$tmp/th/wp"; export WP
+# shellcheck disable=SC2059
+printf "$form\n" /privacidad/ >live
+run_part() { bash -c "$(part "$1" | sed 's/"<form-id-es> es" "<form-id-en> en"/"1 es"/; s/<form-id>/1/g; s/<form-file>/contact-form-es/g')" 2>&1; }
+[ -z "$(run_part 2)" ] || fail "proof 2 printed on a form whose tags all have maxlength: $(run_part 2)"
+[ -z "$(run_part 4)" ] || fail "proof 4 reports blank lines at the end as drift: $(run_part 4)"
+out=$(FAKE_PRIVACY=https://site.example/privacidad/ run_part 3); [ "$out" = 'OK es /privacidad/' ] || fail "proof 3 rejects a relative link to the right page: $out"
+out=$(FAKE_PRIVACY=https://site.example/en/privacy/ run_part 3); grep -Fq MISMATCH <<<"$out" || fail "proof 3 accepts the wrong page: $out"
+# An absolute link is compared whole: the same path on another host is not this site's policy.
+# shellcheck disable=SC2059
+printf "$form\n" https://other.example/privacidad/ >live
+out=$(FAKE_PRIVACY=https://site.example/privacidad/ run_part 3); grep -Fq MISMATCH <<<"$out" || fail "proof 3 accepts a link to another host: $out"
+out=$(FAKE_PRIVACY=https://other.example/privacidad/ run_part 3); [ "$out" = 'OK es https://other.example/privacidad/' ] || fail "proof 3 rejects an exact absolute link: $out"
+# shellcheck disable=SC2059
+printf "$form\n" /privacidad/ >live
+out=$(FAKE_PRIVACY='' run_part 3); grep -Fq 'NO PRIVACY PAGE es' <<<"$out" || fail "proof 3 does not say the privacy page is unset: $out"
+echo '[textarea your-message]' >>cf7/contact-form-es.html
+grep -Fq your-message <<<"$(run_part 2)" || fail "proof 2 does not read a form file with its own name"
+grep -Fq your-message <<<"$(run_part 4)" || fail "proof 4 misses a real difference"
 echo PASS

@@ -32,6 +32,44 @@ for t in "made-up top-level" "nested path" "near-prefix" "redirect_guess_404_per
 done
 need "$geo" "one passing shape does not pass"
 need "$std" "redirect_guess_404_permalink"
+# A cut slug that redirects to its own post had no verdict: it was failed, or waved through. It is
+# INFO under its own resource, so accepting it never hides a real soft 404 (`resource: site`).
+need "$geo" 'INFO with `resource: near-prefix-redirect`'
+need "$geo" 'a real soft 404 (`resource: site`) still opens'
+
+# SEC-005 and SEC-010 run as written. They matched an empty parameter default and the digits in
+# SVG path data, so every clean theme had a CRITICAL or a WARNING to dismiss by hand.
+pattern() { sed -n "/^\*\*$1 /,/^- Pass/s/^- Pattern: \`\([^\`]*\)\`.*/\1/p" "$sec"; }
+hits() { [ "$(grep -cE -- "$1" <<<"$2" || true)" -gt 0 ]; }
+p5=$(pattern SEC-005); p10=$(pattern SEC-010)
+[ -n "$p5" ] && [ -n "$p10" ] || fail "$sec: the SEC-005 or SEC-010 pattern cannot be read"
+while IFS= read -r l; do hits "$p5" "$l" || fail "SEC-005 misses: $l"; done <<'EOF'
+$api_key = 'abc123';
+$password="hunter2";
+EOF
+while IFS= read -r l; do ! hits "$p5" "$l" || fail "SEC-005 reports: $l"; done <<'EOF'
+function send( string $token = '' ) {
+$secret = "";
+$password = get_option( 'x' );
+EOF
+while IFS= read -r l; do hits "$p10" "$l" || fail "SEC-010 misses: $l"; done <<'EOF'
+chmod( $dir, 0777 );
+chmod -R 777 wp-content
+mkdir( $dir, 0777, true );
+fs.chmodSync(dir, 0o777);
+fs.chmod(dir, 0o777);
+define( 'FS_CHMOD_DIR', 0777 );
+$perm = 0777;
+    0777, true );
+const MODE = 0o777;
+chmod 1777 /tmp/x
+EOF
+while IFS= read -r l; do ! hits "$p10" "$l" || fail "SEC-010 reports: $l"; done <<'EOF'
+<path d="M10.0777 4.2l0777 3"/>
+chmod( $dir, 0755 );
+$price = 777;
+EOF
+need "$sec" 'Never in `.svg` or minified files'
 
 # archive bases are read, never assumed
 need skills/wp-audit-seo-standards/SKILL.md "category_base"

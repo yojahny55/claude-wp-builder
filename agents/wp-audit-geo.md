@@ -107,7 +107,7 @@ does not match the detected site type are reported `N/A`, not failed.
 | GEO-A08 | Entity linking | the identity graph's `sameAs` array is populated | INFO | Yes |
 | GEO-A09 | Org schema completeness | identity graph has `contactPoint` and `address` | INFO | Yes |
 | GEO-A10 | Schema type breadth | FAQPage / Service / Product / AggregateRating / BreadcrumbList where applicable, guarded against duplicates | INFO | Yes |
-| GEO-A11 | Trust anchors | `/about`, `/contact`, `/privacy` published with ≥500 characters each | WARNING | Yes |
+| GEO-A11 | Trust anchors | the site's about, contact and privacy pages published with ≥500 characters each, in every language. Their slugs are the site's own (`/nosotros/`, `/contacto/`): find them in the menus, the front page and `wp_page_for_privacy_policy`, never assume `/about` | WARNING | Yes |
 | GEO-A12 | Sitemap + lastmod | sitemap index resolves; child sitemaps carry `<lastmod>` | WARNING | Yes |
 | GEO-A13 | `llms.txt` exists | `/llms.txt` returns `200` from a dynamic endpoint | ERROR | Yes |
 | GEO-A14 | `llms.txt` formatting | `#`/`>`/`##` sections, every link described | WARNING | Yes |
@@ -184,7 +184,7 @@ are published.
 | GEO-A26 | `GET /llms.txt` + `file_exists(ABSPATH . 'llms.txt')` | which one answers; whether a physical file exists | ERROR |
 | GEO-A27 | `GET /.well-known/ard.json` and `/.well-known/agent-skills/index.json` with `-I` | final status, and any `301`/`302` in between | WARNING |
 | GEO-A28 | every URL inside `llms.txt`, `ard.json` and the agent-skills index | status per URL; membership in the sitemap | WARNING |
-| GEO-A11 | `GET /about`, `/contact`, `/privacy` | status; rendered text length ≥500 chars | WARNING |
+| GEO-A11 | `GET` the about, contact and privacy pages at their real slugs, per language | status; rendered text length ≥500 chars | WARNING |
 | GEO-A12 | `GET /sitemap_index.xml` then each child sitemap | status; `<lastmod>` presence per URL — follow the index, never match a permalink against the index alone | WARNING |
 | GEO-A13 | `GET /llms.txt` | status; `Content-Type`; is it served dynamically | ERROR |
 | GEO-A14 | `GET /llms.txt` body | `#`/`>`/`##` structure; every link described | WARNING |
@@ -212,12 +212,15 @@ served by different layers.
    `200`, never a `404`.
 4. **File-like path** — `/<made-up-name>.php` and `/<made-up-name>.html`.
 
-Any shape that ends in `200`, or in a redirect to the home page that ends in `200`, is a
-soft-404 and the check fails. Name the shape and the host in the finding. Two cases are named
+Any shape that ends in `200` (the near-prefix case below apart), or in a redirect to the home page
+that ends in `200`, is a soft-404 and the check fails. Name the shape and the host in the finding. Two cases are named
 explicitly: an **apex-to-`www` redirect that sends unknown paths to the home page with `200`**
 (the apex host's rule, not WordPress, is answering), and the near-prefix guess above (fix:
 `add_filter('do_redirect_guess_404_permalink', '__return_false')`). A near-prefix shape that
-redirects to a genuinely matching post is reported as that behaviour, not waved through.
+redirects to the post the slug was cut from is WordPress behaviour, not a soft 404: it does not
+fail the other shapes. Report it alone as INFO with `resource: near-prefix-redirect`, so the owner
+can accept it once and a real soft 404 (`resource: site`) still opens. A near-prefix shape that
+lands on any other page is a soft 404.
 Ending the set with one or more shapes unreachable (timeout, WAF challenge) is `UNMEASURED` for
 those shapes, and the check cannot read `PASS` while any shape is unmeasured or failing.
 

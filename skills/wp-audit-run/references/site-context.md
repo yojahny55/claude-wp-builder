@@ -208,6 +208,8 @@ continue silently.
   block (it never overwrites other rules), re-probes, and prints the `local_only=` line.
 - `plain-permalinks`: the site uses `?p=` URLs, so rewrite rules are not the cause. Say so and
   look at the 404 itself (a missing post, a wrong host).
+- `redirects-only`: every probed URL redirects inside the site (a login wall, a coming-soon page).
+  Rewrites work; ask for a public page or a way past the wall before measuring.
 - `nginx-rules`, `rewrite-not-applied`, `host-unreachable`: report the diagnosis; the fix is the
   vhost or server block, not a file this audit writes.
 
