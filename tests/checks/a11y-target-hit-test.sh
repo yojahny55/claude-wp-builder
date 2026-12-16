@@ -153,6 +153,9 @@ run 1 --not-found /lost/ --viewports desktop
 j "if(r.pages[0].error||!r.pages[0].failing.some(x=>/#lost/.test(x.selector))){console.log(JSON.stringify(r.pages[0]));process.exit(1)}" || fail "--not-found did not measure the 404 page"
 run 2 --not-found /smooth/ --viewports desktop
 j "if(!/expected 404/.test(r.pages[0].error))process.exit(1)" || fail "--not-found accepted a page that answers 200"
+# A page named in both lists, or twice in one, is measured once: the counts go into the report.
+run 1 --pages /lost/,/lost/ --not-found /lost/ --viewports desktop
+j "if(r.pages.length!==1||r.pages[0].error){console.log(r.pages.length,r.pages[0].error);process.exit(1)}" || fail "a page named twice was measured twice"
 
 [ -x "$tool" ] || fail "$tool is not executable"
 echo PASS

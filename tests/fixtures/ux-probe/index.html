@@ -21,6 +21,17 @@
 <section><p class="label-note">Fields with * are mandatory</p><div><label for="phone">Phone</label><input id="phone" name="phone" required><span class="label-error">This field is required</span></div></section>
 <p>An accent link <a href="/second/" style="color:#b00;text-decoration:none">that differs in colour</a> is set apart without an underline.</p>
 <p class="prose">This paragraph has no max-width, so on a wide desktop viewport every one of its lines runs far past the seventy-five characters a reader can follow comfortably, which is exactly what UX-006 measures, and on a phone it wraps into short lines instead. It also carries <a href="/second/">a link that looks like text</a> and nothing else to set it apart.</p>
+<h3 class="prose">A title about <a href="/second/">one linked word</a> and more</h3>
+<ul class="prose links">
+  <li><h3><a href="/second/">A whole title that is a link</a></h3></li>
+  <li><a href="/second/" style="border:1px solid #036;padding:8px">Outlined button</a></li>
+  <li><a href="/second/" aria-label="Read it" style="display:block;width:40px;height:40px"></a></li>
+  <li><a href="/second/"><span style="display:inline-block;background:#036;color:#fff;padding:8px">Apply now</span></a></li>
+  <li><a href="/second/" style="display:block;width:40px;height:40px"><span style="display:none">Apply on desktop</span></a></li>
+  <li><a href="/second/" style="display:block;width:40px;height:40px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Read for a screen reader</span></a></li>
+  <li><a href="/second/" style="background:#fff">Painted like the page</a></li>
+  <li><a href="/second/"><span style="background:rgba(0, 0, 0, 0)">Nothing painted</span></a></li>
+</ul>
 <div class="actions"><button type="button">Save</button><button type="button">Cancel</button></div>
 <div class="ok-actions"><button type="button">Yes</button><button type="button">No</button></div>
 <a href="/second/"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"></a>
@@ -33,6 +44,7 @@
   <div class="field"><span class="field__label" id="cv-label">CV <span aria-hidden="true">*</span></span><label for="cv">Upload a file</label><input id="cv" name="cv" type="file" required></div>
   <div class="field"><label for="city">City</label><input id="city" name="city" required><span class="label-error" style="display:none">This field is required</span></div>
 </form>
+<form><label for="news">Newsletter</label><input id="news" name="news" type="email" required><button>Send</button></form>
 <button id="open" type="button" onclick="document.getElementById('popup').classList.add('open')">Account</button>
 <div id="popup">Signed out</div>
 </body></html>

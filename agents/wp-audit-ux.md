@@ -127,7 +127,9 @@ node ${CLAUDE_PLUGIN_ROOT}/bin/ux-probe.mjs --site "<site-url>" --pages "/,/cont
 
 - **Built in, on every page and viewport:** `UX-006` longest line in characters, `UX-009`
   action elements closer than 8 px, `UX-018` in-text links not underlined, `UX-019` image
-  links with no name, `UX-001` required fields with no visible marker, and every `href`
+  links with no name, `UX-001` required fields with no visible marker (a row with
+  `only_field: true` is the one field of its form: nothing optional to tell apart, so not a
+  finding), and every `href`
   (desktop) written to `--links-out` as the input `resolve-link-targets.php` reads for
   `UX-014`/`UX-015`. These are measurements to judge, not findings: a 4 px gap between a
   pagination's page numbers may be fine.
