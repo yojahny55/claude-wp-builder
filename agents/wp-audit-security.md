@@ -109,7 +109,7 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 | SEC-007 | FORCE_SSL_ADMIN missing | Read `wp-config.php`, check if constant defined | WARNING | Yes |
 | SEC-008@2 | WP_DEBUG true in production (owner of WP-040) | Read `wp-config.php`, check value is `false` | WARNING (`INFO` on a local clone) | Yes |
 | SEC-009 | WP_DEBUG_DISPLAY true | Read `wp-config.php`, check value is `false` | CRITICAL | Yes |
-| SEC-010 | File permission 777 | Grep code and scripts for a `chmod` or `mkdir` call, or an `FS_CHMOD_*` constant, that sets 777 (pattern below) | WARNING | No |
+| SEC-010 | File permission 777 | Grep code and scripts for a `chmod` or `mkdir` call, a constant or a variable that sets 777 (pattern below) | WARNING | No |
 | SEC-011 | PHP execution in uploads | Check if `wp-content/uploads/.htaccess` exists with PHP deny rules | WARNING | Yes |
 | SEC-012 | Sensitive files accessible | Check `.htaccess` for blocking of `readme.html`, `license.txt` | INFO | Yes |
 | SEC-013 | DISALLOW_UNFILTERED_HTML missing | Read `wp-config.php`, check if constant defined | INFO | Yes |
@@ -160,9 +160,9 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 - Message: `<CONSTANT> is not defined or has an insecure value in wp-config.php`
 
 **SEC-010 — File permission 777:**
-- Pattern: `(chmod|mkdir|FS_CHMOD_(DIR|FILE)).*\b0?o?777\b` in `.php`, `.sh`, `.js`, `.mjs`, `.json` and `.yml` files. Never in `.svg` or minified files: path data holds the digits `0777`
+- Pattern: `(chmod|mkdir).*777\b|(^|[^.[:alnum:]_])0o?777\b` in `.php`, `.sh`, `.js`, `.mjs`, `.json` and `.yml` files. Never in `.svg` or minified files: path data holds the digits `0777`. The bare literal is there for a mode kept in a variable or on the next line of the call
 - Pass: No matches
-- Fail: Any call or constant that sets 777
+- Fail: Any call, constant or variable that sets 777; digits that are not a file mode are no finding
 - Message: `chmod 777 or 0777 found — files should never be world-writable`
 
 **SEC-011 — PHP execution in uploads:**

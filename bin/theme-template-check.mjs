@@ -336,14 +336,20 @@ function classValues(src) {
     out.push({ value: m[1] ?? m[2], line: lineAt(html, m.index) });
   }
   for (const { block, start } of islands) {
-    // A value holding regex syntax comes from a pattern that searches markup, not from markup.
-    const REGEX = /\(\?[:!=<]|\[\^|\\[bdswBDSW]|[.\])][*+]/;
+    // A value holding regex syntax comes from a pattern that searches markup, not from markup. A
+    // quantifier counts only outside brackets: `w-[calc(var(--gap)*2)]` and `[&:has(a)+*]:mt-2` are
+    // utilities, `[a-z]*crumbs` is not.
+    const isRegex = (v) => {
+      if (/\(\?[:!=<]|\[\^|\\[bdswBDSW]/.test(v)) return true;
+      let flat = v, was;
+      do { was = flat; flat = flat.replace(/\[[^[\]]*\]/g, '\0'); } while (flat !== was);
+      return /[.)\]\0][*+]/.test(flat);
+    };
     const patterns = [/(?<![\w-])class\s*=\s*"([^"\\]*)/g, /['"]class['"]\s*=>\s*'([^']*)'/g];
     for (const re of patterns) {
       for (const m of block.matchAll(re)) {
         let v = m[1];
-        // `w-[calc(var(--gap)*2)]` is a utility: its arithmetic is not a quantifier.
-        if (REGEX.test(v.replace(/-\[[^\s\]]*\b(?:calc|min|max|clamp|var)\([^\s\]]*\]/g, ''))) continue;
+        if (isRegex(v)) continue;
         const brk = v.search(/'|\{\$|\$/);
         if (brk !== -1) v = v.slice(0, brk) + DYN;
         out.push({ value: v, line: lineAt(src, start + m.index) });

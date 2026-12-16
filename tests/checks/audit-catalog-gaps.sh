@@ -59,6 +59,10 @@ mkdir( $dir, 0777, true );
 fs.chmodSync(dir, 0o777);
 fs.chmod(dir, 0o777);
 define( 'FS_CHMOD_DIR', 0777 );
+$perm = 0777;
+    0777, true );
+const MODE = 0o777;
+chmod 1777 /tmp/x
 EOF
 while IFS= read -r l; do ! hits "$p10" "$l" || fail "SEC-010 reports: $l"; done <<'EOF'
 <path d="M10.0777 4.2l0777 3"/>
