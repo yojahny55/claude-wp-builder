@@ -12,7 +12,13 @@
   #popup.open { display: block; }
 </style></head>
 <body>
-<nav class="prose"><ul><li><a href="/second/">Menu entry styled like text</a></li></ul></nav>
+<nav class="prose"><ul><li><a href="/second/">Menu entry styled like text</a></li><li class="wide"><a href="/second/">A mega menu entry with a long text that nobody reads as a paragraph</a> <a href="/second/">and a second one beside it in the same entry</a></li></ul></nav>
+<ul><li class="card" style="display:flex;gap:40px"><div style="flex:1"><p>Left column of a card, with a sentence that is long enough to be measured.</p></div><div style="flex:1"><p>Right column of the same card, with another sentence that is long enough too.</p></div></li></ul>
+<ul><li id="own-text">A long bullet with text of its own that runs across the whole width of the page, far past what a reader follows, before its sub-list starts.<ul><li>Short</li></ul></li></ul>
+<section><div class="field has-error"><label for="zip">Zip</label><input id="zip" name="zip" required><span class="msg-label">This field is required</span></div></section>
+<section><div class="field has-error"><label for="town">Town</label><input id="town" name="town" required><label id="town-error" class="error" for="town">This field is required.</label></div></section>
+<section><div class="field field--error"><span class="field__label">Photo *</span><input id="photo" name="photo" type="file" required></div></section>
+<section><p class="label-note">Fields with * are mandatory</p><div><label for="phone">Phone</label><input id="phone" name="phone" required><span class="label-error">This field is required</span></div></section>
 <p>An accent link <a href="/second/" style="color:#b00;text-decoration:none">that differs in colour</a> is set apart without an underline.</p>
 <p class="prose">This paragraph has no max-width, so on a wide desktop viewport every one of its lines runs far past the seventy-five characters a reader can follow comfortably, which is exactly what UX-006 measures, and on a phone it wraps into short lines instead. It also carries <a href="/second/">a link that looks like text</a> and nothing else to set it apart.</p>
 <div class="actions"><button type="button">Save</button><button type="button">Cancel</button></div>
@@ -24,6 +30,8 @@
 <form>
   <label for="name">Name</label><input id="name" name="name" required>
   <label for="email">Email *</label><input id="email" name="email" type="email" required>
+  <div class="field"><span class="field__label" id="cv-label">CV <span aria-hidden="true">*</span></span><label for="cv">Upload a file</label><input id="cv" name="cv" type="file" required></div>
+  <div class="field"><label for="city">City</label><input id="city" name="city" required><span class="label-error" style="display:none">This field is required</span></div>
 </form>
 <button id="open" type="button" onclick="document.getElementById('popup').classList.add('open')">Account</button>
 <div id="popup">Signed out</div>

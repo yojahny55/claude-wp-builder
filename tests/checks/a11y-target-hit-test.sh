@@ -39,7 +39,7 @@ const dir = process.argv[2];
 const srv = http.createServer((q, r) => {
   const name = q.url === '/' ? 'index' : q.url.replace(/^\/|\/$/g, '');
   const f = `${dir}/${name}.html`;
-  if (!/^[a-z]+$/.test(name) || !existsSync(f)) { r.writeHead(404); r.end('nope'); return; }
+  if (!/^[a-z]+$/.test(name) || !existsSync(f)) { r.writeHead(404, { 'content-type': 'text/html' }); r.end(name === 'lost' ? '<a id="lost" href="/" style="display:block;width:12px;height:12px"></a>' : 'nope'); return; }
   r.writeHead(200, { 'content-type': 'text/html' }); r.end(readFileSync(f));
 });
 srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));
@@ -138,4 +138,21 @@ run 1 --pages /reach/ --viewports desktop,mobile
 j "for(const P of r.pages){const f=P.failing.map(x=>x.selector).join(),u=P.unmeasured.map(x=>x.selector).join();if(!['#c1','#c2','#c3','#edge','#near','#k1'].every(i=>f.includes(i))||!u.includes('#d9')||f.includes('#d9')){console.log(JSON.stringify(P));process.exit(1)}}" \
   || fail "a reachable small control was set aside as clipped, or one in a closed drawer was not"
 
+# 12. The spacing exception of WCAG 2.5.8: a small control with room around it misses the hit test
+# and is exempt; two that touch, one next to a neighbour enlarged by ::before, and one that a
+# layer covers, are not. Nor is one beside a focusable block or another field's label, or inside a
+# clickable card; a focusable region around it, or its own label, is no neighbour.
+run 1 --pages /spacing/ --viewports desktop,mobile
+j "for(const P of r.pages){const g=i=>(P.failing.find(x=>x.selector.includes(i))||{}).spacing_exempt;if(g('#alone')!==true||g('#t1')!==false||g('#t2')!==false||g('#bynear')!==false||g('#bybig')!==false||g('#covered')!==false||g('#bytab')!==false||g('#bylabel')!==false||g('#incard')!==false||g('#inregion')!==true||g('#own')!==true){console.log(JSON.stringify(P.failing));process.exit(1)}}" \
+  || fail "spacing_exempt does not follow the WCAG 2.5.8 spacing exception"
+grep -Fq '6 of them exempt by spacing' "$tmp/err" || fail "stderr does not count the exempt controls"
+grep -Fq 'spacing_exempt: false' "$a" || fail "$a does not say which failing entries to report"
+
+# 13. --not-found measures a page that answers 404, and refuses one that does not.
+run 1 --not-found /lost/ --viewports desktop
+j "if(r.pages[0].error||!r.pages[0].failing.some(x=>/#lost/.test(x.selector))){console.log(JSON.stringify(r.pages[0]));process.exit(1)}" || fail "--not-found did not measure the 404 page"
+run 2 --not-found /smooth/ --viewports desktop
+j "if(!/expected 404/.test(r.pages[0].error))process.exit(1)" || fail "--not-found accepted a page that answers 200"
+
+[ -x "$tool" ] || fail "$tool is not executable"
 echo PASS

@@ -65,7 +65,7 @@ site="http://127.0.0.1:$port"
 
 {
   printf '%s\t%s\n' /ok/ "$site/page-a/" /ok/ "$site/page-b/" /gone/ "$site/page-a/" \
-    /moved/ "$site/page-a/" /nohead/ "$site/page-a/" "#" "$site/page-a/" \
+    /moved/ "$site/page-a/" /nohead/ "$site/page-a/" "#" "$site/page-a/" "#main" "$site/page-a/" "javascript:void(0)" "$site/page-a/" \
     mailto:x@example.com "$site/page-a/" "https://prod.example.com/ok/" "$site/page-a/"
   echo "/challenge-header/"; echo "/challenge-body/"; echo "/forbidden/"
   for i in $(seq 30); do echo "/term/t$i/"; done
@@ -92,7 +92,9 @@ node -e "const p=JSON.parse(process.argv[1]).peak; if(p>4){console.log('peak '+p
 q /challenge-body/ reason | grep >/dev/null -c 'CDN bot challenge' || fail "challenge reason missing"
 [ "$(q /forbidden/ verdict)" = broken ] || fail "a plain 403 was treated as a challenge"
 [ "$(q prod.example.com/ok/ verdict)" = unmeasured ] || fail "clone-origin link was requested without --follow-clone-origin"
-[ "$(q '#' verdict)" = fragment ] || fail "fragment-only href not reported as fragment"
+[ "$(q '#' verdict)" = placeholder ] || fail 'href="#" not told apart from a real anchor'
+[ "$(q '#main' verdict)" = fragment ] || fail "an anchor on the page is not a fragment"
+[ "$(q 'javascript:void(0)' verdict)" = placeholder ] || fail "javascript:void(0) is not a placeholder"
 [ "$(q mailto:x@example.com verdict)" = skipped ] || fail "mailto: not skipped"
 sampled=$(node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(d.results.filter(r=>r.url.includes('/term/')&&/sampled/.test(r.reason||'')).length)" <<<"$out")
 [ "$sampled" = 20 ] || fail "per-group sampling kept $((30 - sampled)) of 30 /term/ links, expected 10"

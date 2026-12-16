@@ -26,16 +26,22 @@
  *     probed mid-scroll. The page is scrolled once in viewport steps first, for lazy content.
  *   - Never a finding, always listed as `unmeasured` (JSON and stderr, even when exit is 1):
  *     a control with no probeable point or parked off-screen (skip link), an iframe, a page
- *     with a non-ok HTTP status. A full-screen overlay (a fixed element over 80% of the
+ *     with a non-ok HTTP status (a page named in --not-found is measured when it answers 404,
+ *     so the 404 template has a way in). A full-screen overlay (a fixed element over 80% of the
  *     viewport, or one element answering 10 or more controls) is `blocked_by`: dismiss it
  *     with `--dismiss <css>` (click once) or `--hide <css>` and rerun.
  *   - Open shadow roots are walked, for the controls and for elementFromPoint.
  *
- * usage: target-hit-test.mjs --site <origin> --pages </a/,/b/> [--viewports desktop,mobile]
+ *   - A control that misses can still meet WCAG 2.5.8 by its spacing exception: a 24px circle
+ *     centred on it touches no other target, nor the circle of another undersized one. It stays
+ *     in `failing` with `spacing_exempt: true`; only the ones with `false` are defects. One that
+ *     something else covers at its centre is never exempt.
+ *
+ * usage: target-hit-test.mjs --site <origin> --pages </a/,/b/> [--not-found </no-such-page/>] [--viewports desktop,mobile]
  *          [--selector <css>] [--dismiss <css>] [--hide <css>] [--out <file.json>]
  * output: JSON { pages: [{ path, viewport, tested, rescued, failing, unmeasured, blocked_by, iframes, unprobed }], unmeasured: [...] }
  *   rescued = under 24 by box but tappable at 24x24 (the false positives of a box measure);
- *   failing = { selector, box: {w,h}, missed: [{x,y,hit}] }; hit is what answered instead.
+ *   failing = { selector, box: {w,h}, spacing_exempt, missed: [{x,y,hit}] }; hit is what answered instead.
  * exit 0 = no failing control, 1 = at least one failing control, 2 = usage, no browser/playwright-core,
  * a page that could not be measured or controls blocked by an overlay, 3 = crash. Nothing is installed or downloaded.
  */
@@ -45,7 +51,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findBrowser } from './lib/browsers.mjs';
 
-const USAGE = 'usage: target-hit-test.mjs --site <origin> --pages </a/,/b/> ' +
+const USAGE = 'usage: target-hit-test.mjs --site <origin> --pages </a/,/b/> [--not-found </no-such-page/>] ' +
   '[--viewports desktop,mobile] [--selector <css>] [--dismiss <css>] [--hide <css>] [--out <file.json>]';
 const VIEWPORTS = { mobile: { width: 390, height: 844 }, tablet: { width: 768, height: 1024 },
   desktop: { width: 1440, height: 900 } };
@@ -57,13 +63,14 @@ function usage(msg, code = 2) {
 }
 
 function parseArgs(argv) {
-  const o = { viewports: ['desktop', 'mobile'] };
+  const o = { viewports: ['desktop', 'mobile'], pages: [], notFound: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => { if (i + 1 >= argv.length) usage(`${a} needs a value`); return argv[++i]; };
     switch (a) {
       case '--site': o.site = next(); break;
       case '--pages': o.pages = next().split(',').map((s) => s.trim()).filter(Boolean); break;
+      case '--not-found': o.notFound = next().split(',').map((s) => s.trim()).filter(Boolean); break;
       case '--viewports': o.viewports = next().split(',').map((s) => s.trim()).filter(Boolean); break;
       case '--selector': o.selector = next(); break;
       case '--dismiss': o.dismiss = next(); break;
@@ -74,7 +81,7 @@ function parseArgs(argv) {
     }
   }
   if (!o.site) usage('--site is required');
-  if (!o.pages?.length) usage('--pages is required');
+  if (!o.pages.length && !o.notFound.length) usage('--pages is required');
   try { o.siteUrl = new URL(o.site); } catch { usage(`--site is not a URL: ${o.site}`); }
   for (const v of o.viewports) if (!VIEWPORTS[v]) usage(`unknown viewport ${v}`);
   return o;
@@ -101,6 +108,9 @@ function hitTestPage(selector) {
   const HALF = 11.5, DIAG = 8.13, MIN = 24, OVERLAY_MANY = 10;
   const CONTROLS = 'a[href], button, [role="button"], [role="link"], summary, select, textarea, ' +
     'input:not([type="hidden"])';
+  // What a neighbour can be besides a control: a label that acts on its field, a block that takes
+  // the focus or a click. They are counted for the spacing exception, never tested.
+  const NEIGHBOURS = `${CONTROLS}, label, [tabindex]:not([tabindex^="-"]), [onclick]`;
   const visible = (el) => {
     const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
     return (r.width > 0 || r.height > 0) && cs.visibility !== 'hidden' && cs.display !== 'none';
@@ -150,7 +160,8 @@ function hitTestPage(selector) {
     const pts = [[0, 0], [HALF, 0], [-HALF, 0], [0, HALF], [0, -HALF],
       [DIAG, DIAG], [-DIAG, DIAG], [DIAG, -DIAG], [-DIAG, -DIAG]];
     const missed = [];
-    let unprobed = 0, probed = 0, cover = null;
+    let unprobed = 0, probed = 0, cover = null, covered = false;
+    const hits = [];
     for (const [dx, dy] of pts) {
       const x = cx + dx, y = cy + dy;
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) { unprobed++; continue; }
@@ -158,15 +169,17 @@ function hitTestPage(selector) {
       const hit = deepFromPoint(x, y);
       if (!answers(el, hit)) {
         if (!cover) cover = hit;
+        if (hit) hits.push(hit);
+        if (!dx && !dy) covered = true;
         missed.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, hit: hit ? path(hit) : null });
       }
     }
-    return { missed, unprobed, probed, cover };
+    return { missed, unprobed, probed, cover, hits, covered };
   };
   // Controls, through open shadow roots too.
-  const collect = (root, out) => {
-    for (const el of root.querySelectorAll(selector || CONTROLS)) out.push(el);
-    for (const host of root.querySelectorAll('*')) if (host.shadowRoot) collect(host.shadowRoot, out);
+  const collect = (root, out, css = selector || CONTROLS) => {
+    for (const el of root.querySelectorAll(css)) out.push(el);
+    for (const host of root.querySelectorAll('*')) if (host.shadowRoot) collect(host.shadowRoot, out, css);
     return out;
   };
   const viewportCover = (el) => {
@@ -209,14 +222,39 @@ function hitTestPage(selector) {
     return false;
   };
 
-  const list = collect(document, []).filter((el) =>
+  const all = collect(document, []);
+  const targets = collect(document, [], NEIGHBOURS).filter((el) => visible(el) && (el.tagName !== 'LABEL' || el.control));
+  const list = all.filter((el) =>
     visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !inRunningText(el));
   const out = { tested: 0, rescued: [], failing: [], unmeasured: [], blocked_by: [], unprobed: 0,
     iframes: document.querySelectorAll('iframe').length };
   if (out.iframes) out.unmeasured.push({ selector: 'iframe', reason: `${out.iframes} iframe(s): their controls are not tested` });
+  // WCAG 2.5.8, spacing: the 24px circle centred on the control's box touches no other target and
+  // no circle of another undersized target. `hits` is what answered at the missed points: it
+  // catches a neighbour whose ::before/::after reaches past its own box. A control that does not
+  // answer at its own centre is covered, and room around it does not make it usable.
+  const spacingExempt = (el, { hits, covered }) => {
+    if (covered) return false;
+    // Not a neighbour: what is inside the control, its own label, and a block around it, except a
+    // clickable one (a card that is a link): a tap that misses the control activates that.
+    const related = (o) => isWithin(el, o) || (o.tagName === 'LABEL' && o.control === el)
+      || (isWithin(o, el) && !o.matches('a[href], button, summary, [role="button"], [role="link"]'));
+    if (hits.some((h) => targets.some((o) => !related(o) && isWithin(o, h)))) return false;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return !targets.some((o) => {
+      if (related(o) || outOfReach.has(o)) return false;
+      const b = o.getBoundingClientRect();
+      if (b.width <= 1 && b.height <= 1) return false;
+      const dx = Math.max(b.left - cx, 0, cx - b.right), dy = Math.max(b.top - cy, 0, cy - b.bottom);
+      if (Math.hypot(dx, dy) < MIN / 2) return true;
+      return (b.width < MIN || b.height < MIN)
+        && Math.hypot(b.left + b.width / 2 - cx, b.top + b.height / 2 - cy) < MIN;
+    });
+  };
   const pendingFail = [];
   // For the whole list first: testing one control moves the boxes around the next.
-  const outOfReach = new Set(list.filter(clipped));
+  const outOfReach = new Set([...new Set([...list, ...targets])].filter(clipped));
   for (const el of list) {
     const b = el.getBoundingClientRect();
     if (!selector && b.width >= MIN && b.height >= MIN) continue;
@@ -244,8 +282,11 @@ function hitTestPage(selector) {
     }
     out.unprobed += best.unprobed;
     if (!best.probed) out.unmeasured.push({ selector: path(el), box, reason: 'no point of the 24px square is inside the viewport' });
-    else if (best.missed.length) pendingFail.push({ el, selector: path(el), box, missed: best.missed, cover: best.missed.length === best.probed ? best.cover : null });
-    else out.rescued.push({ selector: path(el), box });
+    else if (best.missed.length) {
+      // Back to the centre first: at the start of the viewport a sticky header would sit on it.
+      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      pendingFail.push({ el, selector: path(el), box, exempt: spacingExempt(el, best), missed: best.missed, cover: best.missed.length === best.probed ? best.cover : null });
+    } else out.rescued.push({ selector: path(el), box });
   }
   // A cookie modal or dialog on top of the page makes every control "fail": that is the overlay
   // not being dismissed, not a target-size defect. Report those as blocked, never as failing.
@@ -269,7 +310,7 @@ function hitTestPage(selector) {
       if (!entry) { entry = { cover: path(key), controls: 0, selectors: [] }; out.blocked_by.push(entry); }
       entry.controls++;
       if (entry.selectors.length < 5) entry.selectors.push(f.selector);
-    } else out.failing.push({ selector: f.selector, box: f.box, missed: f.missed });
+    } else out.failing.push({ selector: f.selector, box: f.box, spacing_exempt: f.exempt, missed: f.missed });
   }
   return out;
 }
@@ -287,11 +328,13 @@ async function main() {
   try {
     for (const vp of o.viewports) {
       const ctx = await browser.newContext({ viewport: VIEWPORTS[vp] });
-      for (const p of o.pages) {
+      for (const p of [...o.pages, ...o.notFound]) {
         const page = await ctx.newPage();
         try {
           const resp = await page.goto(new URL(p, o.siteUrl).href, { waitUntil: 'load', timeout: 45000 });
-          if (!resp || !resp.ok()) throw new Error(`HTTP ${resp ? resp.status() : 'no response'}`);
+          const want404 = o.notFound.includes(p);
+          if (want404 && resp && resp.status() !== 404) throw new Error(`HTTP ${resp.status()}, expected 404 (--not-found)`);
+          if (!resp || !(resp.ok() || want404)) throw new Error(`HTTP ${resp ? resp.status() : 'no response'}`);
           await page.waitForTimeout(300);
           const notes = [];
           if (o.dismiss) {
@@ -333,6 +376,8 @@ async function main() {
   else process.stdout.write(json);
   // What was not measured is always said, whatever the exit code is.
   for (const u of report.unmeasured) process.stderr.write(`target-hit-test: UNMEASURED ${u.viewport} ${u.path} ${u.selector}: ${u.reason}\n`);
+  const missing = report.pages.flatMap((pg) => pg.failing || []);
+  if (missing.length) process.stderr.write(`target-hit-test: ${missing.length} control(s) miss the 24px square, ${missing.filter((f) => f.spacing_exempt).length} of them exempt by spacing (WCAG 2.5.8)\n`);
   const bad = report.pages.some((pg) => pg.failing?.length);
   const blind = report.pages.some((pg) => pg.error || pg.blocked_by?.length);
   process.exit(bad ? 1 : blind ? 2 : 0);

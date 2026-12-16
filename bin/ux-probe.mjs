@@ -195,16 +195,23 @@ function domProbes(collectLinks) {
   // document order and would otherwise use it up and report "no long lines".
   const lineLength = [];
   let lineLengthTruncated = false;
-  for (const el of document.querySelectorAll('p, li, dd, blockquote, figcaption')) {
+  const BLOCKS = 'p, li, dd, blockquote, figcaption';
+  for (const el of document.querySelectorAll(BLOCKS)) {
     if (lineLength.length >= 300) { lineLengthTruncated = true; break; }
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    // Only the block's own text: one that holds other blocks (a card in an <li>, a bullet with a
+    // sub-list) would add up columns that sit side by side, and those are measured themselves.
+    const own = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement.closest(BLOCKS) === el) own.push(n);
+    const text = own.map((n) => n.data).join('').replace(/\s+/g, ' ').trim();
     if (text.length < 60 || !visible(el)) continue;
+    // A menu entry is not a line of reading.
+    if (el.tagName !== 'P' && el.closest('nav, [role="navigation"]')) continue;
     // Text nodes only: a Range over the element also returns the boxes of inline elements
     // (a link, a <strong>), which would count their width twice on their line.
     const lines = new Map();
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    for (const n of own) {
       range.selectNodeContents(n);
       for (const r of range.getClientRects()) {
         if (r.width > 1) lines.set(Math.round(r.top), (lines.get(Math.round(r.top)) || 0) + r.width);
@@ -274,7 +281,25 @@ function domProbes(collectLinks) {
     if (!(f.required || f.getAttribute('aria-required') === 'true') || !visible(f)) continue;
     const label = (f.id && document.querySelector(`label[for="${CSS.escape(f.id)}"]`)) || f.closest('label');
     const text = label ? label.textContent : (f.getAttribute('placeholder') || '');
-    const marked = /\*|required|obligatori|requerid/i.test(text || '');
+    const mark = /\*|required|obligatori|requerid/i;
+    // The mark can sit in a caption that is not the <label>: an upload field whose <label> is the
+    // button. Only aria-labelledby and label-like elements of the block that holds this field
+    // alone are read, and only visible ones that are not an error message. The block ends at the
+    // form or section: above it, a page with one field would offer every label-like text it has.
+    const captions = (f.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id));
+    let box = f.parentElement;
+    const alone = (n) => n && n.tagName !== 'FORM' && n.querySelectorAll('input:not([type="hidden"]), select, textarea').length === 1;
+    const ends = 'body, main, form, fieldset, section, article, dialog';
+    while (alone(box) && alone(box.parentElement) && !box.parentElement.matches(ends)) box = box.parentElement;
+    if (alone(box)) captions.push(...[...box.querySelectorAll('label, [class*="label" i], [id*="label" i]')]
+      .filter((c) => {
+        // An error class on a wrapper of the field is its state after validation, not a message.
+        const error = c.closest('[role="alert"], [class*="error" i], [class*="invalid" i]');
+        if (error && !error.contains(f)) return false;
+        // "This field is required" is a sentence about the field; "CV (required)" is a mark.
+        return c.textContent.includes('*') || !/\b(is|are|es|son)\s+(required|obligatori|requerid)/i.test(c.textContent);
+      }));
+    const marked = mark.test(text || '') || captions.some((c) => c && visible(c) && mark.test(c.textContent));
     required.push({ selector: path(f), name: f.name || f.id, label: (text || '').trim().slice(0, 60), marked });
   }
 
