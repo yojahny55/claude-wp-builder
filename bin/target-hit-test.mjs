@@ -328,7 +328,7 @@ async function main() {
   try {
     for (const vp of o.viewports) {
       const ctx = await browser.newContext({ viewport: VIEWPORTS[vp] });
-      for (const p of [...o.pages, ...o.notFound]) {
+      for (const p of new Set([...o.pages, ...o.notFound])) {
         const page = await ctx.newPage();
         try {
           const resp = await page.goto(new URL(p, o.siteUrl).href, { waitUntil: 'load', timeout: 45000 });

@@ -30,9 +30,12 @@
  *
  *   lineLength   UX-006  longest rendered line, in characters, per text block
  *   actionGaps   UX-009  adjacent action elements closer than 8 px
- *   linkStyle    UX-018  in-text links not underlined AND not differing from the text
+ *   linkStyle    UX-018  in-text links not underlined AND not differing from the text. A link
+ *                that is a whole heading, shows no text (an icon) or is drawn as a button (a
+ *                border, or a background of its own on it or inside it) is not in-text
  *   imageLinks   UX-019  a > img with no alt and no other accessible name
- *   required     UX-001  required fields whose label carries no visible marker
+ *   required     UX-001  required fields whose label carries no visible marker; `only_field: true`
+ *                is the one field of its form, with nothing optional to be told apart from
  *   links        UX-014/015  every href on the page (desktop viewport only, since menus
  *                collapse on mobile); --links-out writes them as `href TAB page`, the
  *                input of skills/wp-cli-patterns/scripts/resolve-link-targets.php
@@ -252,7 +255,37 @@ function domProbes(collectLinks) {
 
   // UX-018: an in-text link must differ from its text at rest, not only on hover. Only a
   // link that is neither underlined nor differs in colour or weight is a finding; links in
-  // navigation, header and footer are not in-text and are skipped.
+  // navigation, header and footer are not in-text and are skipped, and so are a card's title
+  // (the link is the whole heading), an icon (no text to read as text) and a button.
+  const clear = (c) => c === 'transparent' || /^rgba\(.*, 0\)$/.test(c);
+  const behind = (el) => {
+    for (let n = el; n; n = n.parentElement) {
+      const c = getComputedStyle(n).backgroundColor;
+      if (!clear(c)) return c;
+    }
+    return 'rgb(255, 255, 255)';
+  };
+  const drawnAsButton = (a) => {
+    if (parseFloat(getComputedStyle(a).borderTopWidth) > 0) return true;
+    const page = behind(a.parentElement);
+    return [a, ...a.querySelectorAll('*')].some((n) => {
+      const c = getComputedStyle(n).backgroundColor;
+      return !clear(c) && c !== page && visible(n);
+    });
+  };
+  // Text in display:none, or clipped to a 1px box for a screen reader, is not seen.
+  const showsText = (a) => {
+    const walker = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const r = n.parentElement.getBoundingClientRect();
+      if (n.data.trim() && visible(n.parentElement) && r.width > 2 && r.height > 2) return true;
+    }
+    return false;
+  };
+  const wholeHeading = (a) => {
+    const h = a.closest('h1, h2, h3, h4, h5, h6');
+    return h && h.textContent.trim() === a.textContent.trim();
+  };
   const linkStyle = [];
   let linkStyleTruncated = false;
   for (const a of document.querySelectorAll('p a, li a, dd a, td a')) {
@@ -260,6 +293,7 @@ function domProbes(collectLinks) {
     const cs = getComputedStyle(a), ps = getComputedStyle(a.parentElement);
     const underline = cs.textDecorationLine.includes('underline') || parseFloat(cs.borderBottomWidth) > 0;
     if (underline || cs.color !== ps.color || cs.fontWeight !== ps.fontWeight) continue;
+    if (!showsText(a) || wholeHeading(a) || drawnAsButton(a)) continue;
     if (linkStyle.length >= 50) { linkStyleTruncated = true; break; }
     linkStyle.push({ selector: path(a), text: a.textContent.trim().slice(0, 40) });
   }
@@ -300,7 +334,10 @@ function domProbes(collectLinks) {
         return c.textContent.includes('*') || !/\b(is|are|es|son)\s+(required|obligatori|requerid)/i.test(c.textContent);
       }));
     const marked = mark.test(text || '') || captions.some((c) => c && visible(c) && mark.test(c.textContent));
-    required.push({ selector: path(f), name: f.name || f.id, label: (text || '').trim().slice(0, 60), marked });
+    // Controls hidden by CSS count too: a later step or a conditional field may well be optional.
+    const onlyField = !!f.form && [...f.form.elements].filter((c) => c.matches('select, textarea, input')
+      && !['hidden', 'submit', 'button', 'reset', 'image'].includes(c.type)).length === 1;
+    required.push({ selector: path(f), name: f.name || f.id, label: (text || '').trim().slice(0, 60), marked, only_field: onlyField });
   }
 
   const links = [];

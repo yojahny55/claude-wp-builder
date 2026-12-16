@@ -67,13 +67,16 @@ j "$d const a=P('desktop','/').dom.lineLength[0].longestLineChars,b=P('mobile','
   || fail "UX-006 line length not measured per viewport"
 j "$d const g=P('desktop','/').dom.actionGaps;if(g.length!==1||g[0].gapPx!==4){console.log(JSON.stringify(g));process.exit(1)}" \
   || fail "UX-009 did not find exactly the 4px pair"
-j "$d const l=P('desktop','/').dom.linkStyle;if(l.length!==1||l[0].text!=='a link that looks like text'){console.log(JSON.stringify(l));process.exit(1)}" \
-  || fail "UX-018 did not flag exactly the in-text link that looks like text (not the nav link, not the coloured one)"
+j "$d const l=P('desktop','/').dom.linkStyle;if(l.map(x=>x.text).sort().join('|')!=='Nothing painted|Painted like the page|a link that looks like text'){console.log(JSON.stringify(l));process.exit(1)}" \
+  || fail "UX-018 did not flag exactly the links that look like text (not the nav link, the coloured one, a whole title, an icon or a button)"
 j "$d if(P('desktop','/').dom.imageLinks.length!==1)process.exit(1)" || fail "UX-019 did not find the unnamed image link"
 j "$d const q=P('desktop','/').dom.required;const n=q.find(x=>x.name==='name'),e=q.find(x=>x.name==='email');if(!n||n.marked||!e||!e.marked)process.exit(1)" \
   || fail "UX-001 did not separate the marked and unmarked required fields"
 j "$d const q=P('desktop','/').dom.required,g=n=>q.find(x=>x.name===n);if(!g('cv')?.marked||!g('photo')?.marked||g('city')?.marked!==false||g('phone')?.marked!==false||g('zip')?.marked!==false||g('town')?.marked!==false){console.log(JSON.stringify(q));process.exit(1)}" \
   || fail "UX-001 missed a mark beside the label, or read an error message or a note elsewhere as one"
+j "$d const q=P('desktop','/').dom.required,g=n=>q.find(x=>x.name===n);if(g('news')?.only_field!==true||g('news').marked||g('name')?.only_field!==false||g('phone')?.only_field!==false){console.log(JSON.stringify(q));process.exit(1)}" \
+  || fail "UX-001 did not tell the only field of a form from one among others"
+grep -Fq 'only_field: true' "$a" || fail "$a does not say that the only field of a form is not a finding"
 j "$d const l=P('desktop','/').dom.lineLength;if(l.some(x=>/wide|li.card$/.test(x.selector))||l.filter(x=>/card/.test(x.selector)).length!==2){console.log(JSON.stringify(l));process.exit(1)}" \
   || fail "UX-006 measured a menu entry, or a card's columns as one line"
 j "$d const l=P('desktop','/').dom.lineLength.find(x=>/own-text/.test(x.selector));if(!(l?.longestLineChars>100)){console.log(JSON.stringify(l));process.exit(1)}" \

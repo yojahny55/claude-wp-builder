@@ -83,6 +83,12 @@ applied "$tmp/t/index.php" 'card--featured js-open-menu text-block menu-item'
 printf '?>\n<div class="card--<?php echo esc_attr( $mod ); ?>"></div>\n' >> "$tmp/t/index.php"
 expect_pass "non-utility and dynamic tokens"
 grep -Fq 'CANNOT VERIFY' "$tmp/out" || fail "a partly runtime-built token is not named as CANNOT VERIFY"
+# Every runtime part is named: a NUL left in the output makes grep treat the report as binary.
+fresh
+printf '?>\n<div class="card--<?php echo $a; ?><?php echo $b; ?>"></div>\n' >> "$tmp/t/index.php"
+expect_pass "a token with two runtime parts"
+grep -aFq '"card--<php><php>" is built at runtime' "$tmp/out" || fail "a token with two runtime parts is not named whole"
+[ "$(tr -d '\000' <"$tmp/out" | wc -c)" = "$(wc -c <"$tmp/out")" ] || fail "the report carries NUL bytes"
 
 # abspath: a missing guard and the unquoted (PHP 8 fatal) form both fail.
 fresh; printf '<?php\nreturn array();\n' > "$tmp/t/inc/seed/data.php"

@@ -395,7 +395,7 @@ if (rules.includes('classes')) {
             unverifiable++;
             // A whole-attribute `<?php echo … ?>` is counted; a token only partly built
             // at runtime (`card--<?php … ?>`) is named, since its literal half is a guess.
-            if (token !== DYN) console.log(`CANNOT VERIFY: ${where}: "${token.replace(DYN, '<php>')}" is built at runtime`);
+            if (token !== DYN) console.log(`CANNOT VERIFY: ${where}: "${token.replaceAll(DYN, '<php>')}" is built at runtime`);
             continue;
           }
           if (token.startsWith('js-') || !utilityShaped(token, tokens)) continue;
@@ -508,7 +508,7 @@ if (rules.includes('arbitrary')) {
     for (const { value, line } of classValues(sources.get(f))) {
       for (const token of value.split(/\s+/).filter(Boolean)) {
         if (token.includes(DYN) && dynInBrackets(token)) {
-          fail(`${rel(f)}:${line}: PHP inside the brackets of class token "${token.replace(DYN, '<php>')}": Tailwind reads the source, never the output, so it generates nothing, and a script reading el.style does not see it either. Put the value in style="--x:…" and read it with var(--x)`);
+          fail(`${rel(f)}:${line}: PHP inside the brackets of class token "${token.replaceAll(DYN, '<php>')}": Tailwind reads the source, never the output, so it generates nothing, and a script reading el.style does not see it either. Put the value in style="--x:…" and read it with var(--x)`);
         }
       }
     }
