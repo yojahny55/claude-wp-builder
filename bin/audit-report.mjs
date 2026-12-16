@@ -131,6 +131,7 @@ const STRINGS = {
     regressed: 'New since the previous run',
     carried: 'Still failing',
     notRemeasured: 'Not re-measured in this run (not counted as resolved)',
+    decidedCheck: 'Not counted as resolved: the ledger holds accepted entries of the same check under another resource',
     byCategory: 'By category',
     byPage: 'By page',
     category: 'Category',
@@ -186,6 +187,7 @@ const STRINGS = {
     regressed: 'Nuevos desde la ejecución anterior',
     carried: 'Siguen fallando',
     notRemeasured: 'Sin volver a medir en esta ejecución (no cuentan como resueltos)',
+    decidedCheck: 'No se cuentan como resueltos: el ledger tiene entradas aceptadas del mismo criterio con otro recurso',
     byCategory: 'Por categoría',
     byPage: 'Por página',
     category: 'Categoría',
@@ -445,6 +447,12 @@ function loadRun(path, { findingsOptional = false } = {}) {
 // every total. Findings that share a `root_cause` fold into the most severe one (the first on
 // a tie), which lists the others under `also_affects`. Findings with no root_cause pass through.
 function foldRootCauses(findings) {
+  // The ledger keeps one entry per identity, so a folded finding takes its own severity,
+  // evidence and count along: without them its entry was written with `evidence: null`.
+  const asFolded = (f) => ({
+    check: f.check, resource: f.resource || null, severity: f.severity,
+    ...(f.evidence ? { evidence: f.evidence } : {}), ...(f.count ? { count: f.count } : {}),
+  });
   const parents = new Map();
   const out = [];
   for (const finding of findings) {
@@ -457,11 +465,11 @@ function foldRootCauses(findings) {
       out.push(parent);
     } else if ((ownGet(SEVERITY_ORDER, finding.severity) ?? 99) < (ownGet(SEVERITY_ORDER, held.severity) ?? 99)) {
       // A more severe sibling becomes the parent; the old parent folds under it.
-      const parent = { ...finding, also_affects: [...(finding.also_affects || []), ...held.also_affects, { check: held.check, resource: held.resource || null }] };
+      const parent = { ...finding, also_affects: [...(finding.also_affects || []), ...held.also_affects, asFolded(held)] };
       parents.set(key, parent);
       out[out.indexOf(held)] = parent;
     } else {
-      held.also_affects.push({ check: finding.check, resource: finding.resource || null });
+      held.also_affects.push(asFolded(finding));
     }
   }
   return out;
@@ -1075,6 +1083,11 @@ function compare(findings, previous, scope = {}) {
   // A finding a human accepted may be left out of the run on purpose; that is not a fix.
   for (const id of scope.keep || []) now.add(id);
   const before = withFolded(previous.findings);
+  // An agent words a resource its own way, so a defect a human accepted can sit in the previous
+  // report under a name the ledger does not know. The agents leave accepted defects out of the
+  // run, so its absence here is a decision, not a fix: one report called an accepted contrast
+  // defect resolved while it was still on every page.
+  const decided = (finding) => scope.acceptedChecks?.has(finding.check) && !scope.ledgerIds?.has(identity(finding));
   return {
     date: previous.date,
     // A previous run that measured nothing is not one that found nothing, and the
@@ -1083,7 +1096,8 @@ function compare(findings, previous, scope = {}) {
     // A finding the previous run carried forward unmeasured is in its sidecar for the baseline,
     // not in its score: it was not found by that run.
     counts: counts(previous.findings.filter((finding) => !finding.not_remeasured && !finding.status)),
-    resolved: previous.findings.filter((finding) => !now.has(identity(finding)) && measuredNow(finding)),
+    resolved: previous.findings.filter((finding) => !now.has(identity(finding)) && measuredNow(finding) && !decided(finding)),
+    decided: previous.findings.filter((finding) => !now.has(identity(finding)) && measuredNow(finding) && decided(finding)),
     notMeasured: previous.findings.filter((finding) => !now.has(identity(finding)) && !measuredNow(finding)),
     added: findings.filter((finding) => !before.has(identity(finding))),
     carried: findings.filter((finding) => before.has(identity(finding))),
@@ -1156,8 +1170,8 @@ function renderMarkdown(model) {
     push(`**${t.previousRun}:** ${c.date} — ${scoreSentence(t, c.counts)}`
       + (c.unmeasured ? fill(t.previousUnmeasured, { unmeasured: c.unmeasured }) : ''));
     push();
-    for (const [label, list] of [[t.improved, c.resolved], [t.regressed, c.added], [t.carried, c.carried], [t.notRemeasured, c.notMeasured]]) {
-      if (list === c.notMeasured && !list.length) continue;
+    for (const [label, list] of [[t.improved, c.resolved], [t.regressed, c.added], [t.carried, c.carried], [t.notRemeasured, c.notMeasured], [t.decidedCheck, c.decided]]) {
+      if ((list === c.notMeasured || list === c.decided) && !list.length) continue;
       push(`- **${label}:** ${list.length}`);
       for (const finding of sortForPlan(list)) {
         push(`  - \`${mdCell(identity(finding))}\` — ${mdCell(finding.message)}`);
@@ -1522,7 +1536,7 @@ function renderHtml(model) {
     return `<p><b>${esc(t.previousRun)}:</b> ${esc(cmp.date)} — ${esc(
       scoreSentence(t, cmp.counts) + (cmp.unmeasured ? fill(t.previousUnmeasured, { unmeasured: cmp.unmeasured }) : ''),
     )}</p>
-<ul class="changes">${list(t.improved, cmp.resolved, 'ok')}${list(t.regressed, cmp.added, 'bad')}${list(t.carried, cmp.carried, 'mid')}${cmp.notMeasured.length ? list(t.notRemeasured, cmp.notMeasured, 'mid') : ''}</ul>`;
+<ul class="changes">${list(t.improved, cmp.resolved, 'ok')}${list(t.regressed, cmp.added, 'bad')}${list(t.carried, cmp.carried, 'mid')}${cmp.notMeasured.length ? list(t.notRemeasured, cmp.notMeasured, 'mid') : ''}${cmp.decided.length ? list(t.decidedCheck, cmp.decided, 'mid') : ''}</ul>`;
   };
 
   // The detail groups by category. Findings the run left without a category go into one
@@ -1828,7 +1842,9 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
     unmeasured,
     tier3Unmeasured: tier3Unmeasured(run),
     notes: [...baseNotes, ...extraNotes],
-    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(identity) }),
+    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(identity),
+      acceptedChecks: new Set(ledger.data.findings.filter((e) => e.status === 'accepted').map((e) => e.check)),
+      ledgerIds: new Set(ledger.data.findings.map(identity)) }),
   };
 
   const written = [];
