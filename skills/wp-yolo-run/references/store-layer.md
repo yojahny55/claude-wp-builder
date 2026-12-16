@@ -16,7 +16,7 @@ Run this item only when all three hold:
 
 - the demo has at least one `pages[role=store]` entry;
 - `.wp-create.json` has a `store` block —
-  `bash -c 'node "$1/bin/wp-config.mjs" get "$2" store.tier' _ "${CLAUDE_PLUGIN_ROOT}" '<project>'`
+  `bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" store.tier' _ "${CLAUDE_PLUGIN_ROOT}" '<project>'`
   exits `0`;
 - `.claude/CLAUDE.md` records `**Template:** tailwind`.
 

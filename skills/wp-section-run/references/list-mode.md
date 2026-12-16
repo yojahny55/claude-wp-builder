@@ -15,7 +15,7 @@ stop: no later step of the command runs.
 path when it was given. Any other argument is ignored.
 
 ```bash
-bash -c 'node "$1/bin/demo-sections.mjs" "$2" "${@:3}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/demo-sections.mjs" "${2}" "${@:3}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 ## What it prints

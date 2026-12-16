@@ -17,7 +17,7 @@ need_token commands/wp-seed.md '[--products <file>]'
 need_token commands/wp-seed.md '## Phase 2.5: Products (`--products` only)'
 need_token commands/wp-seed.md 'skills/wp-seed-run/references/products.md'
 need_token skills/wp-seed-run/references/parse-demo.md '**`--products <file>`**'
-need_token skills/wp-seed-run/references/products.md 'product-seed.php" "$2" "$3" dry-run'
+need_token skills/wp-seed-run/references/products.md 'product-seed.php" "${2}" "${3}" dry-run'
 need_token skills/wp-seed-run/references/products.md 'append `force` to the second call'
 need_token skills/wp-seed-run/references/products.md 'has no `store`
 block'

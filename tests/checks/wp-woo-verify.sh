@@ -18,8 +18,8 @@ php -l "$php" >/dev/null || fail "$php does not lint"
 
 # The command: gate, the call, the order's conditions, the report.
 need_token "$cmd" 'argument-hint: "[project-path] [--url <base-url>] [--order] [--read-only] [--tier catalog|store|full]"'
-need_token "$cmd" "bash -c 'node \"\$1/bin/wp-config.mjs\" validate \"\$2\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
-need_token "$cmd" "bash -c 'node \"\$1/bin/woo-verify.mjs\" \"\$2\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
+need_token "$cmd" "bash -c 'node \"\${1}/bin/wp-config.mjs\" validate \"\${2}\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
+need_token "$cmd" "bash -c 'node \"\${1}/bin/woo-verify.mjs\" \"\${2}\"' _ \"\${CLAUDE_PLUGIN_ROOT}\" '\${PROJECT_PATH}'"
 need_token "$cmd" 'No `store` block: stop'
 need_token "$cmd" 'Anything but `native`: stop'
 need_token "$cmd" '`--order` is refused, before anything runs and with nothing written, unless the site is

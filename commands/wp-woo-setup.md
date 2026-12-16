@@ -23,7 +23,7 @@ plugins each tier installs, and the ones left out, in
 `${PROJECT_PATH}` is not an environment variable the way `${CLAUDE_PLUGIN_ROOT}` beside it is: it is the WordPress project root, the directory holding `.wp-create.json`, and you substitute the real path yourself — the one the user named, or the working directory when they named none — because an empty argument makes the validator print its usage line and exit `1`, which the table below then reads as "stop and report". The path travels as a positional argument, never inside the `-c` string: write it in single quotes, and a path that holds a single quote gets each one written as `'\''`.
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" validate "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" validate "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 | Exit | Meaning | Do |
@@ -38,7 +38,7 @@ On exit 2, run the migration before continuing.
 Read the WP-CLI wrapper once and use it as `$WP` below:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" get "$2" wp_cli.wrapper' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" wp_cli.wrapper' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 **`--store-theme` on a recorded store goes straight to Step 6.6.** When `.wp-create.json`
@@ -57,7 +57,7 @@ WP-CLI in a container that mounts neither this plugin's scripts nor the host pro
 the recorded environment first:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" get "$2" environment.engine' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" environment.engine' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 Anything but `native`: stop here, before syncing anything, rather than failing later at
@@ -76,7 +76,7 @@ Copy the bundled `store-kit` in when the site has none or an older one — it ne
 and activate it:
 
 ```bash
-WP="$WP" bash -c 'bash "$1/bin/store-kit-sync.sh" "$2/wp-content/plugins" && $WP plugin activate store-kit' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+WP="$WP" bash -c 'bash "${1}/bin/store-kit-sync.sh" "${2}/wp-content/plugins" && $WP plugin activate store-kit' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 **On a Polylang site only** (`bash -c "$WP plugin is-active polylang"` succeeds), copy in and
@@ -86,7 +86,7 @@ language, and makes stored strings (gateways, shipping, attributes) translatable
 Languages > Translations:
 
 ```bash
-WP="$WP" bash -c 'bash "$1/bin/store-kit-sync.sh" "$2/wp-content/plugins" store-polylang && $WP plugin activate store-polylang' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+WP="$WP" bash -c 'bash "${1}/bin/store-kit-sync.sh" "${2}/wp-content/plugins" store-polylang && $WP plugin activate store-polylang' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 bash -c "$WP eval 'echo defined( \"PLL_WC_BRIDGE\" ) ? PLL_WC_BRIDGE : \"none\";'"
 ```
 
@@ -143,7 +143,7 @@ Then validate. An invalid block is fixed and validated again; the script never r
 block that does not validate:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" validate "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" validate "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 A store block adds a `Store tier` row to the generated block in `.claude/CLAUDE.md`, so on a
@@ -153,7 +153,7 @@ longer matches the manifest. Then, and only when `.claude/CLAUDE.md` already con
 validate again:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" render-context "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" render-context "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 A project with no generated block is left alone: no `.claude/CLAUDE.md` is created before
@@ -183,7 +183,7 @@ notice naming the now-stale constant.
 ## Step 5: Dry run first
 
 ```bash
-WP="$WP" bash -c '$WP eval-file "$1/skills/wp-woocommerce/scripts/woo-setup.php" "$2" dry-run' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+WP="$WP" bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/woo-setup.php" "${2}" dry-run' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 The flags are bare words — `dry-run`, `force` — because `wp eval-file` refuses a `--flag` it
@@ -193,7 +193,7 @@ the `plan:` summary. Continue on their go-ahead.
 ## Step 6: Apply
 
 ```bash
-WP="$WP" bash -c '$WP eval-file "$1/skills/wp-woocommerce/scripts/woo-setup.php" "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+WP="$WP" bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/woo-setup.php" "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 Append ` force` only when the operator passed `--force`. It takes back values the client
@@ -286,7 +286,7 @@ for f in store-theme.php store-cart.php; do
   sed -e "s/__prefix__/<prefix>/g" -e "s/__textdomain__/<slug>/g" \
     "${CLAUDE_PLUGIN_ROOT}/templates/store/$f" > "$tmp/$f"
 done
-head_of() { sed '/====== Section: Store demo ======/,$d' "$1"; }
+head_of() { sed '/====== Section: Store demo ======/,$d' "${1}"; }
 st="INSTALLED"
 if grep -q '__prefix__\|__textdomain__' "$tmp/store-theme.php" "$tmp/store-cart.php"; then st="UNSUBSTITUTED TOKENS"
 elif ! php -l "$tmp/store-theme.php" >/dev/null || ! php -l "$tmp/store-cart.php" >/dev/null; then st="PHP LINT FAILED"; fi

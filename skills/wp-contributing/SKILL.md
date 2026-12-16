@@ -76,7 +76,7 @@ assert the narrowest thing that would have caught it:
 # so commands/wp-section.md must actually define it — and define it as the trailing-flex
 # overlay the cinematic starter's front-page.php renders, not a standalone field group.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "${0}")/../.."
 fail() { echo "FAIL: $*"; exit 1; }
 
 grep -Fq -- '--hybrid' commands/wp-section.md || fail "wp-section.md does not parse --hybrid"

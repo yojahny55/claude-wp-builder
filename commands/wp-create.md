@@ -8,7 +8,7 @@ argument-hint: "--path=/var/www/html/my-project"
 
 Create a full local WordPress development environment: detect available tools, download WordPress, create the database, configure the web server, install plugins, and generate the `.wp-create.json` manifest. Supports native (Nginx/Apache/Caddy), Docker, DDEV, Lando, and wp-env environments.
 
-**`$WP` convention:** Throughout this command, `$WP` refers to the WP-CLI wrapper determined by the chosen environment. For native installs it is `wp --path=<path>`, for Docker it is `docker exec <container> wp --allow-root`, for DDEV it is `ddev wp`, for Lando it is `lando wp`, for wp-env it is `npx wp-env run cli wp`. Substitute the correct wrapper in every WP-CLI command below. Inside a `bash -c` call the wrapper is handed to the child shell as an environment variable, written out as a literal in the assignment and never inside the `-c` string (`WP='<wrapper>' bash -c '$WP … "$1"' _ '${PROJECT_PATH}'`; shell state does not persist between Bash calls, so `$WP` is not a real variable). The `-c` string stays fixed and single-quoted, and the path stays a positional argument. A wrapper that itself embeds the path (native: `wp --path=<path>`) is single-quoted like any other value, each `'` written as `'\''`, and the child shell splits it on whitespace, so a native path with spaces needs the `--path="$1"` form instead.
+**`$WP` convention:** Throughout this command, `$WP` refers to the WP-CLI wrapper determined by the chosen environment. For native installs it is `wp --path=<path>`, for Docker it is `docker exec <container> wp --allow-root`, for DDEV it is `ddev wp`, for Lando it is `lando wp`, for wp-env it is `npx wp-env run cli wp`. Substitute the correct wrapper in every WP-CLI command below. Inside a `bash -c` call the wrapper is handed to the child shell as an environment variable, written out as a literal in the assignment and never inside the `-c` string (`WP='<wrapper>' bash -c '$WP … "${1}"' _ '${PROJECT_PATH}'`; shell state does not persist between Bash calls, so `$WP` is not a real variable). The `-c` string stays fixed and single-quoted, and the path stays a positional argument. A wrapper that itself embeds the path (native: `wp --path=<path>`) is single-quoted like any other value, each `'` written as `'\''`, and the child shell splits it on whitespace, so a native path with spaces needs the `--path="${1}"` form instead.
 
 ---
 
@@ -72,7 +72,7 @@ Only offer environment types whose prerequisites are met. If only one viable opt
 ### 2a: Check for existing `wp-config.php` (Adopt Mode)
 
 ```bash
-bash -c 'test -f "$1/wp-config.php" && echo EXISTS || echo NOT_FOUND' _ '${PROJECT_PATH}'
+bash -c 'test -f "${1}/wp-config.php" && echo EXISTS || echo NOT_FOUND' _ '${PROJECT_PATH}'
 ```
 
 If `wp-config.php` exists at `PROJECT_PATH` and there is no `.wp-create.json`, enter **Adopt Mode** (see the full Adopt Mode section below). This skips WordPress download, database creation, config creation, and core install.
@@ -80,7 +80,7 @@ If `wp-config.php` exists at `PROJECT_PATH` and there is no `.wp-create.json`, e
 ### 2b: Check for existing `.wp-create.json`
 
 ```bash
-bash -c 'test -f "$1/.wp-create.json" && echo EXISTS || echo NOT_FOUND' _ '${PROJECT_PATH}'
+bash -c 'test -f "${1}/.wp-create.json" && echo EXISTS || echo NOT_FOUND' _ '${PROJECT_PATH}'
 ```
 
 If `.wp-create.json` already exists, see the **Existing `.wp-create.json` Handling** section below.
@@ -222,7 +222,7 @@ Execute all 14 steps in order. Each step validates its result before proceeding.
 ### Step 4.1: Create Directory Structure
 
 ```bash
-bash -c 'mkdir -p "$1/wp-content/themes" "$1/wp-content/plugins" "$1/wp-content/uploads"' _ '${PROJECT_PATH}'
+bash -c 'mkdir -p "${1}/wp-content/themes" "${1}/wp-content/plugins" "${1}/wp-content/uploads"' _ '${PROJECT_PATH}'
 ```
 
 **Validation:** Verify the directories exist.
@@ -230,7 +230,7 @@ bash -c 'mkdir -p "$1/wp-content/themes" "$1/wp-content/plugins" "$1/wp-content/
 ### Step 4.2: Download WordPress
 
 ```bash
-WP="$WP" bash -c '$WP core download --version=latest --path="$1"' _ '${PROJECT_PATH}'
+WP="$WP" bash -c '$WP core download --version=latest --path="${1}"' _ '${PROJECT_PATH}'
 ```
 
 For Docker environments where WP-CLI runs inside the container, download WordPress into the bind-mounted path or use the container's entrypoint to handle it.
@@ -299,25 +299,25 @@ Skip for Docker environments that use `localhost` or handle their own DNS (DDEV,
 **Docker (own templates):**
 
 ```bash
-bash -c 'cd "$1" && docker-compose up -d' _ '${PROJECT_PATH}'
+bash -c 'cd "${1}" && docker-compose up -d' _ '${PROJECT_PATH}'
 ```
 
 **DDEV:**
 
 ```bash
-bash -c 'cd "$1" && ddev start' _ '${PROJECT_PATH}'
+bash -c 'cd "${1}" && ddev start' _ '${PROJECT_PATH}'
 ```
 
 **Lando:**
 
 ```bash
-bash -c 'cd "$1" && lando start' _ '${PROJECT_PATH}'
+bash -c 'cd "${1}" && lando start' _ '${PROJECT_PATH}'
 ```
 
 **wp-env:**
 
 ```bash
-bash -c 'cd "$1" && npx wp-env start' _ '${PROJECT_PATH}'
+bash -c 'cd "${1}" && npx wp-env start' _ '${PROJECT_PATH}'
 ```
 
 **Native:**
@@ -569,7 +569,7 @@ Store profiles need native WP-CLI, so check that first. Read `environment.engine
 manifest just written:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" get "$2" environment.engine' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" environment.engine' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 On anything but `native`, do not run `/wp-woo-setup`, which would copy store-kit where

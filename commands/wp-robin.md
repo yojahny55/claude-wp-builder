@@ -23,7 +23,7 @@ so a user cannot reach it by typing its name. Skills inform; commands act. This 
 `${PROJECT_PATH}` is not an environment variable the way `${CLAUDE_PLUGIN_ROOT}` beside it is: it is the WordPress project root, the directory holding `.wp-create.json`, and you substitute the real path yourself — the one the user named, or the working directory when they named none — because an empty argument makes the validator print its usage line and exit `1`, which the table below then reads as "stop and report". The path travels as a positional argument, never inside the `-c` string: write it in single quotes, and a path that holds a single quote gets each one written as `'\''`.
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" validate "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" validate "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 | Exit | Meaning | Do |
@@ -92,7 +92,7 @@ Run the skill's bundled script. It is the implementation — do not inline its l
 With an explicit target root:
 
 ```bash
-bash -c 'WP_ROOT="$1" bash "${CLAUDE_PLUGIN_ROOT}/skills/wp-robin/scripts/robin-fix.sh"' _ "<wp-root>"
+bash -c 'WP_ROOT="${1}" bash "${CLAUDE_PLUGIN_ROOT}/skills/wp-robin/scripts/robin-fix.sh"' _ "<wp-root>"
 ```
 
 With auto-detection (no root resolved in Step 0), first confirm the current directory or an
@@ -102,7 +102,7 @@ confirmed, stop and ask for an explicit root; do not run the script.
 After confirmation, pass the confirmed target as `WP_ROOT` and run:
 
 ```bash
-bash -c 'WP_ROOT="$1" bash "${CLAUDE_PLUGIN_ROOT}/skills/wp-robin/scripts/robin-fix.sh"' _ "<confirmed-root>"
+bash -c 'WP_ROOT="${1}" bash "${CLAUDE_PLUGIN_ROOT}/skills/wp-robin/scripts/robin-fix.sh"' _ "<confirmed-root>"
 ```
 
 The script is long-running on a large Media Library. Let it finish and keep its full output —

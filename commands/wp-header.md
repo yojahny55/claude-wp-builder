@@ -16,7 +16,7 @@ overwrite that theme or generate one that does not belong. `${PROJECT_PATH}` is 
 root, the directory that holds the project manifest.
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" require-origin "$2"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" require-origin "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 Exit `0` continue. Exit `5` stop and print the message verbatim: `adopted site with a third-party theme:
@@ -36,7 +36,7 @@ If `.claude/CLAUDE.md` does not exist, tell the user to run `/wp-init` first.
 Read the store tier too; exit `1` means the site is not a store:
 
 ```bash
-bash -c 'node "$1/bin/wp-config.mjs" get "$2" store.tier' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
+bash -c 'node "${1}/bin/wp-config.mjs" get "${2}" store.tier' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
 On `store` or `full`, Step 4 hands the tier to `wp-template`, which puts the cart link in the

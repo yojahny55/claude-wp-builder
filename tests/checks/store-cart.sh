@@ -24,7 +24,7 @@ js_tpl=templates/store/store-cart.js
 
 need_token "$woo" '"store-cart.php:template-parts/header/store-cart.php" "store-cart.js:assets/js/store-cart.js"'
 need_token "$woo" 'renders nothing in catalog mode'
-need_token "$hdr" 'get "$2" store.tier'
+need_token "$hdr" 'get "${2}" store.tier'
 need_token "$hdr" 'store tier included'
 need_token "$tpl_dispatch" "get_template_part( 'template-parts/header/store-cart', null, array( 'link_class' => '…', 'count_class' => '…', 'icon' => '…' ) )"
 need_token "$tpl_dispatch" '**Never inside the menu the'

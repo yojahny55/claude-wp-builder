@@ -10,7 +10,7 @@ Overwrite is a full install, never Adopt Mode, even though `wp-config.php` is st
    ```bash
    TS=$(date -u +%Y%m%dT%H%M%SZ)
    (umask 077; mkdir -p ~/wp-create-backups && chmod 700 ~/wp-create-backups)
-   WP='<wrapper>' bash -c 'umask 077; $WP db export - > "$1"' _ ~/wp-create-backups/<slug>-$TS.sql
+   WP='<wrapper>' bash -c 'umask 077; $WP db export - > "${1}"' _ ~/wp-create-backups/<slug>-$TS.sql
    ```
    Also copy, with the same `$TS`, each environment file Step 4.3 will rewrite that exists today (`docker-compose.yml`, `docker/nginx.conf`, `.ddev/config.yaml`, `.lando.yml`, `.wp-env.json`; a `docker/nginx.conf` that is a directory Docker created is not a file to copy, and Step 4.3 deals with it): ports, volumes and extra services in it are the user's, it can hold database credentials, and 4.3 replaces it whole. Keep the copies private and name them by path, so `.ddev/config.yaml` cannot collide with another `config.yaml`: `(umask 077; cp -p .ddev/config.yaml ~/wp-create-backups/<slug>-$TS.ddev-config.yaml)`.
    Copy `wp-config.php` the same way, because step 6 recreates it from the stock template: its own `define()` lines (table prefix, `WP_HOME`/`WP_SITEURL`, cache, debug, Stripe keys read by `store-kit`, salts) exist nowhere else. It holds credentials, so it stays private too: `(umask 077; cp -p "${PROJECT_PATH}/wp-config.php" ~/wp-create-backups/<slug>-$TS.wp-config.php)`. If the copy fails, stop.

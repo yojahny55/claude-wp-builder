@@ -51,7 +51,7 @@ so the PR cannot arrive with the check or the doc row missing.
    project's `.claude/CLAUDE.md` for prefix, theme slug, languages, template and
    `i18n strategy`, and tells the user to run `/wp-init` first when it is missing.
 2. `tests/checks/<name>.sh` — a grep gate in the house style: a comment naming the contract it
-   protects, `set -euo pipefail`, `cd "$(dirname "$0")/../.."`, a `fail()` helper, assertions,
+   protects, `set -euo pipefail`, `cd "$(dirname "${0}")/../.."`, a `fail()` helper, assertions,
    `echo PASS`. Make it executable.
 3. A row in the README Commands Reference table (Command · Path · Required? · Description).
 4. An entry in `docs/commands.md`, and a step in `docs/workflows.md` if it belongs to a build

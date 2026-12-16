@@ -43,7 +43,7 @@ need_token "$cmd" 'skills/wp-section-run/references/behaviour.md` now and follow
 need_token "$cmd" 'under `--hybrid`, and on a'
 need_token "$beh" 'search scripts only:'
 need_token "$beh" '--exclude=*.min.js --exclude-dir=vendor'
-need_token "$beh" 'bin/demo-scripts.mjs" "$2" --match "$3"'
+need_token "$beh" 'bin/demo-scripts.mjs" "${2}" --match "${3}"'
 for f in "$cmd" "$beh"; do
   grep >/dev/null -c "sed -n '/<script" "$f" && fail "$f still extracts scripts by line range (prints markup after a one-line <script src>)"
 done
