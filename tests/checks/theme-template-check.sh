@@ -65,6 +65,10 @@ printf "<?php\ndefined( 'ABSPATH' ) || exit;\necho '<p class=\"mt-[77px]\">';\n"
 expect_pass "regular expressions and tests/ are not markup"
 printf "echo '<p class=\"mt-[78px]\">';\n" >>"$tmp/t/inc/regex.php"
 expect_fail "a real utility beside a pattern" '"mt-[78px]"'
+# calc() arithmetic looks like a quantifier (`)*`, `)+`) and is still a utility.
+fresh
+printf "<?php\ndefined( 'ABSPATH' ) || exit;\necho '<p class=\"w-[calc(var(--gap)*2)] mt-[79px]\">';\n" >"$tmp/t/inc/calc.php"
+expect_fail "a utility with calc() arithmetic" '"mt-[79px]"'
 
 # Noise stays out: BEM, js-* hooks, plain words, partly-dynamic tokens.
 fresh

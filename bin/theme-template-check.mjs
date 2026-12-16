@@ -342,7 +342,8 @@ function classValues(src) {
     for (const re of patterns) {
       for (const m of block.matchAll(re)) {
         let v = m[1];
-        if (REGEX.test(v)) continue;
+        // `w-[calc(var(--gap)*2)]` is a utility: its arithmetic is not a quantifier.
+        if (REGEX.test(v.replace(/-\[[^\s\]]*\b(?:calc|min|max|clamp|var)\([^\s\]]*\]/g, ''))) continue;
         const brk = v.search(/'|\{\$|\$/);
         if (brk !== -1) v = v.slice(0, brk) + DYN;
         out.push({ value: v, line: lineAt(src, start + m.index) });
