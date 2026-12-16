@@ -295,7 +295,10 @@ function domProbes(collectLinks) {
       .filter((c) => {
         // An error class on a wrapper of the field is its state after validation, not a message.
         const error = c.tagName !== 'LABEL' && c.closest('[role="alert"], [class*="error" i], [class*="invalid" i]');
-        return !error || error.contains(f);
+        if (error && !error.contains(f)) return false;
+        // "This field is required" is a sentence about the field; "CV (required)" is a mark.
+        return c.tagName === 'LABEL' || c.textContent.includes('*')
+          || !/\b(is|are|es|son)\s+(required|obligatori|requerid)/i.test(c.textContent);
       }));
     const marked = mark.test(text || '') || captions.some((c) => c && visible(c) && mark.test(c.textContent));
     required.push({ selector: path(f), name: f.name || f.id, label: (text || '').trim().slice(0, 60), marked });
