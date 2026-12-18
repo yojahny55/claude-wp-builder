@@ -75,7 +75,9 @@ const j=JSON.parse(require("fs").readFileSync("out/informe-2026-01-08.json"));
 if(j.findings.length!==7)process.exit(1)' || fail "the sidecar does not hold the 7 findings of this run"
 md=out/informe-2026-01-08.md
 section() { awk -v h="$1" 'index($0, "- **" h) == 1 {f=1; print; next} /^- \*\*|^## /{f=0} f' "$md"; }
-section 'Resolved since' | grep -Fq 'SEC-032:page:/old/' || fail "the report does not list the page that went away as resolved"
-section 'Resolved since' | grep -Fq 'SEC-021' && fail "the report lists SEC-021 as resolved"
-section 'New since' | grep -Fq 'New since the previous run:** 0' || fail "the report lists a defect as new that was in the previous run: $(section 'New since' | head -3)"
+res=$(section 'Resolved since')
+new=$(section 'New since')
+case "$res" in *'SEC-032:page:/old/'*) ;; *) fail "the report does not list the page that went away as resolved" ;; esac
+case "$res" in *SEC-021*) fail "the report lists SEC-021 as resolved" ;; esac
+case "$new" in *'New since the previous run:** 0'*) ;; *) fail "the report lists a defect as new that was in the previous run: $new" ;; esac
 echo PASS

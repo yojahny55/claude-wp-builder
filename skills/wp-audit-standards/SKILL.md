@@ -381,6 +381,15 @@ symlink-to-pid lock where `flock` is missing (macOS), and never sends unserializ
    WP_AUDIT_GATE_DIR=<gate dir> ${CLAUDE_PLUGIN_ROOT}/bin/prod-gate.sh [--delay 10] <host> -- <command> [args...]
    ```
 
+   **No request to the production host goes out any other way.** `curl https://<prod-host>/...`
+   typed directly, a `wget`, a one-off `node -e fetch(...)`, a "quick check" of one header:
+   all forbidden, because each is a request the gate neither serializes nor paces nor can stop
+   after a ban (one run's security agent sent a single ungated `curl` to production). Wrap it:
+   `prod-gate.sh [--delay 10] <prod-host> -- curl ...`. Where a command cannot be wrapped, guard
+   it: `prod-gate.sh --check-url <url> && curl <url>` exits `6` and sends nothing when the URL is the
+   production host (the manifest's `environments` role prod, `audit.last_answers.production_url`,
+   or the dispatch prompt's `WP_AUDIT_PROD_HOST`) and the call is not inside the gate.
+
    The gate runs one command at a time per host and waits 2 s between commands. Pass
    `--delay 10` before reconnaissance-shaped paths: readme, license, `?author=`, the users
    REST route, xmlrpc and login. A Lighthouse run or a Playwright launch is one gated
@@ -408,6 +417,7 @@ symlink-to-pid lock where `flock` is missing (macOS), and never sends unserializ
    | the command's own | the command ran | judge its output. A wrapped command can itself exit `4` or `5`: read stderr, the gate prints `BLOCKED:` or `busy for more than` before its own |
    | `4` | the host is marked blocked; nothing was sent | report the check `UNMEASURED: production blocked the audit`. Never retry — a retry against a ban extends the ban |
    | `5` | another agent held the host past `--wait` (300 s); nothing was sent | call again, at most twice more; after a third `5`, report the check `UNMEASURED: production gate busy` |
+   | `6` | `--check-url` only: the URL is the production host and the call is not inside the gate; nothing was sent | rerun the request through `prod-gate.sh <host> -- <command>` |
    | `1` | a usage error, or the gate could not create its lock in the state directory (stderr: `cannot create lock`); nothing was sent | fix the call or the gate directory |
 
 **A local site keeps its own limits, unchanged.** `prod-gate.sh` passes a development host

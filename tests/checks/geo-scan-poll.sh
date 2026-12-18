@@ -5,8 +5,8 @@
 # and says how many polls it made when it gives up. A server `error` event is not polled.
 # Tested by behavior with a fake curl and a fake sleep on PATH: is-agentic is never called.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
-fail() { echo "FAIL: $*"; exit 1; }
+. "$(dirname "$0")/../lib/assert.sh"
+cd "$(dirname "$0")/../.." || exit 1
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 fresh_ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -33,10 +33,10 @@ cat > "$tmp/sleep" <<'SHIM'
 echo "$1" >> "$SLEEPS"
 SHIM
 chmod +x "$tmp/curl" "$tmp/sleep"
-run() { # args... ; env is set by the caller; sets out, err, status
+run() { # env is set by the caller; sets out, err, status
   : > "$tmp/log"; : > "$tmp/sleeps"
   LOG="$tmp/log" SLEEPS="$tmp/sleeps" PATH="$tmp:$PATH" \
-    bash bin/geo-scan.sh example.com --start "$@" >"$tmp/out" 2>"$tmp/err" && status=0 || status=$?
+    bash bin/geo-scan.sh example.com --start >"$tmp/out" 2>"$tmp/err" && status=0 || status=$?
   out=$(cat "$tmp/out"); err=$(cat "$tmp/err")
 }
 

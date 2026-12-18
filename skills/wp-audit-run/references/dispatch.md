@@ -112,11 +112,13 @@ before any HTTP, and ${CLAUDE_PLUGIN_ROOT}/bin/link-sweep.mjs for the rest. Neve
 crawler of your own. The local site shares its database and web server with every other
 project on this machine.
 
-Production host: <the public URL live checks use, or "none">. Gate dir: <scratch>/prod-gate.
+Production host: <the public URL live checks use, or "none">. Gate dir: <scratch>/prod-gate. Export WP_AUDIT_PROD_HOST=<that host> for the guard below.
 Production runs fail2ban, CrowdSec and ModSecurity, and other audit agents are running beside
 you. Run every command that reaches the production host through the gate, with exactly the
 arguments you would have used otherwise:
   WP_AUDIT_GATE_DIR=<gate dir> ${CLAUDE_PLUGIN_ROOT}/bin/prod-gate.sh [--delay 10] <host> -- <command>
+Never send a request to that host any other way (no bare curl, wget or fetch, one-off checks included);
+`prod-gate.sh --check-url <url>` exits 6 when a URL is that host and the call is not gated.
 Use --delay 10 before readme, license, ?author=, the users REST route, xmlrpc or login.
 Run sweeps against it with --concurrency 1 --delay-ms 1000 --stop-on-block and a --budget of at least one
 second per link plus the timeout. Mark the host blocked on any of these:

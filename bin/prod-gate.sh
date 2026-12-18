@@ -38,10 +38,21 @@
 #   prod-gate.sh [--dir <state-dir>] [--delay <s>] [--wait <s>] [--prod] <url-or-host> -- <command> [args...]
 #   prod-gate.sh [--dir <state-dir>] --mark-blocked <url-or-host> "<reason>"
 #   prod-gate.sh [--dir <state-dir>] --status <url-or-host>
+#   prod-gate.sh [--site-root <dir>] [--prod-host <url-or-host>] --check-url <url>
 # State dir: --dir, else $WP_AUDIT_GATE_DIR, else ${TMPDIR:-/tmp}/wp-audit-gate. All the
 # agents of one run must share it; /wp-audit passes it in every dispatch prompt.
 #
+# --check-url sends nothing. It answers one question, "may this URL be requested bare?", and is
+# the guard for any request that is not wrapped: `prod-gate.sh --check-url "$url" && curl "$url"`.
+# The production host is the manifest's `environments` entry with role prod (read from
+# <site-root>/.wp-create.json, default the current directory; WP_CREATE_JSON overrides the
+# file), else `audit.last_answers.production_url`, plus every host in --prod-host or in
+# WP_AUDIT_PROD_HOST (comma separated). `www.` is ignored. Exit 0 for any other host and for a
+# development host; exit 0 for the production host only inside a gated command (the gate sets
+# WP_AUDIT_GATE_HELD to that host); otherwise exit 6, with the command to use on stderr.
+#
 # Exit: the wrapped command's own exit code, or
+#   6 = --check-url only: the URL is the production host and the call is not inside the gate
 #   4 = the host is marked blocked; nothing was sent (stderr says why)
 #   5 = another command held the host longer than --wait; nothing was sent
 #   1 = usage error, or the lock cannot be created in the state dir (stderr: cannot create lock)
@@ -54,6 +65,7 @@
 set -uo pipefail
 
 dir="${WP_AUDIT_GATE_DIR:-${TMPDIR:-/tmp}/wp-audit-gate}" delay=2 wait_max=300 mode=run force_prod=0
+site_root=. prod_hosts="${WP_AUDIT_PROD_HOST:-}"
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 needs a value" >&2; exit 1; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -63,11 +75,59 @@ while [ $# -gt 0 ]; do
     --prod) force_prod=1; shift ;;
     --mark-blocked) mode=mark; shift ;;
     --status) mode=status; shift ;;
+    --check-url) mode=check; shift ;;
+    --site-root) need "$@"; site_root="$2"; shift 2 ;;
+    --prod-host) need "$@"; prod_hosts="${prod_hosts:+$prod_hosts,}$2"; shift 2 ;;
     *) break ;;
   esac
 done
 # BSD date has no %N and prints a literal N; fall back to whole seconds there.
 now() { local t; t="$(date +%s.%N 2>/dev/null)"; case "$t" in ''|*N*) date +%s ;; *) printf '%s\n' "$t" ;; esac; }
+
+# --check-url: no lock, no state, nothing sent.
+if [ "$mode" = check ]; then
+  url="${1:-}"
+  [ -n "$url" ] || { echo "usage: prod-gate.sh [--site-root d] [--prod-host h] --check-url <url>" >&2; exit 1; }
+  # shellcheck source=lib/host-key.sh
+  . "$(dirname "$0")/lib/host-key.sh"
+  # shellcheck source=lib/local-host.sh
+  . "$(dirname "$0")/lib/local-host.sh"
+  url_host="$(host_key "$url")"
+  [ -n "$url_host" ] || { echo "cannot read a host from: $url" >&2; exit 1; }
+  url_host="${url_host#www.}"
+  if host_is_local "$url_host"; then echo "ok: $url_host is a development host"; exit 0; fi
+  manifest="${WP_CREATE_JSON:-$site_root/.wp-create.json}"
+  manifest_hosts=""
+  if [ -f "$manifest" ] && command -v node >/dev/null 2>&1; then
+    manifest_hosts="$(node - "$manifest" <<'NODE'
+const [file] = process.argv.slice(2);
+let m;
+try { m = JSON.parse(require('fs').readFileSync(file, 'utf8')); } catch (e) { console.error(`prod-gate: WARNING: ${file} is unreadable (${e.message}); the production host was not read from it`); process.exit(0); }
+const env = m.environments;
+const entries = Array.isArray(env) ? env : Object.entries(env || {}).map(([name, v]) => (typeof v === 'object' && v ? { name, ...v } : { name, url: v }));
+const hostOf = (v) => { try { return new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
+const hosts = entries.filter((e) => e && /^prod(uction)?$/i.test(String(e.role || ''))).flatMap((e) => [e.url, e.host, e.domain]);
+hosts.push(m.audit && m.audit.last_answers && m.audit.last_answers.production_url);
+console.log(hosts.filter(Boolean).map((v) => hostOf(String(v))).filter(Boolean).join(','));
+NODE
+)"
+  fi
+  held="$(host_key "${WP_AUDIT_GATE_HELD:-}")"; held="${held#www.}"
+  oldifs="$IFS"; IFS=','
+  for entry in $manifest_hosts $prod_hosts; do
+    IFS="$oldifs"
+    [ -n "$entry" ] || continue
+    ph="$(host_key "$entry")"; ph="${ph#www.}"
+    if [ "$ph" = "$url_host" ]; then
+      if [ "$held" = "$url_host" ]; then echo "ok: $url_host is the production host and this call is inside the gate"; exit 0; fi
+      echo "UNGATED: $url_host is the production host. Do not request it directly (curl https://$url_host/... is forbidden); run it through the gate: WP_AUDIT_GATE_DIR=<gate dir> prod-gate.sh [--delay 10] $url_host -- <command>. Nothing was sent." >&2
+      exit 6
+    fi
+  done
+  IFS="$oldifs"
+  echo "ok: $url_host is not the production host the manifest or WP_AUDIT_PROD_HOST names"
+  exit 0
+fi
 
 target="${1:-}"
 [ -n "$target" ] || { echo "usage: prod-gate.sh [--dir d] [--delay s] <host> -- <command...>" >&2; exit 1; }
