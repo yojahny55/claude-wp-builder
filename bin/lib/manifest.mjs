@@ -485,7 +485,8 @@ function validateAdopted(manifest) {
             }
             // A repo is an address, never a login: credentials in it would be committed.
             // Also `user:token@host/...` without a scheme, and a token passed as a query or fragment.
-            if (typeof e.repo === 'string' && (/^[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i.test(e.repo) || /^[^@\s/:]+:[^@\s/]+@/.test(e.repo) || /[?#]/.test(e.repo))) {
+            // `ssh://git@host/...` names a user, not a secret, and stays allowed.
+            if (typeof e.repo === 'string' && (/^(?!ssh:\/\/[^/\s:@]+@)[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i.test(e.repo) || /^[^@\s/:]+:[^@\s/]+@/.test(e.repo) || /[?#]/.test(e.repo))) {
               problems.push('code_scope.external repo must not embed credentials (scheme://user[:pass]@host, user:token@host, ?token=); use the scp form git@host:org/repo.git or a plain URL');
             }
           } else if (typeof e !== 'string') {

@@ -56,6 +56,9 @@ need_token "$tmp/detect.out" '--name=qa' "env-detect does not list the unnamed e
 [ "$(jq_ 'j.environments===undefined' <"$site/.wp-create.json")" = true ] || fail "a detect command wrote environments"
 
 # 3. Once recorded, the environment is no longer proposed; a token-looking word never appears.
+for url in 'https://u:p@stage.example.test' 'https://stage.example.test/?token=t'; do
+  if $cfg env-set "$site" --name=stage --role=staging --url="$url" >/dev/null 2>&1; then fail "env-set stored a url with a credential: $url"; fi
+done
 $cfg env-set "$site" --name=prod --role=prod --url=https://shop.example.test --sync=envsync --transport=https >/dev/null || fail "env-set failed"
 $cfg env-detect "$site" >"$tmp/detect2.out"
 if grep -F -e '--name=prod' "$tmp/detect2.out" >/dev/null; then fail "a recorded environment is proposed again"; fi

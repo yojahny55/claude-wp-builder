@@ -52,6 +52,8 @@ for repo in 'https://u:tok@example.test/org/own-b.git' 'u:tok@example.test/org/o
   if $cfg code-scope "$site" external wp-content/plugins/own-b --repo="$repo" >/dev/null 2>&1; then fail "a repo with credentials was accepted: $repo"; fi
 done
 [ "$(jq_ 'j.code_scope.external[1].repo' <"$site/.wp-create.json")" = git@example.test:org/own-b.git ] || fail "a refused repo replaced the stored one"
+$cfg code-scope "$site" external wp-content/plugins/own-b --repo=ssh://git@example.test/org/own-b.git >/dev/null 2>&1 || fail "ssh://git@ was refused as a credential"
+$cfg code-scope "$site" external wp-content/plugins/own-b --repo=git@example.test:org/own-b.git >/dev/null || fail "could not restore the scp repo"
 $cfg refresh "$site" >/dev/null || fail "refresh failed"
 [ "$(jq_ 'j.code_scope.external.length' <"$site/.wp-create.json")" = 2 ] || fail "refresh dropped the external list"
 $cfg adopt "$site" --replace >/dev/null || fail "re-adopt failed"
