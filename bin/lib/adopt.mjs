@@ -163,18 +163,21 @@ export function readEnvsyncEnvironments(wrapper) {
 // What to propose for each environment the sync tool knows and the manifest does not list
 // (by name or by url). The role comes from the plugin when it states one, else from an
 // unambiguous name; otherwise it is null and the operator is asked. Nothing is written here.
-export function proposeEnvironments(found, manifest) {
+export function proposeEnvironments(found, manifest, root = '<project>') {
   const known = Object.entries(manifest.environments ?? {});
   const sameUrl = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
   return found
     .filter((e) => !known.some(([n, v]) => n === e.name || (typeof v?.url === 'string' && sameUrl(v.url, e.url))))
     .map((e) => {
+      // Name and url come from the site's database: only a plain shape is ever turned into a
+      // command, and an unsafe one is counted, never echoed.
+      if (!/^[A-Za-z0-9._-]+$/.test(e.name) || !/^https?:\/\/[^\s;&|$`'"<>\\]+$/.test(e.url)) return { skipped: true };
       const named = /^(prod|production|live)$/i.test(e.name) ? 'prod' : /^stag(e|ing)$/i.test(e.name) ? 'staging' : null;
       const role = ['local', 'staging', 'prod'].includes(e.role) ? e.role : named;
       const transport = e.url.startsWith('http://') ? 'http' : 'https';
       return {
         name: e.name, url: e.url, role, transport,
-        command: `env-set <project> --name=${e.name} --role=${role ?? '<local|staging|prod>'} --url=${e.url} --sync=envsync --transport=${transport}${transport === 'http' ? ' --allow-http' : ''}`,
+        command: `env-set ${shellWord(root)} --name=${shellWord(e.name)} --role=${role ?? '<local|staging|prod>'} --url=${shellWord(e.url)} --sync=envsync --transport=${transport}${transport === 'http' ? ' --allow-http' : ''}`,
       };
     });
 }

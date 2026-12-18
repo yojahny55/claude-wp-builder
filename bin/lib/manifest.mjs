@@ -78,7 +78,7 @@ const CONTEXT_FIELDS = [
     scope: 'adopted',
     list: true,
     when: (m) => scopeExternal(m).length > 0,
-    render: (m) => scopeExternal(m).map((e) => `\`${e.path}\`${e.repo ? ` (repo: ${e.repo})` : ''}`).join(', '),
+    render: (m) => scopeExternal(m).map((e) => `\`${e.path}\`${e.repo ? ` (repo: ${String(e.repo).replace(/\s+/g, ' ').trim()})` : ''}`).join(', '),
   },
   {
     label: 'Stack',
@@ -479,7 +479,13 @@ function validateAdopted(manifest) {
               if (!['path', 'repo', 'install'].includes(k)) problems.push(`code_scope.external entry ${JSON.stringify(e.path)} has an unknown key: ${k}`);
             }
             for (const k of ['repo', 'install']) {
-              if (e[k] !== undefined && (typeof e[k] !== 'string' || e[k] === '')) problems.push(`code_scope.external ${k} must be a non-empty string, found ${JSON.stringify(e[k])}`);
+              if (e[k] === undefined) continue;
+              if (typeof e[k] !== 'string' || e[k] === '') problems.push(`code_scope.external ${k} must be a non-empty string, found ${JSON.stringify(e[k])}`);
+              else if (/[\r\n]/.test(e[k])) problems.push(`code_scope.external ${k} must be one line: it is rendered into the generated block`);
+            }
+            // A repo is an address, never a login: credentials in it would be committed.
+            if (typeof e.repo === 'string' && /^[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i.test(e.repo)) {
+              problems.push('code_scope.external repo must not embed credentials (scheme://user[:pass]@host); use the scp form git@host:org/repo.git or a plain URL');
             }
           } else if (typeof e !== 'string') {
             problems.push(`code_scope.external entries must be a path or an object with "path", found ${JSON.stringify(e)}`);

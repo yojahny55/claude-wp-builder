@@ -419,9 +419,11 @@ function parseFlags(cmd, argv, positionals = 0) {
 // environment is the operator's answer, and env-set records it. Returns the proposals.
 function reportEnvironments(manifest, probe, wrapper, root, out = say) {
   if (!envsyncActive(probe)) return [];
-  const proposals = proposeEnvironments(readEnvsyncEnvironments(wrapper), manifest);
+  const all = proposeEnvironments(readEnvsyncEnvironments(wrapper), manifest, root);
+  const proposals = all.filter((p) => !p.skipped);
+  if (all.length > proposals.length) out(`note: skipped ${all.length - proposals.length} IX WP EnvSync environment(s): unsafe value`);
   for (const p of proposals) {
-    out(`note: IX WP EnvSync lists environment "${p.name}" (${p.url}) that the manifest does not: ${p.role ? `looks like role ${p.role}` : 'role unknown, ask the operator'}; record it with \`wp-config.mjs ${p.command.replace('<project>', JSON.stringify(root).slice(1, -1))}\``);
+    out(`note: IX WP EnvSync lists environment "${p.name}" (${p.url}) that the manifest does not: ${p.role ? `looks like role ${p.role}` : 'role unknown, ask the operator'}; record it with \`wp-config.mjs ${p.command}\``);
   }
   return proposals;
 }
