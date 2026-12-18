@@ -27,7 +27,9 @@ cat >site/.wp-audit-findings.json <<'JSON'
 {"check":"SEC-033","resource":"wp-config.php","status":"accepted","severity":"INFO","accepted_reason":"decided"},
 {"check":"SEC-034","resource":"page:/contact","status":"accepted","severity":"INFO","accepted_reason":"decided"},
 {"check":"SEC-035","resource":"page:/a","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
-{"check":"SEC-036","resource":"site","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"}]}
+{"check":"SEC-036","resource":"site","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
+{"check":"SEC-037","resource":"a.btn","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
+{"check":"SEC-038","resource":"cdn.one.example","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"}]}
 JSON
 # What the previous audit's report held, so the report's own comparison is exercised too.
 cat >out-prev.json <<'JSON'
@@ -46,7 +48,9 @@ JSON
 R=$root/bin/audit-report.mjs
 node "$R" --run out-prev.json --site-root site --out out >/dev/null || fail "the previous run did not render"
 cat >agents/wp-audit-security.json <<'JSON'
-{"category":"security","checks_executed":["SEC-021","SEC-030","SEC-031","SEC-032","SEC-033","SEC-034","SEC-035","SEC-036"],"findings":[
+{"category":"security","checks_executed":["SEC-021","SEC-030","SEC-031","SEC-032","SEC-033","SEC-034","SEC-035","SEC-036","SEC-037","SEC-038"],"findings":[
+{"check":"SEC-037","resource":"p.lead","severity":"INFO","ownership":"setting","message":"m"},
+{"check":"SEC-038","resource":"cdn.two.example","severity":"INFO","ownership":"setting","message":"m"},
 {"check":"SEC-034","resource":"page:/about","severity":"INFO","ownership":"setting","message":"m"},
 {"check":"SEC-035","resource":"page:/b","severity":"INFO","ownership":"setting","message":"m"},
 {"check":"SEC-036","resource":"http://demo.example.test/","severity":"INFO","ownership":"setting","message":"m"},
@@ -73,7 +77,7 @@ st() { node -e 'const l=JSON.parse(require("fs").readFileSync("site/.wp-audit-fi
 [ "$(st SEC-032:page:/old/)" = resolved ] || fail "a page that is really gone no longer resolves"
 [ "$(st SEC-032:page:/stay/)" = still_failing ] || fail "SEC-032 page:/stay"
 [ "$(st SEC-033:wp-config.php)" = accepted ] || fail "an accepted entry moved"
-grep -Fq 'reconcile total: 2 new, 8 still failing, 0 reopened, 2 resolved' log.txt || fail "unexpected totals: $(grep 'reconcile total' log.txt)"
+grep -Fq 'reconcile total: 4 new, 8 still failing, 0 reopened, 4 resolved' log.txt || fail "unexpected totals: $(grep 'reconcile total' log.txt)"
 grep -Fq 'reconcile matched SEO-052:wp_options.blogname' log.txt || fail "the single-resource match is not printed"
 count=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("site/.wp-audit-findings.json")).findings.length)')
 [ "$(st SEC-034:page:/contact)" = accepted ] || fail "an accepted entry swallowed a new finding on another page"
@@ -81,11 +85,15 @@ count=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("site/.wp-aud
 [ "$(st SEC-035:page:/a)" = resolved ] || fail "a fixed page was not resolved because another page appeared"
 [ "$(st SEC-035:page:/b)" = new ] || fail "a new page was swallowed by the entry of another page"
 [ "$(st SEC-036:site)" = still_failing ] || fail "site vs the home URL no longer pairs"
-[ "$count" = 14 ] || fail "the ledger grew to $count entries (14 expected)"
+[ "$(st SEC-037:a.btn)" = resolved ] || fail "a fixed selector was paired with another selector: $(st SEC-037:a.btn)"
+[ "$(st SEC-037:p.lead)" = new ] || fail "a new selector was swallowed by another selector's entry"
+[ "$(st SEC-038:cdn.one.example)" = resolved ] || fail "a fixed host was paired with another host: $(st SEC-038:cdn.one.example)"
+[ "$(st SEC-038:cdn.two.example)" = new ] || fail "a new host was swallowed by another host's entry"
+[ "$count" = 18 ] || fail "the ledger grew to $count entries (18 expected)"
 # The report's own comparison: one resolved (the page that went away), nothing new.
 node -e '
 const j=JSON.parse(require("fs").readFileSync("out/informe-2026-01-08.json"));
-if(j.findings.length!==10)process.exit(1)' || fail "the sidecar does not hold the 10 findings of this run"
+if(j.findings.length!==12)process.exit(1)' || fail "the sidecar does not hold the 12 findings of this run"
 md=out/informe-2026-01-08.md
 section() { awk -v h="$1" 'index($0, "- **" h) == 1 {f=1; print; next} /^- \*\*|^## /{f=0} f' "$md"; }
 res=$(section 'Resolved since')
