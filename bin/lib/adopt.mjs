@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
-import { CURRENT_VERSION, STACK_KEYS, CODE_HOME_KINDS } from './manifest.mjs';
+import { CURRENT_VERSION, STACK_KEYS, CODE_HOME_KINDS, scopeExternal } from './manifest.mjs';
 
 // Active plugin slug (its directory, or the file for a single-file plugin) -> the name the
 // audit agents branch on. First match per concern wins, in this order, so a site running two
@@ -199,7 +199,8 @@ export function isPluginListDrift(line) {
 
 function scopePaths(manifest) {
   const s = manifest.code_scope ?? {};
-  return [...(Array.isArray(s.editable) ? s.editable : []), ...(Array.isArray(s.read_only) ? s.read_only : [])]
+  return [...(Array.isArray(s.editable) ? s.editable : []), ...(Array.isArray(s.read_only) ? s.read_only : []),
+    ...scopeExternal(manifest).map((e) => e.path)]
     .filter((x) => typeof x === 'string');
 }
 
@@ -223,9 +224,10 @@ export function refreshManifest(manifest, probe, root) {
   if (next.wordpress && probe.wp) next.wordpress.version = probe.wp;
   const pruned = [];
   if (next.code_scope) {
-    for (const list of ['editable', 'read_only']) {
+    for (const list of ['editable', 'read_only', 'external']) {
       if (!Array.isArray(next.code_scope[list])) continue;
-      next.code_scope[list] = next.code_scope[list].filter((x) => {
+      next.code_scope[list] = next.code_scope[list].filter((entry) => {
+        const x = entry !== null && typeof entry === 'object' ? entry.path : entry;
         const gone = typeof x === 'string' && x.startsWith('wp-content/plugins/') && !existsSync(join(root, x));
         if (gone) pruned.push(x);
         return !gone;
@@ -309,7 +311,7 @@ export function carryOver(old, manifest, root, flags = {}) {
     notes.push('project.industry');
   }
   const oldScope = old.code_scope ?? {};
-  const known = new Set([...(oldScope.editable ?? []), ...(oldScope.read_only ?? [])]);
+  const known = new Set([...(oldScope.editable ?? []), ...(oldScope.read_only ?? []), ...scopeExternal(old).map((e) => e.path)]);
   const live = (l) => (Array.isArray(l) ? l : []).filter((x) => existsSync(join(root, x)));
   const fresh = (l) => l.filter((x) => !known.has(x));
   const proposed = manifest.code_scope;
@@ -321,6 +323,19 @@ export function carryOver(old, manifest, root, flags = {}) {
   if (flags['read-only'] === undefined && Array.isArray(oldScope.read_only)) {
     kept.read_only = [...live(oldScope.read_only), ...fresh(proposed.read_only)];
     notes.push('code_scope.read_only');
+  }
+  // External code is an operator decision detection cannot make: it is kept whole (path, repo,
+  // install), and a path in it never also stays in the proposal's editable or read-only list.
+  const external = (Array.isArray(oldScope.external) ? oldScope.external : [])
+    .filter((e) => existsSync(join(root, typeof e === 'string' ? e : e?.path ?? '')));
+  if (external.length) {
+    const taken = new Set(external.map((e) => (typeof e === 'string' ? e : e.path)));
+    kept.external = external;
+    for (const list of ['editable', 'read_only']) {
+      const base = kept[list] ?? proposed[list];
+      kept[list] = base.filter((x) => !taken.has(x));
+    }
+    notes.push('code_scope.external');
   }
   manifest.code_scope = { ...proposed, ...kept };
   return notes;

@@ -70,14 +70,36 @@ const CONTEXT_FIELDS = [
   { label: 'Industry', paths: ['project.industry'], fallback: 'unknown', scope: 'adopted' },
   { label: 'Editable code', paths: ['code_scope.editable'], scope: 'adopted', list: true },
   { label: 'Read-only code', paths: ['code_scope.read_only'], scope: 'adopted', list: true },
+  // Own code kept in another repo: rendered only when the manifest lists some, so the block of
+  // an adopted site without any stays byte-identical.
+  {
+    label: 'External code',
+    paths: ['code_scope.external'],
+    scope: 'adopted',
+    list: true,
+    when: (m) => scopeExternal(m).length > 0,
+    render: (m) => scopeExternal(m).map((e) => `\`${e.path}\`${e.repo ? ` (repo: ${e.repo})` : ''}`).join(', '),
+  },
   {
     label: 'Stack',
     paths: ['stack'],
     scope: 'adopted',
     object: true,
-    render: (m) => STACK_KEYS.map((k) => `${k}=${at(m, `stack.${k}`) ?? 'none'}`).join(', '),
+    // A plugin kept deactivated on this machine only still owns its concern (stack_inactive_locally).
+    render: (m) => STACK_KEYS.map((k) => `${k}=${at(m, `stack.${k}`) ?? 'none'}${(m.stack_inactive_locally ?? []).includes(k) ? ' (inactive locally)' : ''}`).join(', '),
   },
 ];
+
+// code_scope.external: own code that is maintained in another repo and copied into the site
+// (a script or a zip). An entry is a path string or { path, repo?, install? }; both forms are
+// valid and every consumer reads them through this helper.
+export function scopeExternal(manifest) {
+  const list = manifest?.code_scope?.external;
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((e) => (typeof e === 'string' ? { path: e } : e))
+    .filter((e) => e && typeof e === 'object' && typeof e.path === 'string');
+}
 
 // `origin` absent means created: every manifest written before adoption existed came from
 // /wp-create, and reading absence any other way would re-scope every existing project.
@@ -90,7 +112,8 @@ export function isAdopted(manifest) {
 // A row names its scope as data, not as a function reference: identity comparison against
 // a predicate broke silently the moment someone inlined an equivalent arrow function.
 function contextFieldsFor(manifest) {
-  return CONTEXT_FIELDS.filter((f) => !f.scope
+  return CONTEXT_FIELDS.filter((f) => !f.when || f.when(manifest))
+    .filter((f) => !f.scope
     || (f.scope === 'adopted' && isAdopted(manifest))
     || (f.scope === 'store' && manifest?.store !== undefined));
 }
@@ -432,8 +455,27 @@ function validateAdopted(manifest) {
     problems.push('code_scope is required on an adopted site: an object with "editable" and "read_only" path arrays');
   } else {
     const seen = new Map();
-    for (const list of ['editable', 'read_only']) {
-      const paths = scope[list];
+    for (const list of ['editable', 'read_only', 'external']) {
+      if (list === 'external' && scope.external === undefined) continue;
+      if (list === 'external' && Array.isArray(scope.external)) {
+        // An entry is a path or { path, repo?, install? }: check the shape here, then the
+        // path goes through the same rules as the other lists.
+        for (const e of scope.external) {
+          if (e !== null && typeof e === 'object' && !Array.isArray(e)) {
+            for (const k of Object.keys(e)) {
+              if (!['path', 'repo', 'install'].includes(k)) problems.push(`code_scope.external entry ${JSON.stringify(e.path)} has an unknown key: ${k}`);
+            }
+            for (const k of ['repo', 'install']) {
+              if (e[k] !== undefined && (typeof e[k] !== 'string' || e[k] === '')) problems.push(`code_scope.external ${k} must be a non-empty string, found ${JSON.stringify(e[k])}`);
+            }
+          } else if (typeof e !== 'string') {
+            problems.push(`code_scope.external entries must be a path or an object with "path", found ${JSON.stringify(e)}`);
+          }
+        }
+      }
+      const paths = list === 'external' && Array.isArray(scope.external)
+        ? scope.external.map((e) => (e !== null && typeof e === 'object' && !Array.isArray(e) ? e.path : e))
+        : scope[list];
       if (!Array.isArray(paths)) {
         problems.push(`code_scope.${list} must be an array of paths relative to the WordPress root`);
         continue;
@@ -456,7 +498,7 @@ function validateAdopted(manifest) {
       problems.push('code_scope.editable is empty: an adopted site with no code of its own has nothing to audit or fix -- list at least the active theme or a plugin');
     }
     for (const key of Object.keys(scope)) {
-      if (key !== 'editable' && key !== 'read_only') problems.push(`code_scope has an unknown key: ${key}`);
+      if (!['editable', 'read_only', 'external'].includes(key)) problems.push(`code_scope has an unknown key: ${key}`);
     }
   }
   const stack = at(manifest, 'stack');

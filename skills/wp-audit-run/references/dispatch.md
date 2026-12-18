@@ -46,6 +46,7 @@ Project context:
 - Origin: <created|adopted>
 - Editable code: <code_scope.editable, or the theme path when created>
 - Read-only code: <code_scope.read_only, or "none" when created>
+- External code (own code kept in another repo): <code_scope.external with each repo, or "none">
 - Stack: <seo=… security=… fields=… multilingual=… builder=… cache=…, or "plugin defaults" when created>
 - Site type (commerce): <site.commerce value — woocommerce|none>
 - Store tier: <site.store_tier — catalog|store|full|unknown>
@@ -101,7 +102,8 @@ a finding; only "this plugin is off because it is a clone" is already accounted 
 On an adopted site, audit every path in both code lists instead of <theme_path>. A finding
 under a read-only path is always `Fix: manual`, `Owner: manual`, with a Method that works
 around the vendor file (an override in editable code, a filter, a report upstream) and never
-edits it. A check that reads one plugin's options is `N/A (stack: <name>)` when the stack
+edits it. A finding under `code_scope.external` is `Fix: manual`, `Owner: <repo>` and its Method
+is the change to make in that repo. A check that reads one plugin's options is `N/A (stack: <name>)` when the stack
 names a different plugin for that concern.
 
 Any check that requests many URLs of the site — links followed, heads rendered, pages

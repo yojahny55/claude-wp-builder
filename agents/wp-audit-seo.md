@@ -41,7 +41,7 @@ Read `origin` from `.wp-create.json`. When it is absent or `created`, skip this 
 When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 
 - **Scope is `code_scope`, not one theme.** Run the code checks over every path in
-  `code_scope.editable` **and** `code_scope.read_only`. Report file paths relative to the
+  `code_scope.editable`, `code_scope.read_only` **and** `code_scope.external` (when listed). Report file paths relative to the
   WordPress root, because two themes and several plugins cannot all be "relative to the
   theme root".
 - **Read-only code is reported, never fixed.** A finding under a `code_scope.read_only` path
@@ -49,6 +49,11 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
   override in the child theme, a filter from the site's own plugin, or a report to the
   vendor. It never edits the file, because an update overwrites it. In fix mode, never write
   under a read-only path.
+- **External code is reported against its repo, never fixed in the site copy.** A finding under a
+  `code_scope.external` path (own code maintained in another repo and copied in) is `Fix: manual`,
+  `Owner: <repo>` (the entry's `repo`, or `its own repo` when none is recorded), and its `Method`
+  names the change to make in that repo. The copy in the site is overwritten by the next install,
+  so in fix mode never write under an external path.
 - **The prefix is `project.prefix`**, and it applies to editable code only. Vendor code
   carries the vendor's prefix, and that is not a finding.
 - **The stack is the site's own.** `stack.*` names the plugin that owns each concern.
