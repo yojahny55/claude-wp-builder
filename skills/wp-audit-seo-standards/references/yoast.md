@@ -23,7 +23,7 @@ breadcrumbs, knowledge graph) and `wpseo_social` (Open Graph, social profiles).
 | SEO-032 | `wpseo_titles`: `noindex-tax-post_tag`; `disable-date` or `noindex-archive-wpseo`; `disable-author` or `noindex-author-wpseo` | each archive is disabled or noindexed |
 | SEO-033 | `wpseo_titles.breadcrumbs-enable`; the theme calls `yoast_breadcrumb()` (SEO-010 greps for it) | true |
 | SEO-034 | `wpseo_titles.stripcategorybase` | true when the site uses category archives |
-| SEO-052 | `wpseo_titles`: `website_name`, `alternate_website_name`, `company_name` | agree with `get_bloginfo('name')` and the served `og:site_name` / schema `WebSite.name` |
+| SEO-052 | `wpseo_titles`: `website_name`, `company_name`, `alternate_website_name` | the first two agree with `get_bloginfo('name')` and the served `og:site_name` / schema `WebSite.name`; `alternate_website_name` is empty or a different name, never the same one |
 | SEO-057 | `wpseo_titles`: `company_name`, `org-phone`, `org-email` | name, phone and email agree with the rendered JSON-LD and the footer. Yoast free stores no address, so its absence there is not by itself a finding; compare the address between the rendered HTML and the options page |
 
 ## Where to look when a served value is wrong
