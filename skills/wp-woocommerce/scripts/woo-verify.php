@@ -10,7 +10,7 @@
  *   The arguments are bare words: `wp eval-file` refuses a --flag it does not know.
  *
  *   facts           one JSON line: environment type, store pages and their paths, coming soon,
- *                   catalog mode, published products, a sample product, cash on delivery, the
+ *                   catalog mode, published products and their permalinks, a sample product, cash on delivery, the
  *                   orders on the store, and the new-order email's recipient.
  *   forget-session  deletes the WooCommerce session row of a Store API cart token, so a
  *                   verification leaves no cart behind.
@@ -76,6 +76,12 @@ function wooverify_facts() {
 	$recipient = is_array( $new_order ) && ! empty( $new_order['recipient'] ) ? $new_order['recipient'] : get_option( 'admin_email' );
 	list( $ours, $rest ) = wooverify_orders();
 	$published = wp_count_posts( 'product' );
+	// Permalinks of the published products: what a shop page's links are matched against. Capped,
+	// so a huge catalog does not bloat the line; the shop shows a page of them at most.
+	$urls = array();
+	foreach ( get_posts( array( 'post_type' => 'product', 'post_status' => 'publish', 'numberposts' => 5000, 'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC', 'suppress_filters' => true ) ) as $pid ) {
+		$urls[] = (string) get_permalink( $pid );
+	}
 	if ( ! function_exists( 'is_plugin_active' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 	}
@@ -92,6 +98,7 @@ function wooverify_facts() {
 				'myaccount' => wooverify_page( 'myaccount' ),
 			),
 			'products'     => isset( $published->publish ) ? (int) $published->publish : 0,
+			'product_urls' => $urls,
 			'sample'       => $sample,
 			'cod'          => is_array( $cod ) && isset( $cod['enabled'] ) && 'yes' === $cod['enabled'],
 			'turnstile'    => is_plugin_active( 'simple-cloudflare-turnstile/simple-cloudflare-turnstile.php' ) && '' !== (string) get_option( 'cfturnstile_woo_checkout', '' ),

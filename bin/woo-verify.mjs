@@ -8,7 +8,7 @@
  *   setup      woo-setup.php's dry run plans nothing: the store still matches its block
  *   page:*     the shop, cart, checkout and account pages answer 200 (a catalog's cart and
  *              checkout send the visitor to the shop instead)
- *   shop       the shop lists products, and there is at least one published product
+ *   shop       the shop page links to at least one published product (by permalink), and one is published
  *   cart       the Store API adds a product to a cart and removes it again (a catalog refuses
  *              the add); the cart's session row is deleted afterwards
  *   order      --order only: a cash-on-delivery order placed through the Store API, the
@@ -40,6 +40,7 @@ import https from 'node:https';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './lib/stdio-blocking.mjs';
+import { linkedProducts, loopMarkupIds } from './lib/shop-products.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SETUP = join(ROOT, 'skills/wp-woocommerce/scripts/woo-setup.php');
@@ -277,20 +278,22 @@ if (facts.coming_soon === 'yes') {
     else line('fail', `page:${name}`, `${r.status} ${r.url}${via}`);
   }
 
-  // The shop lists products: classic and block templates both print post_class() on each one.
+  // The shop lists products: a link on the page to the permalink of a published product. A custom
+  // theme prints its own cards, so WooCommerce's loop markup is only a fallback when WordPress
+  // gave no permalink list.
   if (facts.products < 1) {
     line('fail', 'shop', 'no published product -- /wp-seed --products creates a demo\'s products');
   } else if (!shopEnd) {
     line('fail', 'shop', 'the shop page did not answer 200');
+  } else if (Array.isArray(facts.product_urls) && facts.product_urls.length) {
+    const linked = linkedProducts(pages.shop.body, facts.product_urls, shopEnd);
+    if (linked.size) line('pass', 'shop', `${linked.size} product(s) linked on the shop page, ${facts.products} published`);
+    else line('fail', 'shop', `${facts.products} product(s) published, none linked on the shop page`);
   } else {
-    const ids = new Set();
-    for (const m of pages.shop.body.matchAll(/class="([^"]*)"/g)) {
-      const cls = ` ${m[1]} `;
-      const id = cls.match(/ post-(\d+) /);
-      if (id && cls.includes(' type-product ')) ids.add(id[1]);
-    }
-    if (ids.size) line('pass', 'shop', `${ids.size} product(s) on the shop page, ${facts.products} published`);
-    else line('fail', 'shop', `${facts.products} product(s) published, none on the shop page`);
+    const ids = loopMarkupIds(pages.shop.body);
+    const why = 'no product permalink list from WordPress; counted by WooCommerce loop markup, which a custom theme may not print';
+    if (ids.size) line('pass', 'shop', `${ids.size} product(s) on the shop page, ${facts.products} published (${why})`);
+    else line('fail', 'shop', `${facts.products} product(s) published, none on the shop page (${why})`);
   }
 }
 
