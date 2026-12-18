@@ -243,6 +243,14 @@ bash -c 'node "${1}/bin/wp-config.mjs" env-set "${2}" "${@:3}"' _ "${CLAUDE_PLUG
   --name=<name> --role=<local|staging|prod> --url=<url> --sync=envsync --transport=<http|https>
 ```
 
+`adopt`, `refresh` and `drift` also detect this themselves when `ix-wp-envsync` is active: they
+read its `ixes_envs` option inside the site's PHP, keep only each environment's name, url and
+stated role (its tokens never leave the site), and print a `note:` with the exact `env-set`
+command for every environment the manifest lacks (`adopt --dry-run --json` lists them in
+`environments_proposed`; `wp-config.mjs env-detect '${PROJECT_PATH}'` prints just that).
+Nothing is written until the operator confirms the role and runs it; an environment named
+`prod`, `production` or `live` is proposed as `prod`, any other needs an answer.
+
 Pass `--allow-http` only for an `http` environment the operator confirms on purpose. Ask the
 operator for any `role` the listing does not state, and never record a token: it goes in the
 gitignored `.wp-create.json` sibling `.wp-create.local.json` by hand (see `wp-environments`,

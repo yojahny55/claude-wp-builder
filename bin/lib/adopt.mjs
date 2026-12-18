@@ -143,6 +143,46 @@ export function runProbe(wrapper) {
   return parseProbeOutput(r.stdout, wrapper);
 }
 
+// The environments IX WP EnvSync knows, read from its `ixes_envs` option. The filter runs
+// inside the site's PHP and returns only a name, a url and a role the plugin itself states, so
+// the tokens that option also holds never reach this process, a log or the manifest. Read-only.
+const ENVSYNC_ENVS_PHP = "$o = get_option('ixes_envs'); $r = []; if (is_array($o)) { foreach ($o as $k => $e) { if (is_array($e) && !empty($e['url']) && is_string($e['url'])) { $r[] = ['name' => (string) (isset($e['name']) && is_string($e['name']) ? $e['name'] : $k), 'url' => $e['url'], 'role' => isset($e['role']) && is_string($e['role']) ? $e['role'] : null]; } } } echo '<<WPCB-ENVS>>' . wp_json_encode($r) . '<<END-WPCB-ENVS>>';";
+
+export function readEnvsyncEnvironments(wrapper) {
+  const [bin, ...args] = splitWords(wrapper);
+  const r = spawnSync(bin, [...args, 'eval', ENVSYNC_ENVS_PHP], { encoding: 'utf8', timeout: 60000 });
+  if (r.error || r.status !== 0) return [];
+  const m = /<<WPCB-ENVS>>([\s\S]*?)<<END-WPCB-ENVS>>/.exec(r.stdout);
+  if (!m) return [];
+  try {
+    const list = JSON.parse(m[1]);
+    return Array.isArray(list) ? list.filter((e) => typeof e?.name === 'string' && typeof e?.url === 'string') : [];
+  } catch { return []; }
+}
+
+// What to propose for each environment the sync tool knows and the manifest does not list
+// (by name or by url). The role comes from the plugin when it states one, else from an
+// unambiguous name; otherwise it is null and the operator is asked. Nothing is written here.
+export function proposeEnvironments(found, manifest) {
+  const known = Object.entries(manifest.environments ?? {});
+  const sameUrl = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+  return found
+    .filter((e) => !known.some(([n, v]) => n === e.name || (typeof v?.url === 'string' && sameUrl(v.url, e.url))))
+    .map((e) => {
+      const named = /^(prod|production|live)$/i.test(e.name) ? 'prod' : /^stag(e|ing)$/i.test(e.name) ? 'staging' : null;
+      const role = ['local', 'staging', 'prod'].includes(e.role) ? e.role : named;
+      const transport = e.url.startsWith('http://') ? 'http' : 'https';
+      return {
+        name: e.name, url: e.url, role, transport,
+        command: `env-set <project> --name=${e.name} --role=${role ?? '<local|staging|prod>'} --url=${e.url} --sync=envsync --transport=${transport}${transport === 'http' ? ' --allow-http' : ''}`,
+      };
+    });
+}
+
+export function envsyncActive(probe) {
+  return (probe.plugins ?? []).some((p) => p.slug === 'ix-wp-envsync' && p.active);
+}
+
 // A plugin that prints on boot (deprecation notices, a logger flushing at shutdown) puts text
 // before and after the probe's JSON, so the JSON travels between sentinels and only that
 // region is parsed. Output without sentinels (an older probe, a fake) falls back to its last

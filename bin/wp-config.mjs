@@ -26,6 +26,7 @@ import {
   detectWrapper, runProbe, buildManifest, isWordPressRoot, manifestDrift, isTransientWrapper,
   isPluginListDrift, isScaffoldManifest, carryOver, detectStack, refreshManifest, needsCodeHome, planCodeHome,
   themeModsSteps, CODE_HOME_KINDS, stackWithParked, STACK_SIGNATURES,
+  readEnvsyncEnvironments, proposeEnvironments, envsyncActive,
 } from './lib/adopt.mjs';
 
 // Every manifest write goes through here: the bytes land in a sibling temp file and are
@@ -414,6 +415,27 @@ function parseFlags(cmd, argv, positionals = 0) {
   return flags;
 }
 
+// Report what the sync tool knows and the manifest does not. Never writes: the role of an
+// environment is the operator's answer, and env-set records it. Returns the proposals.
+function reportEnvironments(manifest, probe, wrapper, root, out = say) {
+  if (!envsyncActive(probe)) return [];
+  const proposals = proposeEnvironments(readEnvsyncEnvironments(wrapper), manifest);
+  for (const p of proposals) {
+    out(`note: IX WP EnvSync lists environment "${p.name}" (${p.url}) that the manifest does not: ${p.role ? `looks like role ${p.role}` : 'role unknown, ask the operator'}; record it with \`wp-config.mjs ${p.command.replace('<project>', JSON.stringify(root).slice(1, -1))}\``);
+  }
+  return proposals;
+}
+
+function cmdEnvDetect(projectPath) {
+  const root = resolve(projectPath);
+  const { manifest } = loadManifest(root);
+  const wrapper = manifest.wp_cli?.wrapper || detectWrapper(root).wrapper;
+  const probed = runProbe(wrapper);
+  if (!probed.ok) { warn(`probe failed: ${probed.reason}`); process.exit(1); }
+  if (!envsyncActive(probed.probe)) { say('ok: IX WP EnvSync is not active on this site, no environments to detect'); return; }
+  if (!reportEnvironments(manifest, probed.probe, wrapper, root).length) say('ok: every environment IX WP EnvSync lists is already in the manifest');
+}
+
 function cmdAdopt(projectPath, flags) {
   jsonMode = Boolean(flags.json);
   const root = resolve(projectPath);
@@ -495,11 +517,14 @@ function cmdAdopt(projectPath, flags) {
   }
   const codeHomeNeeded = needsCodeHome(manifest);
   const problems = validateManifest(manifest);
+  const envNotes = [];
+  const environmentsProposed = reportEnvironments(manifest, probe, keepWrapper, root, (l) => envNotes.push(l));
 
   if (flags['dry-run']) {
     console.log(JSON.stringify({
       dry_run: true, manifest, reasons, prefix_source: prefixSource, conflicts, carried_over: carried, problems,
       code_home_needed: codeHomeNeeded,
+      environments_proposed: environmentsProposed,
       code_home_options: codeHomeNeeded ? CODE_HOME_KINDS.map((k) => planCodeHome(k, probe, root)) : [],
     }, null, 2));
     return;
@@ -517,6 +542,7 @@ function cmdAdopt(projectPath, flags) {
   writeAtomic(file, `${JSON.stringify(manifest, null, 2)}\n`);
   say(`ok: wrote ${file} (origin: adopted)`);
   for (const c of conflicts) say(`note: ${c}`);
+  for (const l of envNotes) say(l);
   if (carried.length) say(`note: kept from the previous manifest: ${carried.join(', ')}`);
   if (codeHomeNeeded) say('note: no editable code of the site\'s own: re-run adopt with --code-home=child-theme|site-plugin|mu-plugin (or `wp-config.mjs code-home`) once the operator chooses');
   cmdRenderContext(root);
@@ -541,6 +567,7 @@ function cmdDrift(projectPath) {
   const probed = runProbe(wrapper);
   if (!probed.ok) { warn(`probe failed: ${probed.reason}`); process.exit(1); }
   const lines = manifestDrift(manifest, probed.probe, root);
+  reportEnvironments(manifest, probed.probe, wrapper, root);
   if (!lines.length) { say('ok: the manifest matches the site'); return; }
   for (const l of lines) say(`drift: ${l}`);
   process.exit(4);
@@ -563,6 +590,7 @@ function cmdRefresh(projectPath) {
     process.exit(1);
   }
   const { next, pruned } = refreshManifest(manifest, probe, root);
+  reportEnvironments(next, probe, wrapper, root);
   const problems = validateManifest(next);
   if (problems.length) {
     for (const p of problems) warn(`invalid: ${p}`);
@@ -1065,6 +1093,7 @@ else if (cmd === 'get' && target && process.argv[4]) cmdGet(target, process.argv
 else if (cmd === 'validate-profile' && target) cmdValidateProfile(target);
 else if (cmd === 'drift' && target) cmdDrift(target);
 else if (cmd === 'refresh' && target) cmdRefresh(target);
+else if (cmd === 'env-detect' && target) cmdEnvDetect(target);
 // Flags are parsed before locked(): a malformed flag is a usage error (exit 1) whether or not
 // the project has a manifest yet.
 else if (cmd === 'keep-inactive' && target) {
@@ -1088,6 +1117,6 @@ else if (cmd === 'env-set' && target) {
 }
 else if (cmd === 'adopt' && target) cmdAdopt(target, parseFlags(cmd, process.argv.slice(4)));
 else {
-  warn('usage: wp-config.mjs <validate|migrate|render-context|get|set|validate-profile|adopt|drift|refresh|keep-inactive|remove-plugin|code-home|code-scope|gitignore-check|git-init|env-set|require-origin> <project-path> [key [value]|wp-version|adopt flags]');
+  warn('usage: wp-config.mjs <validate|migrate|render-context|get|set|validate-profile|adopt|drift|refresh|keep-inactive|remove-plugin|code-home|code-scope|env-detect|gitignore-check|git-init|env-set|require-origin> <project-path> [key [value]|wp-version|adopt flags]');
   process.exit(1);
 }
