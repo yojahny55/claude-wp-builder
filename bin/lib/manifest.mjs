@@ -484,8 +484,9 @@ function validateAdopted(manifest) {
               else if (/[\r\n]/.test(e[k])) problems.push(`code_scope.external ${k} must be one line: it is rendered into the generated block`);
             }
             // A repo is an address, never a login: credentials in it would be committed.
-            if (typeof e.repo === 'string' && /^[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i.test(e.repo)) {
-              problems.push('code_scope.external repo must not embed credentials (scheme://user[:pass]@host); use the scp form git@host:org/repo.git or a plain URL');
+            // Also `user:token@host/...` without a scheme, and a token passed as a query or fragment.
+            if (typeof e.repo === 'string' && (/^[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/i.test(e.repo) || /^[^@\s/:]+:[^@\s/]+@/.test(e.repo) || /[?#]/.test(e.repo))) {
+              problems.push('code_scope.external repo must not embed credentials (scheme://user[:pass]@host, user:token@host, ?token=); use the scp form git@host:org/repo.git or a plain URL');
             }
           } else if (typeof e !== 'string') {
             problems.push(`code_scope.external entries must be a path or an object with "path", found ${JSON.stringify(e)}`);

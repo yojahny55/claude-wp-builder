@@ -48,6 +48,10 @@ cp "$tmp/good.json" "$site/.wp-create.json"
 # code-scope refuses a missing path and a repo on another list; refresh and re-adoption keep external.
 if $cfg code-scope "$site" external wp-content/plugins/nope >/dev/null 2>&1; then fail "a missing path was accepted"; fi
 if $cfg code-scope "$site" editable wp-content/plugins/own-a --repo=x >/dev/null 2>&1; then fail "--repo accepted on editable"; fi
+for repo in 'https://u:tok@example.test/org/own-b.git' 'u:tok@example.test/org/own-b.git' 'https://example.test/org/own-b.git?token=tok'; do
+  if $cfg code-scope "$site" external wp-content/plugins/own-b --repo="$repo" >/dev/null 2>&1; then fail "a repo with credentials was accepted: $repo"; fi
+done
+[ "$(jq_ 'j.code_scope.external[1].repo' <"$site/.wp-create.json")" = git@example.test:org/own-b.git ] || fail "a refused repo replaced the stored one"
 $cfg refresh "$site" >/dev/null || fail "refresh failed"
 [ "$(jq_ 'j.code_scope.external.length' <"$site/.wp-create.json")" = 2 ] || fail "refresh dropped the external list"
 $cfg adopt "$site" --replace >/dev/null || fail "re-adopt failed"

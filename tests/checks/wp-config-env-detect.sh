@@ -24,7 +24,8 @@ case "\$*" in
       php -r 'function get_option(\$n){return [
         "prod"=>["name"=>"prod","url"=>"https://shop.example.test","token"=>"SECRETO-XYZ","password"=>"SECRETO-PW"],
         "qa"=>["name"=>"qa","url"=>"https://qa.example.test","secret"=>"SECRETO-XYZ"],
-        "bad"=>["name"=>"bad;touch x","url"=>"https://evil.example.test/;id","token"=>"SECRETO-XYZ"]];}
+        "bad"=>["name"=>"bad;touch x","url"=>"https://evil.example.test/;id","token"=>"SECRETO-XYZ"],
+        "basic"=>["name"=>"basic","url"=>"https://user:SECRETO-BA@stage.example.test"]];}
         function wp_json_encode(\$x){return json_encode(\$x);}
         '"\${@: -1}"
     else
@@ -42,7 +43,7 @@ out=$($cfg adopt "$site" --dry-run --json)
 [ "$(jq_ 'j.manifest.environments===undefined' <<<"$out")" = true ] || fail "adopt wrote environments without being asked"
 $cfg adopt "$site" >"$tmp/adopt.out" || fail "adopt failed"
 need_token "$tmp/adopt.out" '--name=prod --role=prod --url=https://shop.example.test' "adopt does not print the env-set command for prod"
-need_token "$tmp/adopt.out" 'skipped 1 IX WP EnvSync environment(s): unsafe value' "an unsafe environment was not reported as skipped"
+need_token "$tmp/adopt.out" 'skipped 2 IX WP EnvSync environment(s): unsafe value' "an unsafe environment was not reported as skipped"
 if grep -F -e 'touch' -e 'evil' "$tmp/adopt.out" >/dev/null; then fail "an unsafe environment value was echoed"; fi
 need_token "$tmp/adopt.out" 'role unknown' "adopt does not ask for the role of an unnamed environment"
 [ "$(jq_ 'j.environments===undefined' <"$site/.wp-create.json")" = true ] || fail "adopt wrote environments silently"

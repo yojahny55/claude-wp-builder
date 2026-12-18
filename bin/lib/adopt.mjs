@@ -170,8 +170,10 @@ export function proposeEnvironments(found, manifest, root = '<project>') {
     .filter((e) => !known.some(([n, v]) => n === e.name || (typeof v?.url === 'string' && sameUrl(v.url, e.url))))
     .map((e) => {
       // Name and url come from the site's database: only a plain shape is ever turned into a
-      // command, and an unsafe one is counted, never echoed.
-      if (!/^[A-Za-z0-9._-]+$/.test(e.name) || !/^https?:\/\/[^\s;&|$`'"<>\\]+$/.test(e.url)) return { skipped: true };
+      // command, and an unsafe one is counted, never echoed. A url with credentials, a query or a
+      // fragment (`https://user:pass@host`, `?token=`) is skipped too: it would be printed and
+      // then written into the manifest.
+      if (!/^[A-Za-z0-9._-]+$/.test(e.name) || !/^https?:\/\/[^\s;&|$`'"<>\\@?#]+$/.test(e.url)) return { skipped: true };
       const named = /^(prod|production|live)$/i.test(e.name) ? 'prod' : /^stag(e|ing)$/i.test(e.name) ? 'staging' : null;
       const role = ['local', 'staging', 'prod'].includes(e.role) ? e.role : named;
       const transport = e.url.startsWith('http://') ? 'http' : 'https';
@@ -385,7 +387,7 @@ export function carryOver(old, manifest, root, flags = {}) {
   // External code is an operator decision detection cannot make: it is kept whole (path, repo,
   // install), and a path in it never also stays in the proposal's editable or read-only list.
   const external = (Array.isArray(oldScope.external) ? oldScope.external : [])
-    .filter((e) => existsSync(join(root, typeof e === 'string' ? e : e?.path ?? '')));
+    .filter((e) => (typeof e === 'string' || typeof e?.path === 'string') && existsSync(join(root, typeof e === 'string' ? e : e.path)));
   if (external.length) {
     const taken = new Set(external.map((e) => (typeof e === 'string' ? e : e.path)));
     kept.external = external;

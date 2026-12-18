@@ -939,6 +939,10 @@ function cmdEnvSet(projectPath, flags) {
     warn('--url is required and must be an http(s) URL');
     process.exit(1);
   }
+  if (/^https?:\/\/[^/\s]*@/i.test(flags.url)) {
+    warn('--url must not carry credentials (user:pass@host): the manifest is committed');
+    process.exit(1);
+  }
   const env = { role: flags.role, url: flags.url };
   if (flags.server !== undefined) env.server = flags.server;
   if (flags['page-cache'] !== undefined) env.page_cache = flags['page-cache'];
