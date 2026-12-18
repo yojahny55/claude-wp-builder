@@ -20,6 +20,8 @@ stylesheets print after `store.css`; the body class is what lets a rule win with
 
 ## Shop (`store: shop`)
 
+These style WooCommerce's loop; whether a shop lists products is decided by links to published products' permalinks (`/wp-woo-verify`, STORE-003), as a custom theme prints its own cards.
+
 | Demo element | WooCommerce selector | Probe |
 |---|---|---|
 | page title | `.woocommerce-products-header__title` | html |

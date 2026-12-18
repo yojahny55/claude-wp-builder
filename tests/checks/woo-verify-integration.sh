@@ -93,7 +93,7 @@ stock() { q "\$p = wc_get_product( $PRODUCT ); echo \$p->get_stock_quantity(), '
 # --- A store as setup left it ----------------------------------------------------------------
 got=$(verify)
 for l in 'pass setup: plan: 0 to set' 'pass page:shop: 200' 'pass page:cart: 200' 'pass page:checkout: 200' 'pass page:myaccount: 200' \
-  'pass shop: 1 product(s) on the shop page, 1 published' 'pass cart: "Fixture Mug" added and removed through the Store API'; do
+  'pass shop: 1 product(s) linked on the shop page, 1 published' 'pass cart: "Fixture Mug" added and removed through the Store API'; do
   has "$got" "$l"
 done
 hasnt "$got" 'fail '

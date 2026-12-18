@@ -34,7 +34,7 @@ Before running anything, read:
 |---|---|---|---|
 | STORE-001 | The store still matches its `store` block: setup's dry run plans nothing | WARNING | setting |
 | STORE-002 | The shop, cart, checkout and account pages answer 200; a catalog's cart and checkout send the visitor to the shop | CRITICAL | setting |
-| STORE-003 | A product is published and the shop page lists one | CRITICAL | content |
+| STORE-003 | A product is published and the shop page links to one (a link to a published product's permalink, not WooCommerce loop markup) | CRITICAL | content |
 | STORE-004 | A Store API cart takes a product and gives it back; a catalog's refuses it | CRITICAL | setting |
 | STORE-005 | The terms and conditions page is published and says something (selling tiers) | WARNING | content |
 | STORE-006 | The privacy policy page is published and says something | WARNING | content |

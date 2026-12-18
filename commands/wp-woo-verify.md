@@ -69,7 +69,7 @@ and that the order is deleted afterwards.
 |---|---|
 | `setup` | `woo-setup.php dry-run` plans nothing: the store still matches its block. Its `client` and `degraded` lines are shown as `note` |
 | `page:shop`, `page:cart`, `page:checkout`, `page:myaccount` | the page answers 200 after same-site redirects; on a catalog, cart and checkout end at the shop |
-| `shop` | a product is published and the shop page lists one |
+| `shop` | a product is published and the shop page links to one: an anchor whose href is the permalink of a published product, whatever the theme prints around it (WordPress gives the permalink list, so a custom permalink base counts). Without that list it falls back to WooCommerce loop markup (`type-product`) and says so |
 | `cart` | a product goes into a cart and comes out again through the Store API; a catalog refuses it |
 | `order`, `email`, `cleanup` | `--order` only: the order is processing, its notes say the new-order email was sent, and it is gone with the product's stock and sales count back |
 
