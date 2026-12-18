@@ -554,6 +554,7 @@ commands — `/wp-robin`, `/wp-aos-animator`, and `/wp-s3` with `/wp-s3-media`. 
 | `wp-cinematic` | Cinematic scroll specialist — scene fields, template parts and scroll-engine wiring for the `__cinematic__` starter |
 | `wp-audit-security` · `wp-audit-seo` · `wp-audit-a11y` · `wp-audit-performance` · `wp-audit-practices` | The five `/wp-audit` judgment auditors — code scanning, structured data, WCAG 2.2 AA, Core Web Vitals, WordPress standards |
 | `wp-audit-aios` · `wp-audit-rankmath` | The two audit installers — All-in-One WP Security (haiku, mechanical WP-CLI config) and Rank Math (sonnet, because schema conflicts, title quality and the Polylang route are judgment) |
+| `wp-audit-yoast` | The audit configurator for a site that already runs Yoast SEO — sets its options and per-post meta by WP-CLI, installs nothing and never offers Rank Math |
 | `wp-audit-geo` | GEO / AI-agent-readiness auditor — maps the ORA check catalog to GEO codes, parses the rendered DOM and runs the is-agentic scan |
 | `wp-audit-ux` | Usability auditor — forms, navigation, links followed rather than inferred, hover and active states, rendered line length per breakpoint, logo and typography consistency across pages |
 | `wp-audit-store` | Store auditor (WooCommerce sites only) — setup drift, store pages, shop and cart from outside, policy pages, email sender, shipping, tax, product data, failed scheduled actions, order-table sync, launch state |

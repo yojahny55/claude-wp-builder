@@ -137,9 +137,10 @@ failed fix: revert it and report it. Additionally:
 - **Security fixes:** dispatch `wp-audit-aios` only when `stack.security` is `aios`. With
   another security plugin, its configuration findings stay `manual`. The wp-config
   constants and server rules below still apply, because they belong to no plugin.
-- **SEO fixes:** dispatch `wp-audit-rankmath` only when `stack.seo` is `rankmath`. With
-  another SEO plugin, its option findings are `manual`, and the method names that plugin's
-  setting.
+- **SEO fixes:** dispatch `wp-audit-rankmath` only when `stack.seo` is `rankmath`, and
+  `wp-audit-yoast` only when it is `yoast` (it configures the installed plugin and installs
+  nothing). With any other SEO plugin, its option findings are `manual`, and the method
+  names that plugin's setting.
 - **GEO fixes:** `wp-agentic-surfaces` writes `inc/agentic.php` into the active theme.
   Dispatch it only when the active theme's directory is in `code_scope.editable`. Otherwise
   the GEO findings stay `manual`.
@@ -153,7 +154,7 @@ code`: the runbook needs it to check the commit and the theme activation.
 
 **Security fixes:** Dispatch an agent with `subagent_type: wp-audit-aios` with the security level context and the list of security issues to fix. Also apply direct fixes where applicable (wp-config constants via `$WP config set`, recorded as `kind: wp-config`, and .htaccess hardening edits, recorded as `kind: server` under the nginx rule below).
 
-**SEO fixes:** Dispatch an agent with `subagent_type: wp-audit-rankmath` with the full project context and the list of SEO issues to fix. Also apply direct fixes where applicable (remove hardcoded meta tags, add `add_theme_support('title-tag')`).
+**SEO fixes:** Dispatch an agent with `subagent_type: wp-audit-rankmath` (`wp-audit-yoast` when `stack.seo` is `yoast`) with the full project context and the list of SEO issues to fix. Also apply direct fixes where applicable (remove hardcoded meta tags, add `add_theme_support('title-tag')`).
 
 **A11y fixes:** Dispatch the `wp-audit-a11y` agent again with fix instructions:
 ```

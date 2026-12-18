@@ -127,8 +127,9 @@ Its first import is `import './lib/stdio-blocking.mjs';`, which makes stdout and
   context, beside `docs/` and the manifest, and needs no prefix, languages or theme slug, so a
   missing file leaves it with less context, not blocked, and it has no `BLOCKED` return.
 - **The `wp-audit-*` prefix** means an agent dispatched by `/wp-audit`, and most of them only
-  read and report. Two do not: `wp-audit-aios` and `wp-audit-rankmath` install and configure
-  (plugin installs, options, post meta) and say so in their first lines. They keep the name
+  read and report. Three do not: `wp-audit-aios` and `wp-audit-rankmath` install and configure
+  (plugin installs, options, post meta), and `wp-audit-yoast` only configures an installed
+  plugin (options, post meta); each says so in its first lines. They keep the name
   because commands and users dispatch them by it; do not rename them.
 
 ### Frontmatter is the loader's contract

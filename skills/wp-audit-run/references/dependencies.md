@@ -45,7 +45,9 @@ Only show plugins relevant to the selected categories (don't prompt for Rank Mat
 **On an adopted site, the stack decides what is offered** (Step 2.2):
 
 - `stack.seo` names a plugin other than `rankmath`: do not list `seo-by-rank-math`. Print
-  `✓ SEO owned by <stack.seo> — Rank Math not offered` instead.
+  `✓ SEO owned by <stack.seo> — Rank Math not offered` instead. With `yoast` the SEO option
+  and meta checks run against Yoast (`skills/wp-audit-seo-standards/references/yoast.md`), not
+  only skipped, and `wp-audit-yoast` configures it.
 - `stack.security` names a plugin other than `aios`: do not list
   `all-in-one-wp-security-and-firewall`. Print the same kind of line.
 - `stack.fields` is `none`: do not list `secure-custom-fields`. A site with no field plugin
