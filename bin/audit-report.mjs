@@ -560,6 +560,76 @@ function identity(finding) {
   return finding.resource ? `${finding.check}:${finding.resource}` : finding.check;
 }
 
+// What the match between runs (the report's comparison, --reconcile, the accepted/fixed split)
+// keys on. `identity()` is the id a person types into --accept, so it stays exactly as the
+// ledger spells it; this one is the same id with the resource's spelling smoothed out, because
+// two agents, or one agent on two days, word the same resource differently: a URL with or
+// without its scheme and trailing slash, `page:/x/` and `page:/x`, the site's own URL and
+// `site`. Without it one defect read as resolved under the old spelling and new under the new.
+const SITE_HOSTS = new Set();
+
+function configureSiteHosts(siteRoot, run) {
+  SITE_HOSTS.clear();
+  const manifest = readManifest(siteRoot);
+  const add = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return;
+    const m = /^(?:https?:)?\/\/([^/?#\s]+)/i.exec(value.trim());
+    const host = (m ? m[1] : value.trim().split(/[/?#\s]/)[0]).toLowerCase();
+    if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) SITE_HOSTS.add(host);
+  };
+  add(manifest?.wordpress?.url);
+  add(manifest?.project?.domain);
+  add(manifest?.audit?.last_answers?.production_url);
+  add(run?.site);
+}
+
+function normalizeResource(resource) {
+  if (resource === null || resource === undefined) return '';
+  let value = String(resource).trim();
+  const url = /^https?:\/\/([^/?#\s,]+)(.*)$/i.exec(value);
+  if (url) {
+    const host = url[1].toLowerCase();
+    const rest = url[2].replace(/\/+$/, '');
+    value = SITE_HOSTS.has(host) && rest === '' ? 'site' : host + rest;
+  } else if (SITE_HOSTS.has(value.toLowerCase())) {
+    value = 'site';
+  } else if (!/:\/$/.test(value)) {
+    value = value.replace(/\/+$/, '');
+  }
+  return value;
+}
+
+function matchId(finding) {
+  const resource = normalizeResource(finding.resource);
+  return resource ? `${finding.check}:${resource}` : finding.check;
+}
+
+// A check that has exactly one entry on each side and spells its resource two ways is one
+// defect: `{ new id -> old id }`. A check with several entries on either side is ambiguous
+// (which page moved to which?), so it is left to match by identity alone. Anything that is
+// already on both sides under the same id is not a candidate either.
+function singleResourcePairs(oldItems, newItems) {
+  const group = (items) => {
+    const byCheck = new Map();
+    for (const item of items) {
+      if (!byCheck.has(item.check)) byCheck.set(item.check, new Set());
+      byCheck.get(item.check).add(matchId(item));
+    }
+    return byCheck;
+  };
+  const before = group(oldItems);
+  const now = group(newItems);
+  const pairs = new Map();
+  for (const [check, ids] of now) {
+    const old = before.get(check);
+    if (ids.size !== 1 || !old || old.size !== 1) continue;
+    const [fresh] = ids;
+    const [stale] = old;
+    if (fresh !== stale) pairs.set(fresh, stale);
+  }
+  return pairs;
+}
+
 // A measurement beats an inference. Both describe the same defect only when they agree on
 // the check AND the resource; a contrast failure measured on /contact and one found in a
 // stylesheet rule no audited page uses are two real findings, and the second is the one
@@ -883,8 +953,8 @@ function recordDecisions(opts, outDir) {
 // not hold), whatever the ledger says. A rerender has no fresh measurement, so the entry
 // stays set aside.
 function splitByDecision(findings, entries, fresh) {
-  const byId = new Map(entries.map((entry) => [identity(entry), entry]));
-  const present = new Set(findings.map(identity));
+  const byId = new Map(entries.map((entry) => [matchId(entry), entry]));
+  const present = new Set(findings.map(matchId));
   const decorate = (finding, entry) => ({
     ...finding,
     decision: entry.status === 'accepted'
@@ -895,7 +965,7 @@ function splitByDecision(findings, entries, fresh) {
   const accepted = [];
   const fixed = [];
   for (const finding of findings) {
-    const entry = byId.get(identity(finding));
+    const entry = byId.get(matchId(finding));
     if (entry?.status === 'accepted') accepted.push(decorate(finding, entry));
     else if (entry?.status === 'fixed_unverified' && !fresh) fixed.push(decorate(finding, entry));
     else {
@@ -907,7 +977,7 @@ function splitByDecision(findings, entries, fresh) {
   }
   // Decisions about findings this run does not carry still belong in the report.
   for (const entry of entries) {
-    if (present.has(identity(entry)) || !['accepted', 'fixed_unverified'].includes(entry.status)) continue;
+    if (present.has(matchId(entry)) || !['accepted', 'fixed_unverified'].includes(entry.status)) continue;
     const stub = {
       check: entry.check, resource: entry.resource || null, severity: entry.severity,
       message: entry.message || entry.evidence || entry.check,
@@ -1068,14 +1138,14 @@ function presence(findings, scope = {}) {
     // same set: re-reading 8 URLs once closed a finding about 106.
     if (!countedAgain(finding, scope.measurements)) return false;
     // Nor does it close one that folded URLs this run did not read: they travel with it.
-    if ((finding.also_affects || []).some((a) => !now.has(identity(a)) && !countedAgain({ ...a, count: finding.count }, scope.measurements))) return false;
+    if ((finding.also_affects || []).some((a) => !now.has(matchId(a)) && !countedAgain({ ...a, count: finding.count }, scope.measurements))) return false;
     if (coveredCategories.size && finding.category && !coveredCategories.has(String(finding.category).toLowerCase())) return false;
     return true;
   };
   return { now, measuredNow };
 }
 
-const withFolded = (list) => new Set(list.flatMap((f) => [identity(f), ...(f.also_affects || []).map((a) => identity(a))]));
+const withFolded = (list) => new Set(list.flatMap((f) => [matchId(f), ...(f.also_affects || []).map((a) => matchId(a))]));
 
 function compare(findings, previous, scope = {}) {
   if (!previous) return null;
@@ -1083,11 +1153,13 @@ function compare(findings, previous, scope = {}) {
   // A finding a human accepted may be left out of the run on purpose; that is not a fix.
   for (const id of scope.keep || []) now.add(id);
   const before = withFolded(previous.findings);
+  // One entry per side under two spellings is one defect: it is carried, not resolved and new.
+  for (const [fresh, stale] of singleResourcePairs(previous.findings, findings)) { now.add(stale); before.add(fresh); }
   // An agent words a resource its own way, so a defect a human accepted can sit in the previous
   // report under a name the ledger does not know. The agents leave accepted defects out of the
   // run, so its absence here is a decision, not a fix: one report called an accepted contrast
   // defect resolved while it was still on every page.
-  const decided = (finding) => scope.acceptedChecks?.has(finding.check) && !scope.ledgerIds?.has(identity(finding));
+  const decided = (finding) => scope.acceptedChecks?.has(finding.check) && !scope.ledgerIds?.has(matchId(finding));
   return {
     date: previous.date,
     // A previous run that measured nothing is not one that found nothing, and the
@@ -1096,11 +1168,11 @@ function compare(findings, previous, scope = {}) {
     // A finding the previous run carried forward unmeasured is in its sidecar for the baseline,
     // not in its score: it was not found by that run.
     counts: counts(previous.findings.filter((finding) => !finding.not_remeasured && !finding.status)),
-    resolved: previous.findings.filter((finding) => !now.has(identity(finding)) && measuredNow(finding) && !decided(finding)),
-    decided: previous.findings.filter((finding) => !now.has(identity(finding)) && measuredNow(finding) && decided(finding)),
-    notMeasured: previous.findings.filter((finding) => !now.has(identity(finding)) && !measuredNow(finding)),
-    added: findings.filter((finding) => !before.has(identity(finding))),
-    carried: findings.filter((finding) => before.has(identity(finding))),
+    resolved: previous.findings.filter((finding) => !now.has(matchId(finding)) && measuredNow(finding) && !decided(finding)),
+    decided: previous.findings.filter((finding) => !now.has(matchId(finding)) && measuredNow(finding) && decided(finding)),
+    notMeasured: previous.findings.filter((finding) => !now.has(matchId(finding)) && !measuredNow(finding)),
+    added: findings.filter((finding) => !before.has(matchId(finding))),
+    carried: findings.filter((finding) => before.has(matchId(finding))),
   };
 }
 
@@ -1752,17 +1824,29 @@ const toSidecarFinding = (finding) => ({
 // otherwise untouched. `accepted` is never moved. Prints one line per transition.
 function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
   const { measuredNow } = presence(folded, scope);
-  const categories = new Map([...(previous?.findings || []), ...folded].map((f) => [identity(f), f.category]));
+  const categories = new Map([...(previous?.findings || []), ...folded].map((f) => [matchId(f), f.category]));
   const at = nowIso();
-  const byId = new Map(ledger.data.findings.map((entry) => [identity(entry), entry]));
+  const byId = new Map(ledger.data.findings.map((entry) => [matchId(entry), entry]));
   const byCheck = {};
   const tally = { new: 0, still_failing: 0, resolved: 0, reopened: 0, untouched: 0 };
   const line = (verb, id, extra = '') => say(`audit-report: reconcile ${verb} ${id}${extra}`);
   // Every identity found, a folded finding's also_affects included, with the finding that carries it.
   const found = new Map();
   for (const f of folded) {
-    found.set(identity(f), f);
-    for (const a of f.also_affects || []) if (!found.has(identity(a))) found.set(identity(a), { ...a, severity: a.severity || f.severity, count: a.count || f.count });
+    found.set(matchId(f), f);
+    for (const a of f.also_affects || []) if (!found.has(matchId(a))) found.set(matchId(a), { ...a, severity: a.severity || f.severity, count: a.count || f.count });
+  }
+  // A check with one open entry in the ledger and one finding in this run is one defect even
+  // when the run words its resource differently: the entry keeps its identity (and its
+  // resource, so a `--accept check:resource` typed earlier still means what it did) and takes
+  // this run's evidence. Otherwise the entry would resolve and the finding be added as new.
+  const openEntries = ledger.data.findings.filter((entry) => entry.status !== 'resolved');
+  for (const [fresh, stale] of singleResourcePairs(openEntries, [...found.values()])) {
+    if (!byId.has(stale) || byId.has(fresh)) continue;
+    const f = found.get(fresh);
+    found.delete(fresh);
+    found.set(stale, f);
+    line('matched', identity(byId.get(stale)), ` (this run names the resource ${JSON.stringify(f.resource ?? null)}; the ledger keeps its own spelling)`);
   }
   for (const [id, f] of found) {
     const entry = byId.get(id);
@@ -1793,7 +1877,7 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
     else { tally.still_failing += 1; line('still_failing', id); }
   }
   for (const entry of ledger.data.findings) {
-    const id = identity(entry);
+    const id = matchId(entry);
     if (found.has(id)) continue;
     if (['accepted', 'resolved'].includes(entry.status)) { tally.untouched += 1; continue; }
     // Nothing proves a check ran unless the run lists `checks_executed`; without it only a
@@ -1842,9 +1926,9 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
     unmeasured,
     tier3Unmeasured: tier3Unmeasured(run),
     notes: [...baseNotes, ...extraNotes],
-    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(identity),
+    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(matchId),
       acceptedChecks: new Set(ledger.data.findings.filter((e) => e.status === 'accepted').map((e) => e.check)),
-      ledgerIds: new Set(ledger.data.findings.map(identity)) }),
+      ledgerIds: new Set(ledger.data.findings.map(matchId)) }),
   };
 
   const written = [];
@@ -1909,6 +1993,7 @@ function renderRun(opts) {
   const run = opts.merge.length
     ? mergeRuns(base, opts.merge.map(loadRun))
     : base;
+  configureSiteHosts(opts.siteRoot, run);
   const schemaProblems = aggregateAgents(run, opts.agents);
   const notes = [
     ...normalizeNotes(run.notes, 'the run file'),
@@ -1949,6 +2034,7 @@ function rerender(opts, outDir) {
   const latest = newestSidecar(outDir);
   if (!latest) die(1, `audit-report: --rerender found no informe-*.json in ${outDir} -- run an audit first, or pass --out`);
   const run = latest.data;
+  configureSiteHosts(opts.siteRoot, run);
   const live = run.findings.filter((finding) => !finding.not_remeasured).map((finding) => {
     const { status, ...rest } = finding; // set aside by an earlier render: the ledger decides again
     return rest;

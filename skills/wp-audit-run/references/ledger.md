@@ -38,6 +38,14 @@ every finding as resolved-and-new after any edit to the file. Prefer the record,
 or the element; fall back to `file:line` only where nothing more stable exists, and accept
 that those findings churn.
 
+Two runs may still word one resource differently (`site` once and a URL the next time,
+one option name and then another). `bin/audit-report.mjs` matches on a normalised resource
+(trimmed, scheme and trailing slash dropped, host lowercased, the site's own URL equal to
+`site`), and a check with **exactly one open ledger entry and exactly one finding in the run**
+is one defect whatever the resource says: the entry keeps its identity and its resource, takes
+the run's evidence, and `--reconcile` prints `matched`. A check with several entries is matched
+by identity only, because nothing says which page became which.
+
 ### Six statuses, and only one of them is a judgement
 
 | Status | Meaning |
