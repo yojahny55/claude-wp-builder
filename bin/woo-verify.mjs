@@ -288,6 +288,7 @@ if (facts.coming_soon === 'yes') {
   } else if (Array.isArray(facts.product_urls) && facts.product_urls.length) {
     const linked = linkedProducts(pages.shop.body, facts.product_urls, shopEnd);
     if (linked.size) line('pass', 'shop', `${linked.size} product(s) linked on the shop page, ${facts.products} published`);
+    else if (facts.product_urls_truncated) line('skip', 'shop', `none of the ${facts.product_urls.length} newest of ${facts.products} published products linked on the shop page; the list is capped, so check the shop by eye`);
     else line('fail', 'shop', `${facts.products} product(s) published, none linked on the shop page`);
   } else {
     const ids = loopMarkupIds(pages.shop.body);

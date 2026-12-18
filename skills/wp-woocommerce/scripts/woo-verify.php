@@ -77,11 +77,16 @@ function wooverify_facts() {
 	list( $ours, $rest ) = wooverify_orders();
 	$published = wp_count_posts( 'product' );
 	// Permalinks of the published products: what a shop page's links are matched against. Capped,
-	// so a huge catalog does not bloat the line; the shop shows a page of them at most.
-	$urls = array();
-	foreach ( get_posts( array( 'post_type' => 'product', 'post_status' => 'publish', 'numberposts' => 5000, 'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC', 'suppress_filters' => true ) ) as $pid ) {
-		$urls[] = (string) get_permalink( $pid );
+	// so a huge catalog does not bloat the line or run thousands of queries. The shop's own order
+	// (menu order, popularity, price...) is not reproducible here, so above the cap the list is
+	// marked truncated and a shop page with no match is not a failure.
+	$urls  = array();
+	$posts = get_posts( array( 'post_type' => 'product', 'post_status' => 'publish', 'numberposts' => 2000, 'orderby' => 'date', 'order' => 'DESC', 'suppress_filters' => true ) );
+	update_object_term_cache( wp_list_pluck( $posts, 'ID' ), 'product' );
+	foreach ( $posts as $post ) {
+		$urls[] = (string) get_permalink( $post );
 	}
+	$truncated = (int) $published->publish > count( $urls );
 	if ( ! function_exists( 'is_plugin_active' ) ) {
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
 	}
@@ -99,6 +104,7 @@ function wooverify_facts() {
 			),
 			'products'     => isset( $published->publish ) ? (int) $published->publish : 0,
 			'product_urls' => $urls,
+			'product_urls_truncated' => $truncated,
 			'sample'       => $sample,
 			'cod'          => is_array( $cod ) && isset( $cod['enabled'] ) && 'yes' === $cod['enabled'],
 			'turnstile'    => is_plugin_active( 'simple-cloudflare-turnstile/simple-cloudflare-turnstile.php' ) && '' !== (string) get_option( 'cfturnstile_woo_checkout', '' ),

@@ -22,6 +22,8 @@ need_token "$php" "'product_urls' => \$urls,"
 need_token commands/wp-woo-verify.md "an anchor whose href is the permalink of a published product"
 need_token agents/wp-audit-store.md "the shop page links to one"
 need_token skills/wp-woocommerce/references/store-selectors.md "links to published products' permalinks"
+need_token "$php" "'product_urls_truncated' => \$truncated,"
+need_token "$tool" "facts.product_urls_truncated) line('skip', 'shop'"
 
 # Behavior on a fixture: custom cards, a category-based permalink base, a plain ?p= one.
 out=$(node --input-type=module - "$lib" <<'JS'
