@@ -38,6 +38,17 @@ every finding as resolved-and-new after any edit to the file. Prefer the record,
 or the element; fall back to `file:line` only where nothing more stable exists, and accept
 that those findings churn.
 
+Two runs may still word one resource differently (`site` once and a URL the next time,
+one option name and then another). `bin/audit-report.mjs` matches on a normalised resource
+(trimmed, scheme and trailing slash dropped, host lowercased, the site's own URL equal to
+`site`), and a check with **exactly one open ledger entry and exactly one finding in the run**
+is one defect when both resources are site-scoped: `site` (the site's own URL included), an
+option-style id (`wp_options.blogname`, `option:wpseo_titles.website_name`) or none. The entry
+keeps its identity and resource, takes the run's evidence, and `--reconcile` prints `matched`.
+Page paths, non-root URLs, selectors and `file:line` never pair, whatever the counts, and an
+`accepted` entry is never a partner: a finding on another page is new, and a page that is gone
+resolves.
+
 ### Six statuses, and only one of them is a judgement
 
 | Status | Meaning |

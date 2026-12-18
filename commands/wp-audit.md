@@ -309,7 +309,7 @@ confirmed by Step 2.3 (`--host`, or `wordpress.url` when the site is not a local
 ${CLAUDE_PLUGIN_ROOT}/bin/geo-scan.sh <home-host> --start
 ```
 
-Use a Bash timeout of at least 150000 ms. The exit-code table in Step 9 ("GEO fixes") applies
+Use a Bash timeout of at least 400000 ms (a scan slower than the 85 s stream is polled for up to `GEO_SCAN_POLL_SECONDS`, default 240). The exit-code table in Step 9 ("GEO fixes") applies
 unchanged, and so does its rule that none of them is a pass. The returned score, or the reason
 there is none, fills the report's `Live scan:` line at Step 8 (`<score>`, `<score> (stale: scanned <date>)` for exit `4`, or `unavailable — challenged by a bot interstitial` for a `CHALLENGED` skip); it is never left `pending` by a
 run that skips Step 9. Step 9 runs the scan again only to report the before → after score.

@@ -332,11 +332,24 @@ export function normalizeReport(report, label = 'report') {
 
 // A directory of agent reports (*.json) or a single file; a file may hold one report or an
 // array of them (shards of one category). Returns [{ label, report }].
+// In a directory only the agents' result files count: `wp-audit-<agent>.json`, or
+// `wp-audit-<agent>-<shard>.json`. Agents also leave auxiliary JSON beside them (an
+// accessibility target list, a second copy of a report, measurement dumps); reading those as
+// reports made the normalizer reject them. Skipped names go to stderr, once, briefly.
+// A path that is one file is read whatever it is called.
+export const AGENT_REPORT_FILE = /^wp-audit-.+\.json$/;
+
 export function loadReports(path) {
   const files = [];
+  const skipped = [];
   const st = statSync(path);
   if (st.isDirectory()) {
-    for (const name of readdirSync(path).sort()) if (name.endsWith('.json') && name !== 'run-state.json') files.push(join(path, name));
+    for (const name of readdirSync(path).sort()) {
+      if (!name.endsWith('.json')) continue;
+      if (AGENT_REPORT_FILE.test(name)) files.push(join(path, name));
+      else skipped.push(name);
+    }
+    if (skipped.length) console.error(`audit-schema: ignored ${skipped.length} non-report JSON file(s) in ${path} (only wp-audit-*.json are agent reports; keep measurements in a measurements/ subdirectory): ${skipped.join(', ')}`);
   } else files.push(path);
   const out = [];
   for (const file of files) {

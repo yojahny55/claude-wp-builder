@@ -93,7 +93,7 @@ case "$*" in
 esac
 SHIM
 chmod +x "$geo_tmp/curl"
-geo_start() { STREAM="$1" PATH="$geo_tmp:$PATH" bash bin/geo-scan.sh example.com --start 2>/dev/null; }
+geo_start() { GEO_SCAN_POLL_SECONDS=0 STREAM="$1" PATH="$geo_tmp:$PATH" bash bin/geo-scan.sh example.com --start 2>/dev/null; }
 out=$(geo_start ': {"type": "scan_complete"}\ndata: {"type": "progress"}\n') && status=0 || status=$?
 [ "$status" -eq 2 ] && printf '%s' "$out" | grep >/dev/null -c 'did not complete' \
   || fail "geo-scan.sh --start must not read a completion event outside an SSE data: line"

@@ -67,7 +67,7 @@ rc=0; node "$cov" --results "$t/nope" >/dev/null 2>&1 || rc=$?
 
 # --- normalizer at aggregation -------------------------------------------------------------
 mkdir "$t/agents"
-cat > "$t/agents/a.json" <<'J'
+cat > "$t/agents/wp-audit-security.json" <<'J'
 {"category":"security","checks_executed":["SEC-001","SEC-002"],"findings":[
  {"code":"SEC-002","severity":"warn","owner":"Code","title":"SQL not prepared","resource":"inc/a.php:3","fix":"auto","method":"use prepare"},
  {"id":"SEC-001","status":"PASS"}]}
@@ -78,12 +78,12 @@ grep -Fq 'SEC-002' "$t/o/informe-2026-01-02.md" || fail "aliased finding missing
 node -e "const j=JSON.parse(require('fs').readFileSync('$t/o/informe-2026-01-02.json','utf8'));const f=j.findings[0];if(f.check!=='SEC-002'||f.ownership!=='code'||f.severity!=='WARNING')process.exit(1)" \
   || fail "aliases were not translated to the canonical keys"
 grep -Fq 'use prepare' "$t/o/informe-2026-01-02.md" || fail "method was lost when fix: auto was converted to auto_fixable"
-cat > "$t/agents/a.json" <<'J'
+cat > "$t/agents/wp-audit-security.json" <<'J'
 {"category":"security","findings":[{"check":"SEC-9999","severity":"WARNING","ownership":"code","message":"x"}]}
 J
 rc=0; node "$rep" --run "$t/run.json" --agents "$t/agents" --out "$t/o2" --format md >/dev/null 2>&1 || rc=$?
 [ "$rc" = 1 ] || fail "a finding with no catalog code was accepted"
-cat > "$t/agents/a.json" <<'J'
+cat > "$t/agents/wp-audit-security.json" <<'J'
 {"category":"security","passes":["SEC-002"],"findings":[{"check":"SEC-002","severity":"WARNING","ownership":"code","message":"x"}]}
 J
 rc=0; node "$rep" --run "$t/run.json" --agents "$t/agents" --out "$t/o2" --format md >/dev/null 2>&1 || rc=$?
@@ -107,5 +107,17 @@ WP_AUDITS_ROOT="$t/audits" node "$rep" --run "$t/empty.json" --site-root "$site"
 [ -f "$t/explicit/informe-2026-01-02.md" ] || fail "--out no longer wins over the audits root"
 (cd "$t" && node "$OLDPWD/$rep" --run empty.json --format md >/dev/null)
 [ -f "$t/.wp-audit/informe-2026-01-02.md" ] || fail "the .wp-audit default changed with no audits root set"
+
+# Auxiliary JSON beside the agents' result files is ignored, and named on stderr.
+mkdir -p "$t/mixed/measurements"
+mk "$t/mixed/wp-audit-security.json" "$n"
+echo '{"targets":[{"selector":"a"}]}' > "$t/mixed/a11y-target.json"
+echo '{"checks_executed":[]}' > "$t/mixed/store.json"
+echo '{"x":1}' > "$t/mixed/measurements/dump.json"
+rc=0; out=$(node "$cov" --results "$t/mixed" 2>"$t/mixed.err") || rc=$?
+[ "$rc" != 2 ] || fail "an auxiliary JSON in the agents dir still aborts the gate"
+grep -Fq 'a11y-target.json, store.json' "$t/mixed.err" || fail "skipped files were not named on stderr"
+rc=0; node "$rep" --run "$t/run.json" --agents "$t/mixed" --out "$t/o6" --format md >/dev/null 2>&1 || rc=$?
+[ "$rc" != 1 ] || fail "audit-report --agents rejected an agents dir with auxiliary JSON"
 
 echo PASS

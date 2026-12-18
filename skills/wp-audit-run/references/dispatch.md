@@ -112,11 +112,13 @@ before any HTTP, and ${CLAUDE_PLUGIN_ROOT}/bin/link-sweep.mjs for the rest. Neve
 crawler of your own. The local site shares its database and web server with every other
 project on this machine.
 
-Production host: <the public URL live checks use, or "none">. Gate dir: <scratch>/prod-gate.
+Production host: <the public URL live checks use, or "none">. Gate dir: <scratch>/prod-gate. Export WP_AUDIT_PROD_HOST=<that host> for the guard below.
 Production runs fail2ban, CrowdSec and ModSecurity, and other audit agents are running beside
 you. Run every command that reaches the production host through the gate, with exactly the
 arguments you would have used otherwise:
   WP_AUDIT_GATE_DIR=<gate dir> ${CLAUDE_PLUGIN_ROOT}/bin/prod-gate.sh [--delay 10] <host> -- <command>
+Never send a request to that host any other way (no bare curl, wget or fetch, one-off checks included);
+`prod-gate.sh --check-url <url>` exits 6 when a URL is that host and the call is not gated.
 Use --delay 10 before readme, license, ?author=, the users REST route, xmlrpc or login.
 Run sweeps against it with --concurrency 1 --delay-ms 1000 --stop-on-block and a --budget of at least one
 second per link plus the timeout. Mark the host blocked on any of these:
@@ -134,7 +136,7 @@ Read ${CLAUDE_PLUGIN_ROOT}/agents/<agent>.md before you start. When it differs f
 you were loaded with, the file on disk wins (a plugin updated since the session started keeps its
 old agents loaded until /reload-plugins); say in `notes` that it differed.
 
-Run every id on your Must-run list and report each one. Return the findings in the Report contract of skills/wp-audit-standards/SKILL.md, with exactly its key names (`check`, `ownership`, `auto_fixable`, ...), a `checks_executed` array of every id you ran (passes included), each id in one place only (a failing check is not also a pass). Write your full report to `<out>/agents/<agent>.md` (create `agents/` if missing) and return to the parent only the findings JSON plus a summary of fewer than 15 lines. Write the file for each finding in this format:
+Run every id on your Must-run list and report each one. Return the findings in the Report contract of skills/wp-audit-standards/SKILL.md, with exactly its key names (`check`, `ownership`, `auto_fixable`, ...), a `checks_executed` array of every id you ran (passes included), each id in one place only (a failing check is not also a pass). Write your full report to `<out>/agents/<agent>.md` (create `agents/` if missing); write auxiliary files (measurements, screenshots, helper JSON) under `<out>/agents/measurements/`, not in `agents/` itself and return to the parent only the findings JSON plus a summary of fewer than 15 lines. Write the file for each finding in this format:
 
 [<SEVERITY>] <CODE>: <message> (<file>:<line> if applicable)
   Resource: <the stable thing this is about — see the resource table in Step 7>
@@ -227,7 +229,7 @@ agent given no pages audits nothing while reporting cleanly.
 
 ## Reports on disk and the run state
 
-The parent never keeps an agent's full report in its context. The agent's full report goes to `<out>/agents/<agent>.md`, for example `<out>/agents/wp-audit-security.md`, and what comes back to the parent is the findings JSON and a summary of fewer than 15 lines. The parent writes the file itself from the returned text when the agent could not (an agent without write access), **as soon as that agent returns and before the Step 7 synthesis**. The returned findings JSON is also saved as `<out>/agents/<agent>.json` (a shard as `<agent>-<shard>.json`), because Step 6.8's `bin/audit-coverage.mjs --results <out>/agents` and Step 8.5's `bin/audit-report.mjs --agents <out>/agents` read that file, and nothing else. Synthesis reads the findings back from `agents/`, not from memory, so a `/clear` between Step 6 and Step 7 loses nothing.
+The parent never keeps an agent's full report in its context. The agent's full report goes to `<out>/agents/<agent>.md`, for example `<out>/agents/wp-audit-security.md`, and what comes back to the parent is the findings JSON and a summary of fewer than 15 lines. The parent writes the file itself from the returned text when the agent could not (an agent without write access), **as soon as that agent returns and before the Step 7 synthesis**. The returned findings JSON is also saved as `<out>/agents/<agent>.json` (a shard as `<agent>-<shard>.json`), because Step 6.8's `bin/audit-coverage.mjs --results <out>/agents` and Step 8.5's `bin/audit-report.mjs --agents <out>/agents` read that file, and nothing else: both tools read only `wp-audit-*.json` in that directory and skip every other `.json` (they name the skipped files on stderr). Anything else an agent produces, such as a target list for another agent, screenshot folders, raw measurement dumps or a second copy of a report, goes in `<out>/agents/measurements/`, never beside the result files. Synthesis reads the findings back from `agents/`, not from memory, so a `/clear` between Step 6 and Step 7 loses nothing.
 
 A returned JSON with a top-level `"blocked"` key (the agent could not read `.claude/CLAUDE.md` or another input) counts as 0 executed checks, so Step 6.8 point 4 sends its category's missing ids back once through `--list`, with the blocked reason quoted in that re-dispatch. A blocked reason is not an allowed blocker: if the agent comes back blocked again, `--final` still exits `1` and the report says `INCOMPLETE`, and the parent writes the agent and its `blocked` reason into the Step 6.8 point 5 summary, so the gap has a stated cause.
 

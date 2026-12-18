@@ -374,6 +374,14 @@ got an audit's IP banned. Use the same command, URL, headers and user agent as b
 gate changes the pace, not the measurement. When it exits `4`, report the check `UNMEASURED`
 and never retry. A local site is not gated.
 
+**Every** request to the production host goes through the gate, the one-off ones too: a header
+check, a `readme.html` or `?author=1` probe, a single `HEAD`. Forbidden, whatever the reason:
+`curl -sI https://<prod-host>/readme.html` typed directly. Required:
+`WP_AUDIT_GATE_DIR=<gate dir> ${CLAUDE_PLUGIN_ROOT}/bin/prod-gate.sh --delay 10 <prod-host> -- curl -sI https://<prod-host>/readme.html`.
+Before any request you are not sure is wrapped, run `prod-gate.sh --check-url <url>`: exit `6`
+means that URL is the production host and nothing may be sent bare. An ungated request to
+production in a past run is why this rule is here.
+
 1. **All plugin interaction via WP-CLI** — never edit PHP plugin files directly, use `$WP option`, `$WP config set`, or `$WP eval`
 2. **Tier 1 checks run always** — they require no WP-CLI and no runtime environment
 3. **Tier 2 checks require `$WP`** — skip entirely if `.wp-create.json` is missing or has no wrapper
