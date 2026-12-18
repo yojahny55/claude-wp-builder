@@ -20,6 +20,13 @@ so three assumptions made everywhere else are false here:
      line, `vendor notes: <slug> — <n> pattern hits (<codes>)`, with no fix and no weight in the
      headline or the totals. The same root cause reported under several codes is one hit.
 
+   - `code_scope.external` is the third category: the site's own plugins that are maintained in
+     another repo and copied into the site by a script or a zip. They are audited like the other
+     two lists, but a finding there is `Fix: manual` with `Owner: <repo>` (the entry's `repo`):
+     the fix belongs in that repo, and an edit to the site copy is lost at the next install. Each
+     entry is a path or `{ "path", "repo", "install" }`. Detection cannot know it; the operator
+     marks it with `wp-config.mjs code-scope '${PROJECT_PATH}' external <path> --repo=<repo>`.
+
    An update overwrites every file under a read-only path. A fix written there is lost at
    the next update and hides the defect until then.
 2. **The plugin stack was not chosen by this plugin.** `stack.seo`, `stack.security`,
@@ -27,6 +34,11 @@ so three assumptions made everywhere else are false here:
    already runs. `none` means nothing was detected.
    - Never offer to install a second plugin for a concern the site's stack already owns.
      Rank Math beside Yoast, or AIOS beside Wordfence, is a new defect, not a fix.
+   - `stack_inactive_locally` lists the keys whose plugin is kept deactivated on this machine on
+     purpose and active in production (a security plugin that is slow on a local copy). The
+     concern is owned: offer no second plugin and no install of that one, and mark its option
+     checks `N/A (config only: plugin inactive locally, measure on production)`. `refresh`
+     and `wp-config.mjs keep-inactive` record it.
    - Checks that read one plugin's options are `N/A (stack: <name>)` when that plugin is
      not the one in the stack. This covers Rank Math option checks on a Yoast site and AIOS
      configuration checks on a Wordfence site.
@@ -49,5 +61,6 @@ Print it before the tier detection, so the scope of the run is visible up front:
 === Adopted site ===
   Editable code   <path>, <path>, …
   Read-only code  <path>, <path>, …   (audited, reported, never edited)
+  External code   <path> (<repo>), …  (own code kept in another repo; audited, fixed there; only when listed)
   Stack           seo=<…> security=<…> fields=<…> multilingual=<…> builder=<…> cache=<…>
 ```

@@ -215,6 +215,14 @@ bash -c 'node "${1}/bin/wp-config.mjs" adopt "${2}" "${@:3}"' _ "${CLAUDE_PLUGIN
   --editable='<path>,<path>' --read-only='<path>,<path>' [--code-home=<kind>] --json
 ```
 
+**Own plugins kept in another repo.** A plugin the operator wrote but maintains in its own repo
+(installed into the site by a copy script or a zip) looks like editable code to detection, and
+editing the site copy is lost at the next install. Ask once whether any proposed-editable
+plugin is such a copy; for each yes run `wp-config.mjs code-scope '${PROJECT_PATH}' external
+<path> [--repo=<repo>] [--install=<how it reaches the site>]` after the adoption. Audits then
+report its findings as `Fix: manual`, `Owner: <repo>` and never edit it here. A re-adoption
+with `--replace` keeps the external list.
+
 It re-probes, validates and writes nothing if validation fails. On success it writes
 `.wp-create.json` and renders the generated block into `.claude/CLAUDE.md`. Everything the
 operator wrote in that file outside the markers is kept. Then confirm:
@@ -234,6 +242,14 @@ bash -c "$WP envsync env list"
 bash -c 'node "${1}/bin/wp-config.mjs" env-set "${2}" "${@:3}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}' \
   --name=<name> --role=<local|staging|prod> --url=<url> --sync=envsync --transport=<http|https>
 ```
+
+`adopt`, `refresh` and `drift` also detect this themselves when `ix-wp-envsync` is active: they
+read its `ixes_envs` option inside the site's PHP, keep only each environment's name, url and
+stated role (its tokens never leave the site), and print a `note:` with the exact `env-set`
+command for every environment the manifest lacks (`adopt --dry-run --json` lists them in
+`environments_proposed`; `wp-config.mjs env-detect '${PROJECT_PATH}'` prints just that).
+Nothing is written until the operator confirms the role and runs it; an environment named
+`prod`, `production` or `live` is proposed as `prod`, any other needs an answer.
 
 Pass `--allow-http` only for an `http` environment the operator confirms on purpose. Ask the
 operator for any `role` the listing does not state, and never record a token: it goes in the
@@ -377,8 +393,9 @@ ask for it in a separate step. Ask (AskUserQuestion, one round): the remote URL 
 | `origin: "adopted"` | `/wp-audit`, `/wp-debug`, `/wp-clone`, every builder | the site is registered, but no theme was scaffolded. The builders (`/wp-init`, `/wp-section`, `/wp-seed`, `/wp-yolo`, `/wp-header`, `/wp-footer`, `/wp-page`, `/wp-cpt`, `/wp-settings`, `/wp-tailwind-migrate`, `/wp-cinematic-init`, `/wp-cinematic-scene`, `/wp-cinematic-seed`) assume a starter theme, so each runs `wp-config.mjs require-origin` first and stops with exit `5`; `--force-adopted` overrides it on purpose |
 | `code_scope.editable` | `/wp-audit` agents and fix phase | the only paths a fix may edit |
 | `code_scope.read_only` | `/wp-audit` agents | audited and reported with `Fix: manual`, `Owner: manual`. Never edited |
+| `code_scope.external` | `/wp-audit` agents and fix phase | own plugins maintained in another repo and copied into the site: audited and reported with `Fix: manual`, `Owner: <repo>`; never edited in the site copy. Optional; entries are a path or `{ path, repo, install }`. Detection cannot know it: the operator marks one with `wp-config.mjs code-scope '${PROJECT_PATH}' external <path> [--repo=<repo>] [--install=<how>]` (`editable` or `read_only` moves it back, `--unset` drops it) |
 | `code_home` | `/wp-audit` fix phase | where hook-based fixes are written when the site has no editable theme or plugin of its own; read with `wp-config.mjs get code_home.kind` and `get code_home.path` |
-| `plugins.intentionally_inactive` | `wp-config.mjs drift` and `refresh` | plugins kept deactivated on purpose (a security plugin turned off on a local copy only): not drift, kept in `plugins.installed` and in `stack`. Record with `wp-config.mjs keep-inactive '${PROJECT_PATH}' <slug>` (`--unset` to undo) |
+| `plugins.intentionally_inactive` | `wp-config.mjs drift` and `refresh` | plugins kept deactivated on purpose (a security plugin turned off on a local copy only): not drift, kept in `plugins.installed` and in `stack` (a known stack plugin there also puts its key in `stack_inactive_locally`, so audits treat it as owned but inactive here). Record with `wp-config.mjs keep-inactive '${PROJECT_PATH}' <slug>` (`--unset` to undo) |
 | `git_publish` | `/wp-adopt` Step 6 | remote, branches and included paths of an earlier publish, reused by the next one; absent unless the operator opted in |
 | `stack.*` | `/wp-audit` Steps 4, 5, 6 and 9 | no offer to install Rank Math or AIOS when another plugin owns SEO or security |
 | `i18n strategy: none` | `/wp-audit` Step 2.5c | recorded as detected, not asked. `stack.multilingual` names the plugin |

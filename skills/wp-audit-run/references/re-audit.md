@@ -51,6 +51,11 @@ Reuse is never silent:
 - A stored production URL is only reused through this prompt, shown in full. If it differs
   from the host the manifest or `--host` now names, or the manifest's `environments` no
   longer lists it, do not offer A or B: say the stored URL is stale and use C.
+- **A stored `clone_only: true` is invalidated when `environments` has a `role: "prod"` entry.**
+  The answer was given before the site had a recorded production (or went live since), so
+  "no production URL" is stale: do not offer A or B, say so in one line, and use C with that
+  entry's `url` offered as the production URL to confirm. The same holds for a stored
+  `production_url: null`. Step 6.5 then measures production instead of reusing a clone-only run.
 - If `answered` is older than 30 days, or `audit.last_answers` fails validation or is
   absent, do not offer reuse: ask the Step 1 questions. Mention why in one line.
 - Answers about installing plugins (Step 4), the security level (Step 5) and the adoption

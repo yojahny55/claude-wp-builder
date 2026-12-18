@@ -38,7 +38,7 @@ Read `origin` from `.wp-create.json`. When it is absent or `created`, skip this 
 When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 
 - **Scope is `code_scope`, not one theme.** Run the code checks over every path in
-  `code_scope.editable` **and** `code_scope.read_only`. Report file paths relative to the
+  `code_scope.editable`, `code_scope.read_only` **and** `code_scope.external` (when listed). Report file paths relative to the
   WordPress root, because two themes and several plugins cannot all be "relative to the
   theme root".
 - **Read-only code is reported, never fixed.** A finding under a `code_scope.read_only` path
@@ -46,6 +46,11 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
   override in the child theme, a filter from the site's own plugin, or a report to the
   vendor. It never edits the file, because an update overwrites it. In fix mode, never write
   under a read-only path.
+- **External code is reported against its repo, never fixed in the site copy.** A finding under a
+  `code_scope.external` path (own code maintained in another repo and copied in) is `Fix: manual`,
+  `Owner: <repo>` (the entry's `repo`, or `its own repo` when none is recorded), and its `Method`
+  names the change to make in that repo. The copy in the site is overwritten by the next install,
+  so in fix mode never write under an external path.
 - **The prefix is `project.prefix`**, and it applies to editable code only. Vendor code
   carries the vendor's prefix, and that is not a finding.
 - **The stack is the site's own.** `stack.*` names the plugin that owns each concern.
@@ -54,7 +59,7 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 - **Page-builder markup lives in the database.** When `stack.builder` is not `none`, a
   defect in markup the builder stores per page is `Owner: content` (fixed in the builder's
   editor), not `code`.
-- **Security plugin.** AIOS configuration checks run only when `stack.security` is `aios`. With another security plugin they are `N/A (stack: <name>)`. With `none` they report AIOS as absent, as before. wp-config constants, file permissions, headers and code checks apply whatever the stack is.
+- **Security plugin.** AIOS configuration checks run only when `stack.security` is `aios`. With another security plugin they are `N/A (stack: <name>)`. With `stack_inactive_locally` listing `security` (AIOS kept off on this machine on purpose, active in production) they are `N/A (config only: plugin inactive locally, measure on production)`: report the plugin as owned, never as absent and never "install AIOS", and run no check that needs it active. With `none` they report AIOS as absent, as before. wp-config constants, file permissions, headers and code checks apply whatever the stack is.
 - **Vendor-plugin re-check.** `code_scope.editable` was decided once, at adoption time, from
   which plugins had no update transient — the only signal `/wp-adopt` could read then. A
   commercial plugin bundled with a theme (a paid multi-currency plugin, a paid slider) often

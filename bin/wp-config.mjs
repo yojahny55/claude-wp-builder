@@ -20,12 +20,13 @@ import { createHash } from 'node:crypto';
 import {
   CURRENT_VERSION, MANIFEST_NAME, LOCAL_NAME, detectVersion, versionProblem, validateManifest, migrateManifest,
   renderContext, spliceContext, contextDrift, resolveSecret, getKey, SECRETS, validateProfile,
-  supersedeProseDecisions, testedVerdicts, isAdopted,
+  supersedeProseDecisions, testedVerdicts, isAdopted, scopeExternal,
 } from './lib/manifest.mjs';
 import {
   detectWrapper, runProbe, buildManifest, isWordPressRoot, manifestDrift, isTransientWrapper,
   isPluginListDrift, isScaffoldManifest, carryOver, detectStack, refreshManifest, needsCodeHome, planCodeHome,
-  themeModsSteps, CODE_HOME_KINDS,
+  themeModsSteps, CODE_HOME_KINDS, stackWithParked, STACK_SIGNATURES,
+  readEnvsyncEnvironments, proposeEnvironments, envsyncActive,
 } from './lib/adopt.mjs';
 
 // Every manifest write goes through here: the bytes land in a sibling temp file and are
@@ -388,6 +389,7 @@ function cmdValidateProfile(file) {
 const SUBCOMMAND_FLAGS = {
   adopt: ['json', 'replace', 'wrapper', 'persist-wrapper', 'name', 'prefix', 'industry', 'editable', 'read-only', 'code-home', 'code-home-path', 'dry-run'],
   'code-home': ['kind', 'path'],
+  'code-scope': ['repo', 'install', 'unset'],
   'env-set': ['name', 'role', 'url', 'server', 'page-cache', 'sync', 'transport', 'allow-http'],
   'git-init': ['branch', 'remote', 'dry-run', 'commit', 'message', 'push', 'yes', 'large-mb'],
   'keep-inactive': ['unset'],
@@ -411,6 +413,29 @@ function parseFlags(cmd, argv, positionals = 0) {
     process.exit(1);
   }
   return flags;
+}
+
+// Report what the sync tool knows and the manifest does not. Never writes: the role of an
+// environment is the operator's answer, and env-set records it. Returns the proposals.
+function reportEnvironments(manifest, probe, wrapper, root, out = say) {
+  if (!envsyncActive(probe)) return [];
+  const all = proposeEnvironments(readEnvsyncEnvironments(wrapper), manifest, root);
+  const proposals = all.filter((p) => !p.skipped);
+  if (all.length > proposals.length) out(`note: skipped ${all.length - proposals.length} IX WP EnvSync environment(s): unsafe value`);
+  for (const p of proposals) {
+    out(`note: IX WP EnvSync lists environment "${p.name}" (${p.url}) that the manifest does not: ${p.role ? `looks like role ${p.role}` : 'role unknown, ask the operator'}; record it with \`wp-config.mjs ${p.command}\``);
+  }
+  return proposals;
+}
+
+function cmdEnvDetect(projectPath) {
+  const root = resolve(projectPath);
+  const { manifest } = loadManifest(root);
+  const wrapper = manifest.wp_cli?.wrapper || detectWrapper(root).wrapper;
+  const probed = runProbe(wrapper);
+  if (!probed.ok) { warn(`probe failed: ${probed.reason}`); process.exit(1); }
+  if (!envsyncActive(probed.probe)) { say('ok: IX WP EnvSync is not active on this site, no environments to detect'); return; }
+  if (!reportEnvironments(manifest, probed.probe, wrapper, root).length) say('ok: every environment IX WP EnvSync lists is already in the manifest');
 }
 
 function cmdAdopt(projectPath, flags) {
@@ -474,6 +499,11 @@ function cmdAdopt(projectPath, flags) {
     try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable: nothing to carry */ }
     if (old && typeof old === 'object' && !isScaffoldManifest(old, root, probe.stylesheet)) {
       carried = carryOver(old, manifest, root, flags);
+      if (carried.includes('plugins.intentionally_inactive')) {
+        const { stack, inactive } = stackWithParked(probe, manifest.plugins.intentionally_inactive);
+        manifest.stack = stack;
+        if (inactive.length) manifest.stack_inactive_locally = inactive;
+      }
       if (carried.includes('project.prefix')) prefixSource = 'carried over from the previous manifest';
     }
   }
@@ -483,16 +513,20 @@ function cmdAdopt(projectPath, flags) {
     manifest.code_home = planCodeHome(homeKind, probe, root, typeof flags['code-home-path'] === 'string' ? flags['code-home-path'] : undefined);
   }
   if (manifest.code_home?.created && !manifest.code_scope.read_only.includes(manifest.code_home.path)
-    && !manifest.code_scope.editable.includes(manifest.code_home.path)) {
+    && !manifest.code_scope.editable.includes(manifest.code_home.path)
+    && !scopeExternal(manifest).some((e) => e.path === manifest.code_home.path)) {
     manifest.code_scope.editable.push(manifest.code_home.path);
   }
   const codeHomeNeeded = needsCodeHome(manifest);
   const problems = validateManifest(manifest);
+  const envNotes = [];
+  const environmentsProposed = reportEnvironments(manifest, probe, keepWrapper, root, (l) => envNotes.push(l));
 
   if (flags['dry-run']) {
     console.log(JSON.stringify({
       dry_run: true, manifest, reasons, prefix_source: prefixSource, conflicts, carried_over: carried, problems,
       code_home_needed: codeHomeNeeded,
+      environments_proposed: environmentsProposed,
       code_home_options: codeHomeNeeded ? CODE_HOME_KINDS.map((k) => planCodeHome(k, probe, root)) : [],
     }, null, 2));
     return;
@@ -510,6 +544,7 @@ function cmdAdopt(projectPath, flags) {
   writeAtomic(file, `${JSON.stringify(manifest, null, 2)}\n`);
   say(`ok: wrote ${file} (origin: adopted)`);
   for (const c of conflicts) say(`note: ${c}`);
+  for (const l of envNotes) say(l);
   if (carried.length) say(`note: kept from the previous manifest: ${carried.join(', ')}`);
   if (codeHomeNeeded) say('note: no editable code of the site\'s own: re-run adopt with --code-home=child-theme|site-plugin|mu-plugin (or `wp-config.mjs code-home`) once the operator chooses');
   cmdRenderContext(root);
@@ -534,6 +569,7 @@ function cmdDrift(projectPath) {
   const probed = runProbe(wrapper);
   if (!probed.ok) { warn(`probe failed: ${probed.reason}`); process.exit(1); }
   const lines = manifestDrift(manifest, probed.probe, root);
+  reportEnvironments(manifest, probed.probe, wrapper, root);
   if (!lines.length) { say('ok: the manifest matches the site'); return; }
   for (const l of lines) say(`drift: ${l}`);
   process.exit(4);
@@ -556,6 +592,7 @@ function cmdRefresh(projectPath) {
     process.exit(1);
   }
   const { next, pruned } = refreshManifest(manifest, probe, root);
+  reportEnvironments(next, probe, wrapper, root);
   const problems = validateManifest(next);
   if (problems.length) {
     for (const p of problems) warn(`invalid: ${p}`);
@@ -588,6 +625,19 @@ function cmdKeepInactive(projectPath, slug, flags) {
   const installed = new Set(next.plugins?.installed ?? []);
   if (flags.unset) { list.delete(slug); } else { list.add(slug); installed.add(slug); }
   next.plugins = { ...next.plugins, installed: [...installed], intentionally_inactive: [...list] };
+  // A known stack plugin kept off on purpose still owns its concern: with the slug in the
+  // detection table, an adopted manifest records it in the stack (when nothing else owns that
+  // concern) and lists the key in stack_inactive_locally, so an audit neither offers a second
+  // plugin nor reports it as missing. `refresh` recomputes both from the probe.
+  if (isAdopted(next) && next.stack) {
+    for (const [key, sigs] of Object.entries(STACK_SIGNATURES)) {
+      const hit = sigs.find(([s]) => s === slug);
+      if (!hit) continue;
+      const marked = new Set(next.stack_inactive_locally ?? []);
+      if (flags.unset) { marked.delete(key); } else if (!next.stack[key] || next.stack[key] === 'none') { next.stack[key] = hit[1]; marked.add(key); } else if (next.stack[key] === hit[1]) { marked.add(key); }
+      if (marked.size) next.stack_inactive_locally = [...marked]; else delete next.stack_inactive_locally;
+    }
+  }
   const problems = validateManifest(next);
   if (problems.length) {
     for (const p of problems) warn(`invalid: ${p}`);
@@ -596,6 +646,51 @@ function cmdKeepInactive(projectPath, slug, flags) {
   }
   writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
   say(`ok: ${slug} ${flags.unset ? 'is drift again if it differs from the site' : 'recorded as intentionally inactive'} in ${file}`);
+  if (JSON.stringify(next.stack) !== JSON.stringify(manifest.stack) || JSON.stringify(next.stack_inactive_locally) !== JSON.stringify(manifest.stack_inactive_locally)) cmdRenderContext(projectPath);
+}
+
+// Place one path in a code_scope list by hand: detection cannot know that a plugin is the
+// site's own code maintained in another repo (copied in by a script or a zip), so the operator
+// says so. `code-scope <project> external <path> [--repo=<r>] [--install=<how>]` moves the path
+// out of editable/read_only into external; `editable` and `read_only` move it the other way;
+// `--unset` drops it from the list. The path must exist on disk.
+function cmdCodeScope(projectPath, list, path, flags) {
+  const root = resolve(projectPath);
+  const lists = ['editable', 'read_only', 'external'];
+  if (!lists.includes(list) || !path || path.startsWith('--')) {
+    warn('usage: wp-config.mjs code-scope <project-path> <editable|read_only|external> <path-relative-to-the-WordPress-root> [--repo=<repo>] [--install=<how it reaches the site>] [--unset]');
+    process.exit(1);
+  }
+  if ((flags.repo !== undefined || flags.install !== undefined) && list !== 'external') {
+    warn('code-scope: --repo and --install belong to the external list only');
+    process.exit(1);
+  }
+  for (const k of ['repo', 'install']) {
+    if (flags[k] !== undefined && (typeof flags[k] !== 'string' || flags[k] === '')) { warn(`code-scope: --${k} needs a value`); process.exit(1); }
+  }
+  const { file, manifest } = loadManifest(root);
+  if (!isAdopted(manifest)) { warn('code-scope applies to an adopted manifest (origin: "adopted")'); process.exit(1); }
+  const next = structuredClone(manifest);
+  const scope = next.code_scope ?? (next.code_scope = { editable: [], read_only: [] });
+  const pathOf = (e) => (typeof e === 'string' ? e : e?.path);
+  if (!flags.unset && !existsSync(join(root, path))) { warn(`code-scope: ${path} does not exist under ${root}`); process.exit(1); }
+  for (const l of lists) if (Array.isArray(scope[l])) scope[l] = scope[l].filter((e) => pathOf(e) !== path);
+  if (!flags.unset) {
+    const entry = list === 'external' && (flags.repo || flags.install)
+      ? { path, ...(flags.repo ? { repo: flags.repo } : {}), ...(flags.install ? { install: flags.install } : {}) }
+      : path;
+    scope[list] = [...(scope[list] ?? []), entry];
+  }
+  const problems = validateManifest(next);
+  if (problems.length) {
+    for (const p of problems) warn(`invalid: ${p}`);
+    warn('nothing written');
+    process.exit(1);
+  }
+  const bak = backupManifest(root, file);
+  writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
+  say(`ok: ${path} ${flags.unset ? 'removed from code_scope' : `is now code_scope.${list}`} in ${file} (previous manifest kept at ${bak})`);
+  cmdRenderContext(root);
 }
 
 // Forget a plugin that was deleted from the site: out of plugins.installed, the inactive list
@@ -617,6 +712,9 @@ function cmdRemovePlugin(projectPath, slug) {
   if (next.code_scope) {
     next.code_scope.editable = without(next.code_scope.editable, (x) => !paths.includes(x));
     next.code_scope.read_only = without(next.code_scope.read_only, (x) => !paths.includes(x));
+    if (Array.isArray(next.code_scope.external)) {
+      next.code_scope.external = without(next.code_scope.external, (x) => !paths.includes(typeof x === 'string' ? x : x?.path));
+    }
   }
   if (!dropped.length) { say(`ok: ${slug} is not in the manifest, nothing to remove`); return; }
   const problems = validateManifest(next);
@@ -655,7 +753,8 @@ function cmdCodeHome(projectPath, flags) {
     const fresh = structuredClone(loadManifest(root).manifest);
     fresh.code_home = planCodeHome(flags.kind, probed.probe, root, typeof flags.path === 'string' ? flags.path : undefined);
     const scope = fresh.code_scope ?? (fresh.code_scope = { editable: [], read_only: [] });
-    if (fresh.code_home.created && !scope.editable.includes(fresh.code_home.path) && !scope.read_only.includes(fresh.code_home.path)) {
+    if (fresh.code_home.created && !scope.editable.includes(fresh.code_home.path) && !scope.read_only.includes(fresh.code_home.path)
+      && !scopeExternal(fresh).some((e) => e.path === fresh.code_home.path)) {
       scope.editable.push(fresh.code_home.path);
     }
     const problems = validateManifest(fresh);
@@ -840,6 +939,10 @@ function cmdEnvSet(projectPath, flags) {
     warn('--url is required and must be an http(s) URL');
     process.exit(1);
   }
+  if (/^https?:\/\/[^/\s]*@/i.test(flags.url) || /[?#]/.test(flags.url)) {
+    warn('--url must not carry credentials, a query or a fragment (user:pass@host, ?token=): the manifest is committed');
+    process.exit(1);
+  }
   const env = { role: flags.role, url: flags.url };
   if (flags.server !== undefined) env.server = flags.server;
   if (flags['page-cache'] !== undefined) env.page_cache = flags['page-cache'];
@@ -996,6 +1099,7 @@ else if (cmd === 'get' && target && process.argv[4]) cmdGet(target, process.argv
 else if (cmd === 'validate-profile' && target) cmdValidateProfile(target);
 else if (cmd === 'drift' && target) cmdDrift(target);
 else if (cmd === 'refresh' && target) cmdRefresh(target);
+else if (cmd === 'env-detect' && target) cmdEnvDetect(target);
 // Flags are parsed before locked(): a malformed flag is a usage error (exit 1) whether or not
 // the project has a manifest yet.
 else if (cmd === 'keep-inactive' && target) {
@@ -1003,6 +1107,10 @@ else if (cmd === 'keep-inactive' && target) {
   locked(target, () => cmdKeepInactive(target, process.argv[4] && !process.argv[4].startsWith('--') ? process.argv[4] : undefined, kiFlags));
 }
 else if (cmd === 'remove-plugin' && target) locked(target, () => cmdRemovePlugin(target, process.argv[4]));
+else if (cmd === 'code-scope' && target) {
+  const csFlags = parseFlags(cmd, process.argv.slice(4), 2);
+  locked(target, () => cmdCodeScope(target, process.argv[4], process.argv[5], csFlags));
+}
 else if (cmd === 'code-home' && target) cmdCodeHome(target, parseFlags(cmd, process.argv.slice(4)));
 else if (cmd === 'set' && process.argv.length > 6) { warn('set takes exactly <project> <key> <value>; quote the value or pass it on stdin with `-`'); process.exit(1); }
 else if (cmd === 'set' && target && process.argv[4] && process.argv[5] !== undefined) cmdSet(target, process.argv[4], process.argv[5]);
@@ -1015,6 +1123,6 @@ else if (cmd === 'env-set' && target) {
 }
 else if (cmd === 'adopt' && target) cmdAdopt(target, parseFlags(cmd, process.argv.slice(4)));
 else {
-  warn('usage: wp-config.mjs <validate|migrate|render-context|get|set|validate-profile|adopt|drift|refresh|keep-inactive|remove-plugin|code-home|gitignore-check|git-init|env-set|require-origin> <project-path> [key [value]|wp-version|adopt flags]');
+  warn('usage: wp-config.mjs <validate|migrate|render-context|get|set|validate-profile|adopt|drift|refresh|keep-inactive|remove-plugin|code-home|code-scope|env-detect|gitignore-check|git-init|env-set|require-origin> <project-path> [key [value]|wp-version|adopt flags]');
   process.exit(1);
 }

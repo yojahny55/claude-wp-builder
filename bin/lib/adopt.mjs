@@ -10,7 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve, basename } from 'node:path';
-import { CURRENT_VERSION, STACK_KEYS, CODE_HOME_KINDS } from './manifest.mjs';
+import { CURRENT_VERSION, STACK_KEYS, CODE_HOME_KINDS, scopeExternal } from './manifest.mjs';
 
 // Active plugin slug (its directory, or the file for a single-file plugin) -> the name the
 // audit agents branch on. First match per concern wins, in this order, so a site running two
@@ -143,6 +143,51 @@ export function runProbe(wrapper) {
   return parseProbeOutput(r.stdout, wrapper);
 }
 
+// The environments IX WP EnvSync knows, read from its `ixes_envs` option. The filter runs
+// inside the site's PHP and returns only a name, a url and a role the plugin itself states, so
+// the tokens that option also holds never reach this process, a log or the manifest. Read-only.
+const ENVSYNC_ENVS_PHP = "$o = get_option('ixes_envs'); $r = []; if (is_array($o)) { foreach ($o as $k => $e) { if (is_array($e) && !empty($e['url']) && is_string($e['url'])) { $r[] = ['name' => (string) (isset($e['name']) && is_string($e['name']) ? $e['name'] : $k), 'url' => $e['url'], 'role' => isset($e['role']) && is_string($e['role']) ? $e['role'] : null]; } } } echo '<<WPCB-ENVS>>' . wp_json_encode($r) . '<<END-WPCB-ENVS>>';";
+
+export function readEnvsyncEnvironments(wrapper) {
+  const [bin, ...args] = splitWords(wrapper);
+  const r = spawnSync(bin, [...args, 'eval', ENVSYNC_ENVS_PHP], { encoding: 'utf8', timeout: 60000 });
+  if (r.error || r.status !== 0) return [];
+  const m = /<<WPCB-ENVS>>([\s\S]*?)<<END-WPCB-ENVS>>/.exec(r.stdout);
+  if (!m) return [];
+  try {
+    const list = JSON.parse(m[1]);
+    return Array.isArray(list) ? list.filter((e) => typeof e?.name === 'string' && typeof e?.url === 'string') : [];
+  } catch { return []; }
+}
+
+// What to propose for each environment the sync tool knows and the manifest does not list
+// (by name or by url). The role comes from the plugin when it states one, else from an
+// unambiguous name; otherwise it is null and the operator is asked. Nothing is written here.
+export function proposeEnvironments(found, manifest, root = '<project>') {
+  const known = Object.entries(manifest.environments ?? {});
+  const sameUrl = (a, b) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+  return found
+    .filter((e) => !known.some(([n, v]) => n === e.name || (typeof v?.url === 'string' && sameUrl(v.url, e.url))))
+    .map((e) => {
+      // Name and url come from the site's database: only a plain shape is ever turned into a
+      // command, and an unsafe one is counted, never echoed. A url with credentials, a query or a
+      // fragment (`https://user:pass@host`, `?token=`) is skipped too: it would be printed and
+      // then written into the manifest.
+      if (!/^[A-Za-z0-9._-]+$/.test(e.name) || !/^https?:\/\/[^\s;&|$`'"<>\\@?#]+$/.test(e.url)) return { skipped: true };
+      const named = /^(prod|production|live)$/i.test(e.name) ? 'prod' : /^stag(e|ing)$/i.test(e.name) ? 'staging' : null;
+      const role = ['local', 'staging', 'prod'].includes(e.role) ? e.role : named;
+      const transport = e.url.startsWith('http://') ? 'http' : 'https';
+      return {
+        name: e.name, url: e.url, role, transport,
+        command: `env-set ${shellWord(root)} --name=${shellWord(e.name)} --role=${role ?? '<local|staging|prod>'} --url=${shellWord(e.url)} --sync=envsync --transport=${transport}${transport === 'http' ? ' --allow-http' : ''}`,
+      };
+    });
+}
+
+export function envsyncActive(probe) {
+  return (probe.plugins ?? []).some((p) => p.slug === 'ix-wp-envsync' && p.active);
+}
+
 // A plugin that prints on boot (deprecation notices, a logger flushing at shutdown) puts text
 // before and after the probe's JSON, so the JSON travels between sentinels and only that
 // region is parsed. Output without sentinels (an older probe, a fake) falls back to its last
@@ -199,7 +244,8 @@ export function isPluginListDrift(line) {
 
 function scopePaths(manifest) {
   const s = manifest.code_scope ?? {};
-  return [...(Array.isArray(s.editable) ? s.editable : []), ...(Array.isArray(s.read_only) ? s.read_only : [])]
+  return [...(Array.isArray(s.editable) ? s.editable : []), ...(Array.isArray(s.read_only) ? s.read_only : []),
+    ...scopeExternal(manifest).map((e) => e.path)]
     .filter((x) => typeof x === 'string');
 }
 
@@ -208,6 +254,19 @@ function scopePaths(manifest) {
 // they are still on disk, and still count toward the stack: the stack describes the site,
 // not this machine's switches. Plugin paths that no longer exist leave code_scope, so the
 // generated block stops listing a deleted plugin as read-only code.
+// The stack as the site is, not as this machine has it switched: a plugin the operator keeps
+// deactivated here on purpose (a security plugin that is slow on a local copy) still owns its
+// concern. `inactive` lists the stack keys held by such a plugin, so an audit can tell "owned,
+// but switched off on this machine: measure on production" from "nothing installed".
+export function stackWithParked(probe, parked) {
+  const probeForStack = { ...probe, plugins: probe.plugins.map((p) => ({ ...p, active: p.active || parked.includes(p.slug) })) };
+  const { stack, conflicts } = detectStack(probeForStack);
+  const inactiveSlugs = new Set(probe.plugins.filter((p) => !p.active && parked.includes(p.slug)).map((p) => p.slug));
+  const inactive = STACK_KEYS.filter((k) => STACK_SIGNATURES[k].some(([slug, name]) => name === stack[k] && inactiveSlugs.has(slug))
+    && !probe.plugins.some((p) => p.active && STACK_SIGNATURES[k].some(([slug, name]) => name === stack[k] && slug === p.slug)));
+  return { stack, conflicts, inactive };
+}
+
 export function refreshManifest(manifest, probe, root) {
   const next = structuredClone(manifest);
   const onDisk = new Set(probe.plugins.map((p) => p.slug));
@@ -216,16 +275,19 @@ export function refreshManifest(manifest, probe, root) {
   next.plugins = { ...next.plugins, installed: [...new Set([...active, ...parked])] };
   if (next.plugins.intentionally_inactive !== undefined) next.plugins.intentionally_inactive = parked;
   if (next.stack !== undefined || next.origin === 'adopted') {
-    const probeForStack = { ...probe, plugins: probe.plugins.map((p) => ({ ...p, active: p.active || parked.includes(p.slug) })) };
-    next.stack = detectStack(probeForStack).stack;
+    const { stack, inactive } = stackWithParked(probe, parked);
+    next.stack = stack;
+    if (inactive.length) next.stack_inactive_locally = inactive;
+    else delete next.stack_inactive_locally;
   }
   if (next.environment && probe.php) next.environment.php_version = probe.php;
   if (next.wordpress && probe.wp) next.wordpress.version = probe.wp;
   const pruned = [];
   if (next.code_scope) {
-    for (const list of ['editable', 'read_only']) {
+    for (const list of ['editable', 'read_only', 'external']) {
       if (!Array.isArray(next.code_scope[list])) continue;
-      next.code_scope[list] = next.code_scope[list].filter((x) => {
+      next.code_scope[list] = next.code_scope[list].filter((entry) => {
+        const x = entry !== null && typeof entry === 'object' ? entry.path : entry;
         const gone = typeof x === 'string' && x.startsWith('wp-content/plugins/') && !existsSync(join(root, x));
         if (gone) pruned.push(x);
         return !gone;
@@ -309,7 +371,7 @@ export function carryOver(old, manifest, root, flags = {}) {
     notes.push('project.industry');
   }
   const oldScope = old.code_scope ?? {};
-  const known = new Set([...(oldScope.editable ?? []), ...(oldScope.read_only ?? [])]);
+  const known = new Set([...(oldScope.editable ?? []), ...(oldScope.read_only ?? []), ...scopeExternal(old).map((e) => e.path)]);
   const live = (l) => (Array.isArray(l) ? l : []).filter((x) => existsSync(join(root, x)));
   const fresh = (l) => l.filter((x) => !known.has(x));
   const proposed = manifest.code_scope;
@@ -321,6 +383,19 @@ export function carryOver(old, manifest, root, flags = {}) {
   if (flags['read-only'] === undefined && Array.isArray(oldScope.read_only)) {
     kept.read_only = [...live(oldScope.read_only), ...fresh(proposed.read_only)];
     notes.push('code_scope.read_only');
+  }
+  // External code is an operator decision detection cannot make: it is kept whole (path, repo,
+  // install), and a path in it never also stays in the proposal's editable or read-only list.
+  const external = (Array.isArray(oldScope.external) ? oldScope.external : [])
+    .filter((e) => (typeof e === 'string' || typeof e?.path === 'string') && existsSync(join(root, typeof e === 'string' ? e : e.path)));
+  if (external.length) {
+    const taken = new Set(external.map((e) => (typeof e === 'string' ? e : e.path)));
+    kept.external = external;
+    for (const list of ['editable', 'read_only']) {
+      const base = kept[list] ?? proposed[list];
+      kept[list] = base.filter((x) => !taken.has(x));
+    }
+    notes.push('code_scope.external');
   }
   manifest.code_scope = { ...proposed, ...kept };
   return notes;
