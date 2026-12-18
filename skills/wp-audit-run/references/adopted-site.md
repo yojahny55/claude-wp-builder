@@ -34,6 +34,11 @@ so three assumptions made everywhere else are false here:
    already runs. `none` means nothing was detected.
    - Never offer to install a second plugin for a concern the site's stack already owns.
      Rank Math beside Yoast, or AIOS beside Wordfence, is a new defect, not a fix.
+   - `stack_inactive_locally` lists the keys whose plugin is kept deactivated on this machine on
+     purpose and active in production (a security plugin that is slow on a local copy). The
+     concern is owned: offer no second plugin and no install of that one, and mark its option
+     checks `N/A (config only: plugin inactive locally, measure on production)`. `refresh`
+     and `wp-config.mjs keep-inactive` record it.
    - Checks that read one plugin's options are `N/A (stack: <name>)` when that plugin is
      not the one in the stack. This covers Rank Math option checks on a Yoast site and AIOS
      configuration checks on a Wordfence site.

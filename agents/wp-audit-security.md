@@ -59,7 +59,7 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 - **Page-builder markup lives in the database.** When `stack.builder` is not `none`, a
   defect in markup the builder stores per page is `Owner: content` (fixed in the builder's
   editor), not `code`.
-- **Security plugin.** AIOS configuration checks run only when `stack.security` is `aios`. With another security plugin they are `N/A (stack: <name>)`. With `none` they report AIOS as absent, as before. wp-config constants, file permissions, headers and code checks apply whatever the stack is.
+- **Security plugin.** AIOS configuration checks run only when `stack.security` is `aios`. With another security plugin they are `N/A (stack: <name>)`. With `stack_inactive_locally` listing `security` (AIOS kept off on this machine on purpose, active in production) they are `N/A (config only: plugin inactive locally, measure on production)`: report the plugin as owned, never as absent and never "install AIOS", and run no check that needs it active. With `none` they report AIOS as absent, as before. wp-config constants, file permissions, headers and code checks apply whatever the stack is.
 - **Vendor-plugin re-check.** `code_scope.editable` was decided once, at adoption time, from
   which plugins had no update transient — the only signal `/wp-adopt` could read then. A
   commercial plugin bundled with a theme (a paid multi-currency plugin, a paid slider) often

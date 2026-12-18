@@ -264,7 +264,7 @@ It covers the plugin check, the `--report-only` rule (install nothing), and whic
 ## Step 5: Security Level Selection
 
 If `--security` or `--all` is selected AND `--report-only` is NOT set — and, on an adopted
-site, `stack.security` is `aios`, or is `none` and AIOS was installed in Step 4:
+site, `stack.security` is `aios` (and `stack_inactive_locally` does not list `security`), or is `none` and AIOS was installed in Step 4:
 
 If `--security-level` was provided in arguments, use that value and skip the prompt.
 

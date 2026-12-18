@@ -209,6 +209,19 @@ function scopePaths(manifest) {
 // they are still on disk, and still count toward the stack: the stack describes the site,
 // not this machine's switches. Plugin paths that no longer exist leave code_scope, so the
 // generated block stops listing a deleted plugin as read-only code.
+// The stack as the site is, not as this machine has it switched: a plugin the operator keeps
+// deactivated here on purpose (a security plugin that is slow on a local copy) still owns its
+// concern. `inactive` lists the stack keys held by such a plugin, so an audit can tell "owned,
+// but switched off on this machine: measure on production" from "nothing installed".
+export function stackWithParked(probe, parked) {
+  const probeForStack = { ...probe, plugins: probe.plugins.map((p) => ({ ...p, active: p.active || parked.includes(p.slug) })) };
+  const { stack, conflicts } = detectStack(probeForStack);
+  const inactiveSlugs = new Set(probe.plugins.filter((p) => !p.active && parked.includes(p.slug)).map((p) => p.slug));
+  const inactive = STACK_KEYS.filter((k) => STACK_SIGNATURES[k].some(([slug, name]) => name === stack[k] && inactiveSlugs.has(slug))
+    && !probe.plugins.some((p) => p.active && STACK_SIGNATURES[k].some(([slug, name]) => name === stack[k] && slug === p.slug)));
+  return { stack, conflicts, inactive };
+}
+
 export function refreshManifest(manifest, probe, root) {
   const next = structuredClone(manifest);
   const onDisk = new Set(probe.plugins.map((p) => p.slug));
@@ -217,8 +230,10 @@ export function refreshManifest(manifest, probe, root) {
   next.plugins = { ...next.plugins, installed: [...new Set([...active, ...parked])] };
   if (next.plugins.intentionally_inactive !== undefined) next.plugins.intentionally_inactive = parked;
   if (next.stack !== undefined || next.origin === 'adopted') {
-    const probeForStack = { ...probe, plugins: probe.plugins.map((p) => ({ ...p, active: p.active || parked.includes(p.slug) })) };
-    next.stack = detectStack(probeForStack).stack;
+    const { stack, inactive } = stackWithParked(probe, parked);
+    next.stack = stack;
+    if (inactive.length) next.stack_inactive_locally = inactive;
+    else delete next.stack_inactive_locally;
   }
   if (next.environment && probe.php) next.environment.php_version = probe.php;
   if (next.wordpress && probe.wp) next.wordpress.version = probe.wp;

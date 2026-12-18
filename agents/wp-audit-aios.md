@@ -33,7 +33,8 @@ If no level is specified, default to `recommended`.
 
 When `.wp-create.json` has `"origin": "adopted"`, read `stack.security` first:
 
-- **`aios`**: continue. AIOS is the site's own security plugin.
+- **`aios`**: continue, unless `stack_inactive_locally` lists `security`: AIOS is then kept off on this machine on purpose (active in production). Install, activate and configure nothing, and report `N/A (config only: plugin inactive locally, measure on production)`.
+- **`aios`** otherwise: continue. AIOS is the site's own security plugin.
 - **`none`**: continue only if the dispatching command says the operator agreed to install
   AIOS on this site. Otherwise stop and report that nothing was installed.
 - **anything else**: stop. Install nothing and configure nothing. Report `N/A (stack:

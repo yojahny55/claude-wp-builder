@@ -25,7 +25,7 @@ import {
 import {
   detectWrapper, runProbe, buildManifest, isWordPressRoot, manifestDrift, isTransientWrapper,
   isPluginListDrift, isScaffoldManifest, carryOver, detectStack, refreshManifest, needsCodeHome, planCodeHome,
-  themeModsSteps, CODE_HOME_KINDS,
+  themeModsSteps, CODE_HOME_KINDS, stackWithParked, STACK_SIGNATURES,
 } from './lib/adopt.mjs';
 
 // Every manifest write goes through here: the bytes land in a sibling temp file and are
@@ -475,6 +475,11 @@ function cmdAdopt(projectPath, flags) {
     try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable: nothing to carry */ }
     if (old && typeof old === 'object' && !isScaffoldManifest(old, root, probe.stylesheet)) {
       carried = carryOver(old, manifest, root, flags);
+      if (carried.includes('plugins.intentionally_inactive')) {
+        const { stack, inactive } = stackWithParked(probe, manifest.plugins.intentionally_inactive);
+        manifest.stack = stack;
+        if (inactive.length) manifest.stack_inactive_locally = inactive;
+      }
       if (carried.includes('project.prefix')) prefixSource = 'carried over from the previous manifest';
     }
   }
@@ -590,6 +595,19 @@ function cmdKeepInactive(projectPath, slug, flags) {
   const installed = new Set(next.plugins?.installed ?? []);
   if (flags.unset) { list.delete(slug); } else { list.add(slug); installed.add(slug); }
   next.plugins = { ...next.plugins, installed: [...installed], intentionally_inactive: [...list] };
+  // A known stack plugin kept off on purpose still owns its concern: with the slug in the
+  // detection table, an adopted manifest records it in the stack (when nothing else owns that
+  // concern) and lists the key in stack_inactive_locally, so an audit neither offers a second
+  // plugin nor reports it as missing. `refresh` recomputes both from the probe.
+  if (isAdopted(next) && next.stack) {
+    for (const [key, sigs] of Object.entries(STACK_SIGNATURES)) {
+      const hit = sigs.find(([s]) => s === slug);
+      if (!hit) continue;
+      const marked = new Set(next.stack_inactive_locally ?? []);
+      if (flags.unset) { marked.delete(key); } else if (!next.stack[key] || next.stack[key] === 'none') { next.stack[key] = hit[1]; marked.add(key); } else if (next.stack[key] === hit[1]) { marked.add(key); }
+      if (marked.size) next.stack_inactive_locally = [...marked]; else delete next.stack_inactive_locally;
+    }
+  }
   const problems = validateManifest(next);
   if (problems.length) {
     for (const p of problems) warn(`invalid: ${p}`);
@@ -598,6 +616,7 @@ function cmdKeepInactive(projectPath, slug, flags) {
   }
   writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
   say(`ok: ${slug} ${flags.unset ? 'is drift again if it differs from the site' : 'recorded as intentionally inactive'} in ${file}`);
+  if (JSON.stringify(next.stack) !== JSON.stringify(manifest.stack) || JSON.stringify(next.stack_inactive_locally) !== JSON.stringify(manifest.stack_inactive_locally)) cmdRenderContext(projectPath);
 }
 
 // Place one path in a code_scope list by hand: detection cannot know that a plugin is the

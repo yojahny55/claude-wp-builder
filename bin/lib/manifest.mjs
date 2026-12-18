@@ -333,6 +333,19 @@ export function validateManifest(manifest) {
   if (parked !== undefined && (!Array.isArray(parked) || parked.some((x) => typeof x !== 'string' || x === ''))) {
     problems.push('plugins.intentionally_inactive must be an array of plugin slugs (plugins the operator keeps deactivated on purpose)');
   }
+  // Stack keys owned by a plugin kept deactivated on this machine only (see stackWithParked).
+  const inactiveLocally = manifest.stack_inactive_locally;
+  if (inactiveLocally !== undefined) {
+    if (!Array.isArray(inactiveLocally) || inactiveLocally.some((k) => !STACK_KEYS.includes(k))) {
+      problems.push(`stack_inactive_locally must be an array of stack keys (${STACK_KEYS.join(', ')})`);
+    } else {
+      for (const k of inactiveLocally) {
+        if (!at(manifest, `stack.${k}`) || at(manifest, `stack.${k}`) === 'none') {
+          problems.push(`stack_inactive_locally lists ${k}, but stack.${k} names no plugin`);
+        }
+      }
+    }
+  }
   const home = at(manifest, 'code_home');
   if (home !== undefined) {
     if (home === null || typeof home !== 'object' || Array.isArray(home)) {
