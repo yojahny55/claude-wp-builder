@@ -37,6 +37,8 @@ the same section numbers they carry here:
   12a to 12d: the function, template call, CSS and Rank Math switch as the agent applies them.
 - [references/rankmath-polylang.md](references/rankmath-polylang.md) — Step 15 and 15b: the
   Polylang verification script and the CPT-archive breadcrumb filter.
+- [references/yoast.md](references/yoast.md) — the Yoast option and meta map for the option
+  checks (SEO-020 to SEO-034, 052, 057), PERF-060 tables. Read when `stack.seo` is `yoast`.
 - [references/woocommerce-seo.md](references/woocommerce-seo.md) — §18, the store-only checks
   SEO-064 to SEO-068. Read only when `site.commerce` is `woocommerce`.
 

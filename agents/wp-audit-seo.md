@@ -57,7 +57,7 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 - **Page-builder markup lives in the database.** When `stack.builder` is not `none`, a
   defect in markup the builder stores per page is `Owner: content` (fixed in the builder's
   editor), not `code`.
-- **SEO plugin.** Rank Math option and meta checks run only when `stack.seo` is `rankmath`. With another SEO plugin they are `N/A (stack: <name>)`. The rendered-head and schema-graph checks (SEO-038 onward) still run, because they measure the output, not the plugin.
+- **SEO plugin.** The option and meta checks (SEO-020, 021, 024, 025, 026, 029, 030, 032, 033, 034, and the stored-settings half of SEO-052 and SEO-057) run for `rankmath` and for `yoast`, each with its own command in the table below; `skills/wp-audit-seo-standards/references/yoast.md` maps the Yoast keys. Any other SEO plugin leaves them `N/A (stack: <name>)`. Never offer or compare against Rank Math on a `yoast` site. The rendered-head and schema-graph checks (SEO-038 onward) still run, because they measure the output, not the plugin.
 
 ## Step 1: Tier 1 — Code-Only Checks
 
@@ -74,7 +74,7 @@ Scan theme template files using Grep and Glob. No WP-CLI needed.
 | SEO-007 | Hardcoded meta description | Grep header.php for `<meta name="description"` | WARNING | Yes |
 | SEO-008 | Hardcoded canonical | Grep header.php for `<link rel="canonical"` | WARNING | Yes |
 | SEO-009 | Hardcoded OG meta | Grep header.php for `og:title\|og:description\|og:image` | INFO | Yes |
-| SEO-010 | No breadcrumb template | Grep templates for `breadcrumb\|rank_math_the_breadcrumbs` | INFO | Yes |
+| SEO-010 | No breadcrumb template | Grep templates for `breadcrumb\|rank_math_the_breadcrumbs\|yoast_breadcrumb` | INFO | Yes |
 | SEO-011 | Bad link text | Grep for `>click here<\|>read more<\|>learn more<` without screen-reader-text | WARNING | No |
 | SEO-012 | No structured data | Check if any JSON-LD `<script type="application/ld+json">` in templates | INFO | Yes |
 | SEO-039 | Duplicate schema sources | Grep templates for `<script type="application/ld+json"` — if Rank Math is active AND the theme also outputs JSON-LD, both render. More than one schema source on a page is a violation. | WARNING | Yes |
@@ -99,21 +99,21 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 
 | Code | Check | Command | Severity |
 |------|-------|---------|----------|
-| SEO-020 | Rank Math not installed | `$WP plugin is-installed seo-by-rank-math` | WARNING |
-| SEO-021 | RM modules missing | `$WP eval "echo implode(',', get_option('rank_math_modules', []));"` — compare against recommended list from skill | WARNING |
+| SEO-020 | SEO plugin missing | Rank Math: `$WP plugin is-installed seo-by-rank-math`. Yoast: `$WP plugin is-active wordpress-seo` | WARNING |
+| SEO-021 | SEO plugin features missing | Rank Math: `$WP eval "echo implode(',', get_option('rank_math_modules', []));"` — compare against recommended list from skill. Yoast: `$WP option get wpseo --format=json` — `enable_xml_sitemap` and `indexables_indexing_completed` must be true (indexables not built means stale schema, breadcrumbs and sitemap); `keyword_analysis_active` and `content_analysis_active` are informational | WARNING |
 | SEO-022 | Wrong permalink structure | `$WP option get permalink_structure` — should be `/%postname%/` | WARNING |
 | SEO-023 | Missing meta description | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served page has no description, whatever its post type | WARNING |
-| SEO-024 | Pages missing focus kw | `$WP eval` count pages without `rank_math_focus_keyword` | INFO |
-| SEO-025 | Schema not configured | Check `rank-math-options-titles` for `knowledgegraph_type` | WARNING |
-| SEO-026 | Sitemap not active | Check if `sitemap` in `rank_math_modules` | WARNING |
+| SEO-024 | Pages missing focus kw | Rank Math: `$WP eval` count pages without `rank_math_focus_keyword`. Yoast: the same count on postmeta `_yoast_wpseo_focuskw` for published pages | INFO |
+| SEO-025 | Schema not configured | Rank Math: check `rank-math-options-titles` for `knowledgegraph_type`. Yoast: `wpseo_titles` `company_or_person` (company needs `company_name` and `company_logo` or `company_logo_id`; person needs `company_or_person_user_id`), `website_name`, and sameAs from `wpseo_social` `other_social_urls`, `facebook_site`, `twitter_site` | WARNING |
+| SEO-026 | Sitemap not active | Rank Math: check if `sitemap` in `rank_math_modules`. Yoast: `wpseo` `enable_xml_sitemap` is true and `/sitemap_index.xml` answers 200 XML | WARNING |
 | SEO-027 | robots.txt missing | `$WP eval "echo file_exists(ABSPATH . 'robots.txt') ? 'exists' : 'missing';"` | WARNING |
 | SEO-028 | llms.txt missing | `$WP eval "echo file_exists(ABSPATH . 'llms.txt') ? 'exists' : 'missing';"` | INFO |
-| SEO-029 | IndexNow not enabled | Check `instant-indexing` in modules | INFO |
-| SEO-030 | No OG defaults | Check `rank-math-options-titles` for `open_graph_image` | INFO |
+| SEO-029 | IndexNow not enabled | Rank Math: check `instant-indexing` in modules. Yoast: `wpseo` `enable_index_now` (key absent means a version without it: `N/A`) | INFO |
+| SEO-030 | No OG defaults | Rank Math: check `rank-math-options-titles` for `open_graph_image`. Yoast: `wpseo_social` `opengraph` is true and `og_default_image` is set | INFO |
 | SEO-031 | Images missing alt | `$WP eval "global \$wpdb; \$total = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts WHERE post_type='attachment' AND post_mime_type LIKE 'image/%'\"); \$missing = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts p LEFT JOIN \$wpdb->postmeta m ON p.ID=m.post_id AND m.meta_key='_wp_attachment_image_alt' WHERE p.post_type='attachment' AND p.post_mime_type LIKE 'image/%' AND (m.meta_value IS NULL OR m.meta_value='')\"); echo \"\$missing/\$total images missing alt text\";"` — return both numbers as `count` and as a `measurements` row with the population `media-library` | WARNING |
-| SEO-032 | Archives not noindexed | Check `noindex_tax_post_tag`, `noindex_date_archive`, `noindex_author_archive` in `rank-math-options-titles` | INFO |
-| SEO-033 | Breadcrumbs disabled | Check `breadcrumbs` in `rank-math-options-general` | INFO |
-| SEO-034 | Category base not stripped | Check `strip_category_base` in `rank-math-options-general` | INFO |
+| SEO-032 | Archives not noindexed | Rank Math: check `noindex_tax_post_tag`, `noindex_date_archive`, `noindex_author_archive` in `rank-math-options-titles`. Yoast: `wpseo_titles` `noindex-tax-post_tag`, and `disable-date` or `noindex-archive-wpseo`, and `disable-author` or `noindex-author-wpseo` | INFO |
+| SEO-033 | Breadcrumbs disabled | Rank Math: check `breadcrumbs` in `rank-math-options-general`. Yoast: `wpseo_titles` `breadcrumbs-enable` | INFO |
+| SEO-034 | Category base not stripped | Rank Math: check `strip_category_base` in `rank-math-options-general`. Yoast: `wpseo_titles` `stripcategorybase` | INFO |
 | SEO-035 | Title too long (>60 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served title, with the site name the SEO plugin appends | WARNING |
 | SEO-036 | Description too long (>160 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served description, which the SEO plugin fills from the excerpt when none is stored | WARNING |
 | SEO-037 | Description too short (<70 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep* | INFO |
@@ -128,9 +128,9 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-050 | Static llms.txt | `$WP eval "echo file_exists(ABSPATH . 'llms.txt') ? 'STATIC FILE — should be a rewrite endpoint' : 'not a static file';"` | INFO |
 | SEO-051 | `og:site_name` missing | Rendered-head snapshot (see Procedure) — `og:site_name` absent or empty on a sampled post | WARNING |
 | SEO-053 | Duplicate intent / cannibalization | Two published URLs target the same intent — a term archive and a post that both rank for one query. See Procedure | WARNING |
-| SEO-052 | Site-name signals disagree | Compare the snapshot's `og:site_name`, the `<title>` brand segment and the schema `WebSite.name` against `get_bloginfo('name')` and Rank Math's `website_name` / `knowledgegraph_name`; a `website_alternate_name` identical to `website_name` is also a finding | WARNING |
+| SEO-052 | Site-name signals disagree | Compare the snapshot's `og:site_name`, the `<title>` brand segment and the schema `WebSite.name` against `get_bloginfo('name')` and Rank Math's `website_name` / `knowledgegraph_name` (Yoast: `wpseo_titles` `website_name`, `alternate_website_name`, `company_name`); an alternate name identical to the website name is also a finding | WARNING |
 | SEO-054 | Menu items that do not navigate | List every `custom` nav-menu item whose `_menu_item_url` is `#`, empty, or an absolute URL on the development host — excluding items that have children. See Procedure | WARNING |
-| SEO-057 | NAP disagrees across sources, or the address is absent | Compare name, address and phone from the rendered JSON-LD, the stored settings (Rank Math and the options page) and the footer template, pairwise, after the normalization in the skill. Each disagreeing pair is its own finding. A brick-and-mortar or hybrid business whose address appears nowhere in the rendered HTML is a finding too; a service-area business is never reported for an absent address. Options-page fields keep their `_<lang>` suffixes under both i18n strategies, so always compare every `_<lang>` variant | WARNING |
+| SEO-057 | NAP disagrees across sources, or the address is absent | Compare name, address and phone from the rendered JSON-LD, the stored settings (Rank Math, or Yoast's `wpseo_titles` `company_name`, `org-phone`, `org-email`, and the options page; Yoast free stores no address, so its absence there is not by itself a finding) and the footer template, pairwise, after the normalization in the skill. Each disagreeing pair is its own finding. A brick-and-mortar or hybrid business whose address appears nowhere in the rendered HTML is a finding too; a service-area business is never reported for an absent address. Options-page fields keep their `_<lang>` suffixes under both i18n strategies, so always compare every `_<lang>` variant | WARNING |
 | SEO-058 | Wrong or deprecated `LocalBusiness` subtype | The detected vertical requires a subtype the schema does not use, or the schema uses a deprecated one (`Attorney`, bare `MedicalBusiness` for a clinic, `VehicleListing` as a business type). See the skill's vertical table | WARNING |
 | SEO-059 | `geo` missing or imprecise | The `LocalBusiness` node has no `geo`, or `geo.latitude` / `geo.longitude` carry fewer than five decimal places — three decimals place the pin roughly 100 m off | INFO |
 | SEO-060 | No citation references in `sameAs` | The Organization or `LocalBusiness` node has an empty or absent `sameAs` array. Report only what the markup proves; never assert that a missing entry means a missing listing | INFO |
@@ -148,7 +148,7 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 
 ### Procedure
 
-1. If SEO-020 fails (Rank Math not installed), skip SEO-021 through SEO-034 and note that Rank Math installation is required.
+1. If SEO-020 fails (the stack's SEO plugin is not installed or active), skip SEO-021 through SEO-034 and note that the plugin is required. On a `yoast` site never suggest Rank Math.
 2. For module checks, retrieve the active modules array and compare against the recommended list: `seo-analysis`, `sitemap`, `rich-snippet`, `breadcrumbs`, `404-monitor`, `redirections`, `local-seo`, `image-seo`, `instant-indexing`, `link-counter`.
 3. For option checks, read the full option array once and check multiple keys from it.
 
@@ -532,7 +532,7 @@ or the CDN's cache-key rule). Point the report at that fix rather than proposing
 
 ### Rank Math Configuration Fixes (Tier 2)
 
-For Rank Math configuration issues (SEO-020 through SEO-034), **dispatch the `wp-audit-rankmath` agent** which handles full Rank Math installation, configuration, and SEO data seeding.
+For SEO plugin configuration issues (SEO-020 through SEO-034), dispatch by `stack.seo`: `rankmath` dispatches the **`wp-audit-rankmath` agent** (installation, configuration and SEO data seeding); `yoast` dispatches the **`wp-audit-yoast` agent** (configures the installed plugin, installs nothing); any other value stays `manual`.
 
 ## Rules
 
@@ -544,11 +544,11 @@ gate changes the pace, not the measurement. When it exits `4`, report the check 
 and never retry. A local site is not gated.
 
 1. **Always read CLAUDE.md and .wp-create.json first** — these define the project context.
-2. **Reference the `wp-audit-seo-standards` skill** for all Rank Math option keys, meta keys, and configuration patterns.
+2. **Reference the `wp-audit-seo-standards` skill** for all Rank Math option keys (Yoast's are in its `references/yoast.md`), meta keys, and configuration patterns.
 3. **All WordPress interaction via WP-CLI** — never edit PHP configuration directly for runtime settings.
 4. **Code-level fixes use Edit tool** — template changes are applied directly to files.
 5. **Report all findings** — even passing checks, so the report shows full coverage.
-6. **Dispatch `wp-audit-rankmath` for Rank Math fixes** — do not duplicate its configuration logic.
+6. **Dispatch `wp-audit-rankmath` (`stack.seo` = `rankmath`) or `wp-audit-yoast` (`yoast`) for SEO plugin fixes** — do not duplicate their configuration logic.
 7. **Read menus from the database, not from the theme** — a `custom` item's target lives in
    `postmeta._menu_item_url`, and a menu can be assigned through a widget rather than a
    registered location. Neither is visible in `header.php` or `footer.php`.
