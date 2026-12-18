@@ -15,7 +15,10 @@
 #
 # Environment:
 #   WP_AUDIT_SUITE_NODE_MODULES  use this package directory (e.g. `npm root -g`) instead of
-#                                the managed install; it must hold the template's packages
+#                                the managed install; it must hold the template's packages.
+#                                Without it, `npm root -g` is used by itself when it holds every
+#                                package of the template's package.json and the managed cache
+#                                has no install yet: `npm ci` then never runs.
 #   PLAYWRIGHT_BROWSERS_PATH     an extra Playwright browser cache to search for executables
 #   WP_BROWSER_CHROMIUM / _FIREFOX / _WEBKIT
 #                                use this executable (bin/lib/browsers.mjs); nothing is
@@ -28,23 +31,32 @@
 #                      [--max-timeouts <n>] [--workers <n>] [--timeout <seconds>]
 #                      [--engines chromium[,firefox][,webkit]] [--settle <seconds>]
 #                      [--block-third-party | --no-block-third-party] [--allow-hosts <h1,h2>]
+#                      [--retries <n>] [--allow-placeholder-selectors]
 #
 # Run settings are flags, not edits to the generated playwright.config.js:
 #   --workers     Playwright workers for the DOM and SEO passes (the Lighthouse pass always
 #                 runs with one). Default: the template's 4 locally, 1 against production,
 #                 where more than 1 is refused.
-#   --timeout     per-test timeout in seconds (default: the template's 90).
+#   --timeout     per-test timeout in seconds (default: the template's 90, raised in proportion
+#                 when the home page's time to first byte is over 1.5 s -- see "Slow host").
 #   --engines     which engines run the accessibility pass; chromium is required, because it
 #                 carries every pass. Default chromium,firefox,webkit (each one that exists).
 #   --settle      a page is loaded to `domcontentloaded` and then given at most this long to
 #                 go network-idle (default 5). A page with a video embed or a polling widget
 #                 never goes idle, and waiting for it timed out every page of such a site.
+#                 A slow host raises the default to 10.
 #   --block-third-party / --no-block-third-party
 #                 block every host but the audited one (its www twin and loopback) and
 #                 --allow-hosts. Default ON against a local host, where analytics, embeds and
 #                 widgets would be real hits on production properties from a clone; OFF
 #                 against production unless passed. `.example.com` in --allow-hosts allows
-#                 a domain and its subdomains.
+#                 a domain and its subdomains. A slow host (see "Slow host") turns it on too.
+#   --retries     Playwright retries of a failed test (default 0: a failing audit criterion is
+#                 a finding, not a flake, and a retry doubled the time of every failing page).
+#   --allow-placeholder-selectors
+#                 run although audit.config.js still holds the template's placeholder selectors
+#                 (logoLink, actionElements). Without it the first run fits them from the home
+#                 page, and refuses to run (exit 6) when it cannot.
 # A generated config somebody edited is kept, not overwritten (see "Scaffold" below), but the
 # flags are the supported way: they apply to every run and survive a template update.
 #
@@ -59,6 +71,7 @@
 #   0  the suite ran and results/run.json was written
 #   4/5  the production gate refused (host marked blocked / busy); nothing was sent
 #   1  a real failure -- the suite could not run, or the conversion refused its own output
+#   6  audit.config.js still holds placeholder selectors and they could not be detected
 #   2  clean skip -- node or an existing Chromium is unavailable, --probe found nothing to run,
 #      or the host stopped answering (the "UNMEASURED:" line names the cause)
 #   3  crash
@@ -78,9 +91,11 @@ probe=0
 workers=""
 timeout_s=""
 engines="chromium,firefox,webkit"
-settle_s="5"
+settle_s=""
 block=""
 allow_hosts=""
+retries=""
+allow_placeholder=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -96,6 +111,8 @@ while [ $# -gt 0 ]; do
     --settle) settle_s="${2:?--settle needs a value}"; shift 2 ;;
     --block-third-party) block=1; shift ;;
     --no-block-third-party) block=0; shift ;;
+    --retries) retries="${2:?--retries needs a value}"; shift 2 ;;
+    --allow-placeholder-selectors) allow_placeholder=1; shift ;;
     --allow-hosts) allow_hosts="${2:?--allow-hosts needs a value}"; shift 2 ;;
     --probe) probe=1; shift ;;
     # Not a flag of this script: the engines are --engines. Said here because it was tried.
@@ -109,7 +126,8 @@ case "$max_timeouts" in ''|*[!0-9]*|0) echo "--max-timeouts must be a positive i
 export WP_AUDIT_MAX_TIMEOUTS="$max_timeouts"
 case "$workers" in ''|[1-9]|[1-9][0-9]) : ;; *) echo "--workers must be a positive integer" >&2; exit 1 ;; esac
 case "$timeout_s" in ''|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) : ;; *) echo "--timeout must be a positive number of seconds" >&2; exit 1 ;; esac
-case "$settle_s" in [0-9]|[1-9][0-9]) : ;; *) echo "--settle must be 0-99 seconds" >&2; exit 1 ;; esac
+case "$retries" in ''|[0-9]) : ;; *) echo "--retries must be 0-9" >&2; exit 1 ;; esac
+case "$settle_s" in ''|[0-9]|[1-9][0-9]) : ;; *) echo "--settle must be 0-99 seconds" >&2; exit 1 ;; esac
 engines="$(printf '%s' "$engines" | tr '[:upper:]' '[:lower:]' | tr -d ' ')"
 IFS=, read -r -a engine_list <<< "$engines"
 for e in "${engine_list[@]}"; do
@@ -162,14 +180,8 @@ if [ -n "$workers" ]; then
   fi
   pw_args=(--workers="$workers")
 fi
-# --timeout reaches every pass but Lighthouse's, which sets its own per test.
-if [ -n "$timeout_s" ]; then pw_args+=(--timeout="$((timeout_s * 1000))"); fi
-
-# Third parties: blocked by default from a local host, opt-in against production. A run that
-# measures production as visitors get it keeps the third parties unless told otherwise.
-if [ -z "$block" ]; then
-  if [ "$is_prod" -eq 1 ]; then block=0; else block=1; fi
-fi
+# --timeout, --retries and the third-party default are settled after the home page has been
+# timed ("Slow host" below): a slow host changes the defaults, never a value the operator gave.
 
 # ---------------------------------------------------------------------------
 # Probe
@@ -228,6 +240,82 @@ if [ "$is_prod" -eq 1 ] && [ "${WP_AUDIT_GATE_HELD:-}" != "$gate_host" ]; then
   echo "audit-suite: $gate_host is a production host -- re-running through bin/prod-gate.sh"
   exec "$here/bin/prod-gate.sh" ${prod_flag[@]+"${prod_flag[@]}"} "$url" -- "$0" ${orig_args[@]+"${orig_args[@]}"}
 fi
+
+# ---------------------------------------------------------------------------
+# Slow host
+# ---------------------------------------------------------------------------
+# The template's 90 s per test assumes a host that answers in well under a second. Against a
+# production host whose first byte takes seconds, every page timed out at 90 s, a retry doubled
+# it, and the operator was never told why (the third parties, which make it worse, were not
+# blocked either). So the home page's time to first byte is measured first -- two GETs, the
+# faster kept, made after the production gate -- and above WP_AUDIT_SLOW_TTFB_MS (default
+# 1500 ms) the defaults adapt: --timeout is the template's, scaled by ttfb / 1.5 s (capped at
+# 600 s), third parties are blocked and --settle is 10. A value the operator passed is never
+# replaced. A host that does not answer curl is left to the timeout guard.
+slow_ttfb_ms="${WP_AUDIT_SLOW_TTFB_MS:-1500}"
+case "$slow_ttfb_ms" in ''|*[!0-9]*|0) slow_ttfb_ms=1500 ;; esac
+tpl_timeout_s="$(sed -n 's/^[[:space:]]*timeout:[[:space:]]*\([0-9][0-9]*\)_000,.*/\1/p' "$template/playwright.config.js" | sed -n 1p)"
+case "$tpl_timeout_s" in ''|*[!0-9]*) tpl_timeout_s=90 ;; esac
+ttfb_ms=""
+# Redirects are followed by hand and only inside the audited host: the production gate covers
+# that host alone, so a clone whose home redirects to production must not be sampled there.
+if command -v curl >/dev/null 2>&1; then
+  # host and port: a redirect to the same name on another port is another server
+  authority() { local a="${1#*://}"; a="${a%%/*}"; a="${a##*@}"; a="$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')"; printf '%s' "${a#www.}"; }
+  want_host="$(authority "$url")"
+  for _try in 1 2; do
+    hop="$url"; t=""
+    for _hop in 1 2 3 4; do
+      out="$(curl -s -o /dev/null --max-time 30 -w '%{time_starttransfer} %{redirect_url}' "$hop" 2>/dev/null || true)"
+      t="${out%% *}"; next="${out#* }"; [ "$next" != "$out" ] || next=""
+      [ -n "$next" ] || break
+      next_host="$(authority "$next")"
+      if [ "$next_host" != "$want_host" ]; then
+        echo "audit-suite: $url redirects to another host ($next_host); not followed, no time-to-first-byte sample taken (the gate covers $want_host only)"
+        t=""; break
+      fi
+      hop="$next"; t=""
+    done
+    ms="$(awk -v t="$t" 'BEGIN { if (t ~ /^[0-9]+([.][0-9]+)?$/ && t + 0 > 0) printf "%d", t * 1000 }')"
+    [ -n "$ms" ] || continue
+    if [ -z "$ttfb_ms" ] || [ "$ms" -lt "$ttfb_ms" ]; then ttfb_ms="$ms"; fi
+  done
+fi
+if [ -n "$ttfb_ms" ] && [ "$ttfb_ms" -gt "$slow_ttfb_ms" ]; then
+  echo "audit-suite: slow host: the home page took ${ttfb_ms} ms to first byte (threshold ${slow_ttfb_ms} ms)"
+  if [ -z "$timeout_s" ]; then
+    timeout_s="$(( (tpl_timeout_s * ttfb_ms + slow_ttfb_ms - 1) / slow_ttfb_ms ))"
+    [ "$timeout_s" -le 600 ] || timeout_s=600
+    echo "audit-suite:   --timeout raised to ${timeout_s}s (the template's ${tpl_timeout_s}s scaled by the first-byte time; pass --timeout to choose)"
+  fi
+  if [ -z "$block" ]; then
+    block=1
+    echo "audit-suite:   third-party hosts will be blocked (pass --no-block-third-party to keep them)"
+  fi
+  if [ -z "$settle_s" ]; then
+    settle_s=10
+    echo "audit-suite:   --settle raised to 10s"
+  fi
+elif [ -n "$ttfb_ms" ]; then
+  echo "audit-suite: home page time to first byte ${ttfb_ms} ms"
+fi
+[ -n "$settle_s" ] || settle_s=5
+# Third parties: blocked by default from a local host, opt-in against production (above, a
+# slow host turns it on). A run that measures production as visitors get it keeps them.
+if [ -z "$block" ]; then
+  if [ "$is_prod" -eq 1 ]; then block=0; else block=1; fi
+fi
+# --timeout reaches every pass but Lighthouse's, which sets its own per test.
+if [ -n "$timeout_s" ]; then pw_args+=(--timeout="$((timeout_s * 1000))"); fi
+if [ -n "$retries" ]; then pw_args+=(--retries="$retries"); fi
+
+# What to try when pages time out: only the flags that are not already in effect.
+timeout_hint() {
+  local cur="${timeout_s:-$tpl_timeout_s}" next flags="" st=$((settle_s < 10 ? 10 : settle_s))
+  next=$((cur * 2)); [ "$next" -le 600 ] || next=600
+  [ "$block" = 1 ] || flags="--block-third-party "
+  echo "audit-suite: hint: pages timed out at ${cur}s. If the host is slow rather than refusing this client, re-run with: ${flags}--timeout $next --settle $st"
+}
 
 # ---------------------------------------------------------------------------
 # Scaffold
@@ -299,7 +387,29 @@ printf '%s' "$new_sums" > "$sums"
 
 if [ ! -f "$dir/audit.config.js" ]; then
   cp "$template/audit.config.js" "$dir/audit.config.js"
-  echo "audit-suite: wrote $dir/audit.config.js from the template -- set its selectors against the real DOM"
+  echo "audit-suite: wrote $dir/audit.config.js from the template -- its selectors are placeholders, fitting them from the home page"
+fi
+
+# Placeholder selectors (the template's logo link points at example.com) made every page report
+# "no link to home", and the suite ran with them without a word. Fit the two selectors that
+# cannot be guessed from the home page, and refuse to run when that fails. A config whose
+# selectors somebody already set is not touched and costs no request.
+if [ "$allow_placeholder" -eq 0 ]; then
+  sel_rc=0
+  node "$here/bin/lib/detect-selectors.mjs" --config "$dir/audit.config.js" --template "$template/audit.config.js" --url "$url" || sel_rc=$?
+  case "$sel_rc" in
+    0) ;;
+    1|2)
+      cat >&2 <<MSG
+audit-suite: refusing to run: $dir/audit.config.js still holds the template's placeholder
+  selectors (see above for which). Fit selectors.logoLink (the home link in the header, for
+  example a[rel=home]) and selectors.actionElements (the site's button classes) against the
+  real DOM, or pass --allow-placeholder-selectors to run with them (every page then reports a
+  false "no link to home"). Nothing was measured.
+MSG
+      exit 6 ;;
+    *) echo "audit-suite: bin/lib/detect-selectors.mjs failed (exit $sel_rc); its error is above" >&2; exit 1 ;;
+  esac
 fi
 
 # The audited host follows this invocation, never the file. audit.config.js is persistent
@@ -421,6 +531,33 @@ mkdir -p "$cache" "$PLAYWRIGHT_BROWSERS_PATH"
 # A machine that already has the suite's packages -- a global `npm install -g`, a shared
 # toolchain -- names that directory and skips the managed install. It is used as given: the
 # operator owns its versions, so it is checked below for whether it loads, not for semver.
+#
+# Without that variable, `npm root -g` is tried: a machine whose global packages already hold
+# every package the template's package.json lists gets them used as if it had named the
+# directory, and `npm ci` never runs. The managed cache wins when it already holds the install
+# (it is pinned by the lockfile; the globals are whatever version is installed), so a machine
+# that has run the suite keeps its result. Incomplete globals change nothing but a notice that
+# names what is missing.
+modules_from=WP_AUDIT_SUITE_NODE_MODULES
+if [ -z "${WP_AUDIT_SUITE_NODE_MODULES:-}" ] && [ -f "$template/package-lock.json" ] \
+  && [ ! -d "$cache/$(cat "$template/package.json" "$template/package-lock.json" | cksum | awk '{print $1}')/node_modules" ]; then
+  global_root="$(npm root -g 2>/dev/null || true)"
+  if [ -n "$global_root" ] && [ -d "$global_root" ]; then
+    global_missing="$(node -e '
+      const fs = require("fs"), path = require("path");
+      const [root, pkgFile] = process.argv.slice(1);
+      const p = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
+      const names = Object.keys({ ...p.dependencies, ...p.devDependencies });
+      console.log(names.filter((n) => !fs.existsSync(path.join(root, n, "package.json"))).join(" "));
+    ' "$global_root" "$template/package.json")"
+    if [ -z "$global_missing" ]; then
+      WP_AUDIT_SUITE_NODE_MODULES="$global_root"
+      modules_from="npm root -g"
+    else
+      echo "audit-suite: the global packages in $global_root are incomplete (missing: $global_missing) -- using the managed install"
+    fi
+  fi
+fi
 if [ -n "${WP_AUDIT_SUITE_NODE_MODULES:-}" ]; then
   if [ ! -d "$WP_AUDIT_SUITE_NODE_MODULES" ]; then
     echo "audit-suite: WP_AUDIT_SUITE_NODE_MODULES=$WP_AUDIT_SUITE_NODE_MODULES is not a directory" >&2
@@ -430,7 +567,7 @@ if [ -n "${WP_AUDIT_SUITE_NODE_MODULES:-}" ]; then
   # against the directory the check above ran in, so a relative value would pass the check
   # and leave a dangling link.
   modules="$(cd "$WP_AUDIT_SUITE_NODE_MODULES" && pwd -P)"
-  echo "audit-suite: using the packages in $modules (WP_AUDIT_SUITE_NODE_MODULES)"
+  echo "audit-suite: using the packages in $modules ($modules_from); npm ci is not run"
 else
   # The cache is keyed by the template's package.json. A dependency bump therefore installs
   # into a new directory instead of mutating the one older projects are still symlinked to.
@@ -527,6 +664,10 @@ fi
 # newest cached build. With PLAYWRIGHT_CORE set, the revision this suite pins wins, and a
 # cache that lacks it says MISMATCH instead of failing later at launch.
 export PLAYWRIGHT_CORE="$modules/playwright-core"
+# A global install nests it under @playwright/test instead of hoisting it.
+if [ ! -d "$PLAYWRIGHT_CORE" ] && [ -d "$modules/@playwright/test/node_modules/playwright-core" ]; then
+  PLAYWRIGHT_CORE="$modules/@playwright/test/node_modules/playwright-core"
+fi
 chromium_exe="$(find_browser chromium)" || exit 1
 firefox_exe="$(find_browser firefox)" || exit 1
 webkit_exe="$(find_browser webkit)" || exit 1
@@ -613,8 +754,16 @@ case "$only" in
 esac
 
 if check_abort; then
+  timeout_hint
   echo "audit-suite: UNMEASURED: the browser tier did not complete -- $aborted. No further requests were sent to $url_host."
   exit 2
+fi
+
+# Pages that timed out while the host answered did not stop the run; tell the operator why
+# they are missing and what to change, once.
+if [ -f "$dir/results/unmeasured-pages.json" ] \
+  && [ "$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).filter((e)=>/^slow page/.test(e.reason||"")).length)}catch{console.log(0)}' "$dir/results/unmeasured-pages.json")" -gt 0 ]; then
+  timeout_hint
 fi
 
 # A failing spec is a finding, not a broken run: the suite reports a site that does not
