@@ -25,7 +25,8 @@ need_token skills/wp-woocommerce/references/store-selectors.md "links to publish
 need_token "$php" "'product_urls_truncated' => \$truncated,"
 need_token "$tool" "facts.product_urls_truncated) line('skip', 'shop'"
 
-# Behavior on a fixture: custom cards, a category-based permalink base, a plain ?p= one.
+# Behavior on a fixture: custom cards, a category-based permalink base, a plain ?p= one, and
+# plain permalinks that are only a query (the WordPress fixture's /?product=<slug>).
 out=$(node --input-type=module - "$lib" <<'JS'
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -49,11 +50,16 @@ const html = `<main>
 console.log('linked', linkedProducts(html, urls, page).size);
 console.log('none', linkedProducts('<ul class="products"><li class="product">x</li><a href="/cart/">c</a></ul>', urls, page).size);
 console.log('empty', linkedProducts(html, [], page).size);
+// Plain permalinks: the permalink is only a query, on the root or under a subdirectory install.
+const plain = ['http://127.0.0.1:8080/?product=fixture-mug', 'http://127.0.0.1:8080/sub/?product=tea'];
+const plainHtml = '<a href="http://127.0.0.1:8080/?product=fixture-mug">m</a><a href="/?product=other">o</a><a href="/sub/">home</a><a href="/?post_type=product&amp;add-to-cart=7">add</a><a href="/sub/?product=tea&amp;ref=1">tea, tracked</a>';
+console.log('plain', linkedProducts(plainHtml, plain, 'http://127.0.0.1:8080/?post_type=product').size);
 console.log('loop', loopMarkupIds('<li class="post-7 product type-product status-publish"></li><article class="xx-card"></article>').size);
 JS
 )
 [ "$out" = "linked 3
 none 0
 empty 0
+plain 1
 loop 1" ] || fail "unexpected counts: $out"
 echo "PASS: shop-product-links"

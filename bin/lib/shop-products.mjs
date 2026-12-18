@@ -8,8 +8,13 @@
  * plain `?p=<id>`). Never match by a URL pattern; match the real permalink set WordPress gives.
  */
 
-/** A URL as a comparable key: no scheme, host, query, fragment or trailing slash; `?p=<id>` kept. */
-export function normalizeUrl(href, base) {
+/**
+ * A URL as comparable keys: no scheme, host, fragment or trailing slash. `path` drops the query
+ * (a card's `?ref=` must not hide the product) except a plain `?p=<id>` on the site root; `full`
+ * keeps the query, its parameters sorted, because plain permalinks are only a query
+ * (`/?product=<slug>`, `/?post_type=<type>&p=<id>`).
+ */
+export function urlKeys(href, base) {
   let u;
   try {
     u = new URL(href, base);
@@ -24,28 +29,43 @@ export function normalizeUrl(href, base) {
     // keep the raw path
   }
   path = path.replace(/\/+$/, '') || '/';
+  const params = [...u.searchParams].filter(([, v]) => v !== '').sort(([a, x], [b, y]) => (a === b ? (x < y ? -1 : x > y ? 1 : 0) : a < b ? -1 : 1));
   const id = u.searchParams.get('p');
-  return path === '/' && id && /^\d+$/.test(id) ? `/?p=${id}` : path;
+  const short = path === '/' && id && /^\d+$/.test(id) ? `/?p=${id}` : path;
+  const full = params.length ? `${path}?${new URLSearchParams(params).toString()}` : path;
+  return { path: short, full, query: params.length > 0 };
+}
+
+/** The `path` key of a URL (see urlKeys), or null when it is not an http(s) URL. */
+export function normalizeUrl(href, base) {
+  const k = urlKeys(href, base);
+  return k ? k.path : null;
 }
 
 /** The `href` of every anchor in the HTML, in order. */
 export function anchorHrefs(html) {
   const out = [];
-  for (const m of html.matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) out.push((m[1] ?? m[2]).trim());
+  for (const m of html.matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) out.push((m[1] ?? m[2]).trim().replace(/&amp;/g, '&'));
   return out;
 }
 
 /** Distinct published products the page links to: the set of matched normalised permalinks. */
 export function linkedProducts(html, permalinks, pageUrl) {
+  // A permalink with a query (plain permalinks, also under a subdirectory install) is matched with
+  // its query; any other by its path, so tracking parameters on a card's link do not hide it.
   const wanted = new Set();
   for (const p of permalinks) {
-    const k = normalizeUrl(p, pageUrl);
-    if (k && k !== '/') wanted.add(k);
+    const k = urlKeys(p, pageUrl);
+    if (!k) continue;
+    const key = k.query ? k.full : k.path;
+    if (key !== '/') wanted.add(key);
   }
   const found = new Set();
   for (const href of anchorHrefs(html)) {
-    const k = normalizeUrl(href, pageUrl);
-    if (k && wanted.has(k)) found.add(k);
+    const k = urlKeys(href, pageUrl);
+    if (!k) continue;
+    if (wanted.has(k.full)) found.add(k.full);
+    else if (wanted.has(k.path)) found.add(k.path);
   }
   return found;
 }
