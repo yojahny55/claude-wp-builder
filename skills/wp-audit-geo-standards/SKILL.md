@@ -189,7 +189,11 @@ present. It issues a read-only `GET` to the public is-agentic report API
 runs npm packages — `/wp-yolo` calls it unattended, so downloading and executing a package
 would be a supply-chain risk. When no completed report exists yet, `--start` asks
 is-agentic to scan the host through the same HTTP endpoint the npm CLI uses and reads the
-report when the scan finishes, all within 110 s. Pass `--start` only for a host the
+report when the scan finishes, within 110 s. A scan slower than the stream request keeps running
+on the server, so when the stream is cut with no completion and no `error` event the script then
+polls the report endpoint (pauses of 10, 20, then 30 s) for `GEO_SCAN_POLL_SECONDS` in total
+(default 240, `0` turns it off) and says how many polls it made when it gives up; give that
+command a Bash timeout of 400000 ms. Pass `--start` only for a host the
 operator confirmed as public this run: a scan makes is-agentic fetch the site. The script
 reads only two things from the JSON: `scanned_at`, whose age it always prints on stderr, and
 bot-challenge signatures. A report older than 24 h (`--max-age-hours N` or

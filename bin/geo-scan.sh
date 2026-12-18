@@ -30,10 +30,19 @@
 # report that already exists but is older than the age limit: is-agentic offers no separate
 # re-scan endpoint, so a stale report is re-requested through this one and, if the scan does
 # not produce a newer report, printed marked STALE.
+#
+# A slow scan outlives the stream request (85 s). The scan keeps running on the server, so
+# when the stream ended without a completion event and without an `error` event, the script
+# polls the report endpoint with a growing pause (10 s, 20 s, then 30 s) until the report
+# appears, for GEO_SCAN_POLL_SECONDS in total (default 240, the sum of the pauses; 0 turns the
+# poll off). A caller must therefore allow this command about 6 minutes (a Bash tool call
+# `timeout` of 400000 ms); with the poll off it stays under 110 s as before. The give-up
+# message says how many polls were made.
 set -euo pipefail
 
 usage() { echo "usage: geo-scan.sh <domain|url> [--start] [--max-age-hours N]"; exit 1; }
 target=""; start=0; max_age="${GEO_SCAN_MAX_AGE_HOURS:-24}"
+poll_total="${GEO_SCAN_POLL_SECONDS:-240}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --start) start=1 ;;
@@ -46,6 +55,7 @@ done
 [ -n "$target" ] || usage
 case "$max_age" in ''|*[!0-9]*) usage ;; esac
 [ "$max_age" -gt 0 ] || usage
+case "$poll_total" in ''|*[!0-9]*) usage ;; esac
 
 # Bare host: strip scheme, userinfo, path, query and fragment so a full URL cannot
 # produce a malformed `url=` value.
@@ -115,6 +125,31 @@ start_scan() {
   grep -Eq '^data:.*"type" *: *"(scan_complete|scan_archived)"' "$stream"
 }
 
+# The stream ended with no completion event. The server said so itself (an `error` event):
+# nothing to wait for. Otherwise it was cut off (curl's own timeout, a dropped connection) and
+# the scan may still be running.
+scan_failed_for_good() { grep -Eq '^data:.*"type" *: *"error"' "$stream"; }
+
+# Wait for a scan the stream request gave up on. $1 is the scanned_at of a report that must be
+# replaced (empty when there was none). Sets POLLS and WAITED; returns 0 with the new report in
+# $body and its status in `http`, 1 when the budget ran out.
+POLLS=0; WAITED=0
+poll_report() {
+  local pause=10 fresh_at
+  while [ "$WAITED" -lt "$poll_total" ]; do
+    [ "$pause" -le $(( poll_total - WAITED )) ] || pause=$(( poll_total - WAITED ))
+    sleep "$pause"
+    WAITED=$(( WAITED + pause )); POLLS=$(( POLLS + 1 ))
+    http=$(fetch_report 15)
+    if [ "$http" = "200" ] && [ -s "$body" ]; then
+      fresh_at=$(grep -o '"scanned_at" *: *"[^"]*"' "$body" | sed -n 1p | sed 's/.*: *"\(.*\)"/\1/' || true)
+      if [ -z "${1:-}" ] || [ "$fresh_at" != "$1" ]; then return 0; fi
+    fi
+    [ "$pause" -ge 30 ] || pause=$(( pause + 10 ))
+  done
+  return 1
+}
+
 if [ "$start" -eq 1 ]; then http=$(fetch_report 10); else http=$(fetch_report); fi
 
 scanned_now=0
@@ -126,8 +161,16 @@ if [ "$http" = "404" ] && [ "$start" -eq 1 ]; then
     # curl's own error first (DNS, TLS, refused); else the server's `error` event.
     reason=$(tail -n 1 "$scan_err")
     [ -n "$reason" ] || reason=$(grep -E '^data:.*"type" *: *"error"' "$stream" | tail -n 1 | sed 's/^data: *//' || true)
-    echo "SKIP: the is-agentic scan for $host did not complete${reason:+ ($reason)} — retry, or scan once at https://is-agentic.com"
-    exit 2
+    if ! scan_failed_for_good && [ "$poll_total" -gt 0 ]; then
+      echo "the scan stream ended before the scan did — polling for the report (up to ${poll_total} s)" >&2
+      if poll_report ""; then scanned_now=1; else
+        echo "SKIP: the is-agentic scan for $host did not complete${reason:+ ($reason)} — no report after ${POLLS} poll(s) over ${WAITED} s; retry, or scan once at https://is-agentic.com"
+        exit 2
+      fi
+    else
+      echo "SKIP: the is-agentic scan for $host did not complete${reason:+ ($reason)} — retry, or scan once at https://is-agentic.com"
+      exit 2
+    fi
   fi
 fi
 
@@ -180,7 +223,11 @@ case "$http" in
     if [ "$stale" -eq 1 ] && [ "$start" -eq 1 ] && [ "$scanned_now" -eq 0 ]; then
       echo "report is stale — requesting a fresh scan at is-agentic.com (up to 85 s)" >&2
       old_body=$(mktemp); cp -f "$body" "$old_body"
-      if start_scan; then http=$(fetch_report 15); else http=""; fi
+      if start_scan; then http=$(fetch_report 15)
+      elif ! scan_failed_for_good && [ "$poll_total" -gt 0 ]; then
+        echo "the scan stream ended before the scan did — polling for a newer report (up to ${poll_total} s)" >&2
+        poll_report "$SCANNED_AT" || http=""
+      else http=""; fi
       if [ "$http" = "200" ] && [ -s "$body" ]; then
         check_age
       else
