@@ -125,6 +125,15 @@ node ${CLAUDE_PLUGIN_ROOT}/bin/ux-probe.mjs --site "<site-url>" --pages "/,/cont
   --links-out .wp-audit/ux/links.txt
 ```
 
+The probe measures at 390 (mobile), 768 and 1440 unless told otherwise. **When the project
+declares its own sizes** (its `.claude/CLAUDE.md`, a design doc or the brief names a mobile
+target such as 360, or a desktop of 1366), pass them: `--viewports 360,1366`, or with heights
+`--viewports mobile=360x780,desktop=1366x768`. A width is named by the class it falls in
+(up to 600 mobile, up to 1024 tablet, else desktop), so the built-in links probe, which runs on
+`desktop`, and site probes that filter by name keep working. The report's `viewports` field
+records the sizes measured; quote them next to a number that depends on them (UX-006, UX-009).
+When the project says nothing, leave the default.
+
 - **Built in, on every page and viewport:** `UX-006` longest line in characters, `UX-009`
   action elements closer than 8 px, `UX-018` in-text links not underlined, `UX-019` image
   links with no name, `UX-001` required fields with no visible marker (a row with

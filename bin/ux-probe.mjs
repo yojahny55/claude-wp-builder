@@ -59,6 +59,8 @@
  * usage:
  *   ux-probe.mjs --site <origin> --pages </a/,/b/> [--out <file.json>] [--probes <module>]
  *                [--viewports mobile,tablet,desktop] [--links-out <file>] [--state <file>]
+ *                (--viewports also takes widths, `360,1366`, or `mobile=360x780,desktop=1366x768`;
+ *                 see bin/lib/viewports.mjs. Default 390 / 768 / 1440.)
  *                [--state-reset] [--page-timeout <s>] [--probe-timeout <s>]
  *                [--block-third-party] [--block-hosts <h1,h2>] [--allow-hosts <h1,h2>]
  *
@@ -71,9 +73,10 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findBrowser } from './lib/browsers.mjs';
 import thirdParty from './lib/third-party.cjs';
+import { parseViewports } from './lib/viewports.mjs';
 
 const USAGE = 'usage: ux-probe.mjs --site <origin> --pages </a/,/b/> [--out <file.json>] ' +
-  '[--probes <module>] [--viewports mobile,tablet,desktop] [--links-out <file>] [--state <file>] ' +
+  '[--probes <module>] [--viewports mobile,tablet,desktop|360,1366|mobile=360x780] [--links-out <file>] [--state <file>] ' +
   '[--state-reset] [--page-timeout <s>] [--probe-timeout <s>] ' +
   '[--block-third-party] [--block-hosts <h1,h2>] [--allow-hosts <h1,h2>]';
 const MAX_LAUNCHES = 3;
@@ -82,11 +85,8 @@ const WALL_CLOCK_MS = 15 * 60 * 1000;
 // A state file older than this belongs to an earlier audit: the output directory is fixed per
 // project and nothing rotates it, so without this every audit after the first starts spent.
 const STALE_STATE_MS = 60 * 60 * 1000;
-const VIEWPORTS = {
-  mobile: { width: 390, height: 844 },
-  tablet: { width: 768, height: 1024 },
-  desktop: { width: 1440, height: 900 },
-};
+// The size of each viewport name for this run: the defaults, or what --viewports gave.
+let VIEWPORTS = parseViewports('mobile,tablet,desktop').sizes;
 
 function usage(msg, code = 2) {
   if (msg) process.stderr.write(`ux-probe: ${msg}\n`);
@@ -132,8 +132,11 @@ function parseArgs(argv) {
   if (!o.site) usage('--site is required');
   if (!o.pages?.length) usage('--pages is required');
   try { o.siteUrl = new URL(o.site); } catch { usage(`--site is not a URL: ${o.site}`); }
-  if (!o.viewports.length) usage('--viewports is empty');
-  for (const v of o.viewports) if (!VIEWPORTS[v]) usage(`unknown viewport ${v}`);
+  try {
+    const parsed = parseViewports(o.viewports);
+    o.viewports = parsed.names;
+    VIEWPORTS = parsed.sizes;
+  } catch (e) { usage(e.message); }
   for (const p of o.pages) { try { new URL(p, o.siteUrl); } catch { usage(`--pages entry is not a URL or path: ${p}`); } }
   o.state = o.state || join(dirname(resolve(o.out)), 'ux-probe-state.json');
   if (o.blockThirdParty && o.blockHosts) usage('--block-third-party and --block-hosts are exclusive: one blocks all but a list, the other only a list');
@@ -399,7 +402,7 @@ async function main() {
   state.launches += 1;
   writeState(o, state);
   const report = { site: o.site, launch: state.launches, maxLaunches: MAX_LAUNCHES,
-    minutesUsed: Math.round(elapsed / 6000) / 10, complete: false, pages: [], probes: {} };
+    minutesUsed: Math.round(elapsed / 6000) / 10, complete: false, viewports: Object.fromEntries(o.viewports.map((v) => [v, VIEWPORTS[v]])), pages: [], probes: {} };
   const blocked = {};
   if (o.block) report.blocked = { mode: o.block.allow ? 'third-party' : 'hosts', list: o.block.allow || o.block.block, hosts: blocked };
   const linkRows = [];
