@@ -58,7 +58,7 @@ report the value you read back, not the one you sent.
 | SEO-032 | `wpseo_titles` `noindex-tax-post_tag`, `noindex-archive-wpseo`, `noindex-author-wpseo` to `1` |
 | SEO-033 | `wpseo_titles.breadcrumbs-enable` to `1`; the theme call `yoast_breadcrumb()` is a code fix under `code_scope.editable` and a visual change, so it is proposed, not applied |
 | SEO-034 | `wpseo_titles.stripcategorybase` to `1`, then `$WP rewrite flush` |
-| SEO-052 | `wpseo_titles.website_name` and `alternate_website_name` aligned with `get_bloginfo('name')` |
+| SEO-052 | `wpseo_titles.website_name` (and `company_name` when it names the business) aligned with `get_bloginfo('name')`. `alternate_website_name` is never set to the same name: an identical one is cleared to `''`; a real alternate name is the client's and stays, so report `manual` when none is known |
 | SEO-024, per-post meta | `_yoast_wpseo_focuskw`, `_yoast_wpseo_title`, `_yoast_wpseo_metadesc` only from the page's own content, never boilerplate |
 
 A fix that changes how the site looks (breadcrumb markup, a changed `title-*` template) is

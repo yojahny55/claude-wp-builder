@@ -55,6 +55,10 @@ has skills/wp-audit-run/references/dependencies.md 'run against Yoast'
 head_model=$(sed -n 1,6p "$yo")
 case "$head_model" in *'model: sonnet'*) ;; *) fail "wp-audit-yoast is not sonnet" ;; esac
 lacks "$yo" '$WP plugin install'
+lacks "$yo" 'wp plugin install'
+has "$yo" 'plugin is-active wordpress-seo'
+has "$yo" 'is never set to the same name'
+has skills/wp-audit-seo-standards/references/yoast.md 'read-only: never written'
 has "$yo" 'never installs or activates a plugin'
 has "$yo" 'never suggests Rank Math'
 has "$yo" 'BLOCKED: <reason>'

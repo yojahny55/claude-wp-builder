@@ -14,7 +14,7 @@ breadcrumbs, knowledge graph) and `wpseo_social` (Open Graph, social profiles).
 | Code | Where Yoast keeps it | Passes when |
 |---|---|---|
 | SEO-020 | `$WP plugin is-active wordpress-seo` | exit 0 |
-| SEO-021 | `wpseo`: `enable_xml_sitemap`, `indexables_indexing_completed`; informational `keyword_analysis_active`, `content_analysis_active` | the first two are true. Indexables not built means stale schema, breadcrumbs and sitemap |
+| SEO-021 | `wpseo`: `enable_xml_sitemap` (a setting), `indexables_indexing_completed` (a state Yoast stores, read-only: never written, reported `manual` when false); informational `keyword_analysis_active`, `content_analysis_active` | both are true. Indexables not built means stale schema, breadcrumbs and sitemap |
 | SEO-024 | postmeta `_yoast_wpseo_focuskw` on published pages | non-empty (INFO) |
 | SEO-025 | `wpseo_titles`: `company_or_person` (`company` or `person`), `company_name` with `company_logo` or `company_logo_id`, or `company_or_person_user_id` for a person; `website_name`; `org-email`, `org-phone` (contactPoint) where present. `wpseo_social`: `other_social_urls`, `facebook_site`, `twitter_site` (sameAs) | identity and logo set. An empty `company_logo` is a finding; empty sameAs is INFO |
 | SEO-026 | `wpseo.enable_xml_sitemap`, and `GET /sitemap_index.xml` | true, and 200 with an XML content type |
