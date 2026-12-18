@@ -156,9 +156,23 @@ async function main() {
   try {
     if (htmlFile) html = readFileSync(htmlFile, 'utf8');
     else {
-      const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'audit-suite-selector-detection' } });
+      // Redirects are followed by hand and only inside the audited host: the production gate
+      // covers that host alone, so a clone redirecting to production is not read (and its
+      // selectors are never written into this config).
+      const bare = (h) => h.toLowerCase().replace(/^www\./, '');
+      const origin = bare(new URL(url).host);
+      let hop = url;
+      let res;
+      for (let n = 0; ; n += 1) {
+        res = await fetch(hop, { redirect: 'manual', signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'audit-suite-selector-detection' } });
+        if (res.status < 300 || res.status >= 400 || !res.headers.get('location')) break;
+        const next = new URL(res.headers.get('location'), hop);
+        if (bare(next.host) !== origin) throw new Error(`redirects to another host (${next.host}); not followed`);
+        if (n >= 5) throw new Error('too many redirects');
+        hop = next.href;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      base = res.url || url;
+      base = hop;
       html = await res.text();
     }
   } catch (e) {

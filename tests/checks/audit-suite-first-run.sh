@@ -12,6 +12,7 @@ cd "$(dirname "$0")/../.."
 . tests/lib/assert.sh
 require_tool node
 
+real_curl="$(command -v curl || true)"; [ -n "$real_curl" ] || skip "curl not installed"
 runner="$PWD/bin/audit-suite.sh"
 suite="$PWD/templates/audit-suite"
 detect="$PWD/bin/lib/detect-selectors.mjs"
@@ -182,6 +183,28 @@ if (d.logoLink !== 'header a.brand') { console.error(d); process.exit(1); }
 if (!d.actionElements.includes('.wp-element-button')) { console.error(d); process.exit(1); }
 if (detect('<div>nothing</div>', 'https://shop.example/').logoLink) { console.error('invented a link'); process.exit(1); }
 JS
+
+# A redirect to another host is never followed: the second server must see no request, from
+# the selector fetch or from the first-byte sample (a real curl, the fake one is bypassed).
+cat > "$tmp/redir.js" <<'JS'
+const http = require('http'), fs = require('fs');
+const [target, hits] = process.argv.slice(2);
+http.createServer((req, res) => { fs.appendFileSync(hits, req.url + '\n'); res.statusCode = 301; res.setHeader('location', target); res.end(); })
+  .listen(0, '127.0.0.1', function () { console.log(this.address().port); });
+JS
+start_server "$tmp/home.html"; other_site="$site"; cp "$tmp/hits" "$tmp/hits-other"; : > "$tmp/hits-other"
+other_srv="$srv"; srv=""
+node "$tmp/redir.js" "$other_site" "$tmp/hits-redir" > "$tmp/redir-port" & redir=$!
+for _ in $(seq 1 50); do [ -s "$tmp/redir-port" ] && break; sleep 0.1; done
+: > "$tmp/hits"; : > "$tmp/hits-redir"
+mv "$fake/curl" "$tmp/fakecurl"; ln -s "$real_curl" "$fake/curl"
+rc=0; run_suite r --url "http://127.0.0.1:$(sed -n 1p "$tmp/redir-port")/" --dir "$tmp/r" --only seo > "$tmp/out" 2>&1 || rc=$?
+rm -f "$fake/curl"; mv "$tmp/fakecurl" "$fake/curl"
+kill "$redir" "$other_srv" 2>/dev/null || true
+[ "$rc" = 6 ] && grep -Fq 'redirects to another host' "$tmp/out" || { cat "$tmp/out"; fail "a redirect to another host was not refused (rc=$rc)"; }
+[ ! -s "$tmp/hits" ] || fail "the redirect target received a request ($(cat "$tmp/hits"))"
+[ -s "$tmp/hits-redir" ] || fail "the redirecting server was never asked"
+grep -Fq 'no time-to-first-byte sample taken' "$tmp/out" || fail "the first-byte sample did not say it skipped a cross-host redirect"
 
 # Detection fails: refused with exit 6, the keys named, nothing measured, the config untouched.
 start_server "$tmp/other.html"

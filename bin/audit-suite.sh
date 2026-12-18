@@ -257,9 +257,25 @@ case "$slow_ttfb_ms" in ''|*[!0-9]*|0) slow_ttfb_ms=1500 ;; esac
 tpl_timeout_s="$(sed -n 's/^[[:space:]]*timeout:[[:space:]]*\([0-9][0-9]*\)_000,.*/\1/p' "$template/playwright.config.js" | sed -n 1p)"
 case "$tpl_timeout_s" in ''|*[!0-9]*) tpl_timeout_s=90 ;; esac
 ttfb_ms=""
+# Redirects are followed by hand and only inside the audited host: the production gate covers
+# that host alone, so a clone whose home redirects to production must not be sampled there.
 if command -v curl >/dev/null 2>&1; then
+  # host and port: a redirect to the same name on another port is another server
+  authority() { local a="${1#*://}"; a="${a%%/*}"; a="${a##*@}"; a="$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')"; printf '%s' "${a#www.}"; }
+  want_host="$(authority "$url")"
   for _try in 1 2; do
-    t="$(curl -s -o /dev/null -L --max-time 30 -w '%{time_starttransfer}' "$url" 2>/dev/null || true)"
+    hop="$url"; t=""
+    for _hop in 1 2 3 4; do
+      out="$(curl -s -o /dev/null --max-time 30 -w '%{time_starttransfer} %{redirect_url}' "$hop" 2>/dev/null || true)"
+      t="${out%% *}"; next="${out#* }"; [ "$next" != "$out" ] || next=""
+      [ -n "$next" ] || break
+      next_host="$(authority "$next")"
+      if [ "$next_host" != "$want_host" ]; then
+        echo "audit-suite: $url redirects to another host ($next_host); not followed, no time-to-first-byte sample taken (the gate covers $want_host only)"
+        t=""; break
+      fi
+      hop="$next"; t=""
+    done
     ms="$(awk -v t="$t" 'BEGIN { if (t ~ /^[0-9]+([.][0-9]+)?$/ && t + 0 > 0) printf "%d", t * 1000 }')"
     [ -n "$ms" ] || continue
     if [ -z "$ttfb_ms" ] || [ "$ms" -lt "$ttfb_ms" ]; then ttfb_ms="$ms"; fi
