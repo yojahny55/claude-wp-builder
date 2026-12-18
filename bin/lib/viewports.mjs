@@ -52,8 +52,8 @@ export function parseViewports(list) {
     if (eq !== -1) {
       name = entry.slice(0, eq).trim();
       if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`viewport "${entry}": a name is lower case letters, digits and "-", starting with a letter`);
-      dims = size(entry.slice(eq + 1).trim(), (DEFAULT_VIEWPORTS[name] || DEFAULT_VIEWPORTS.mobile).height, entry);
-    } else if (DEFAULT_VIEWPORTS[entry]) {
+      dims = size(entry.slice(eq + 1).trim(), (Object.hasOwn(DEFAULT_VIEWPORTS, name) ? DEFAULT_VIEWPORTS[name] : DEFAULT_VIEWPORTS.mobile).height, entry);
+    } else if (Object.hasOwn(DEFAULT_VIEWPORTS, entry)) {
       name = entry;
       dims = { ...DEFAULT_VIEWPORTS[entry] };
     } else {
@@ -61,7 +61,7 @@ export function parseViewports(list) {
       name = className(width);
       dims = size(entry, DEFAULT_VIEWPORTS[name].height, entry);
     }
-    if (sizes[name]) throw new Error(`viewport "${entry}": the name "${name}" is already used by ${sizes[name].width}x${sizes[name].height}; name one of them, for example tablet=${dims.width}x${dims.height}`);
+    if (Object.hasOwn(sizes, name)) throw new Error(`viewport "${entry}": the name "${name}" is already used by ${sizes[name].width}x${sizes[name].height}; name one of them, for example tablet=${dims.width}x${dims.height}`);
     names.push(name);
     sizes[name] = dims;
   }

@@ -6,3 +6,4 @@
   call is not inside the gate, so `prod-gate.sh --check-url "$url" && curl "$url"` guards any
   request that cannot be wrapped. `wp-audit-security`, the shared production rule and the
   dispatch prompt forbid ungated requests, one-off checks included, with a negative example.
+  With no production host known it exits `1` instead of passing; `--allow-unknown` accepts that.

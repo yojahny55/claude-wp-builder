@@ -24,7 +24,10 @@ cat >site/.wp-audit-findings.json <<'JSON'
 {"check":"SEC-031","resource":"page:/b/","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
 {"check":"SEC-032","resource":"page:/old/","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
 {"check":"SEC-032","resource":"page:/stay/","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
-{"check":"SEC-033","resource":"wp-config.php","status":"accepted","severity":"INFO","accepted_reason":"decided"}]}
+{"check":"SEC-033","resource":"wp-config.php","status":"accepted","severity":"INFO","accepted_reason":"decided"},
+{"check":"SEC-034","resource":"page:/contact","status":"accepted","severity":"INFO","accepted_reason":"decided"},
+{"check":"SEC-035","resource":"page:/a","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
+{"check":"SEC-036","resource":"site","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"}]}
 JSON
 # What the previous audit's report held, so the report's own comparison is exercised too.
 cat >out-prev.json <<'JSON'
@@ -36,13 +39,18 @@ cat >out-prev.json <<'JSON'
 {"check":"SEC-031","resource":"page:/a/","severity":"INFO","ownership":"setting","category":"security","message":"m"},
 {"check":"SEC-031","resource":"page:/b/","severity":"INFO","ownership":"setting","category":"security","message":"m"},
 {"check":"SEC-032","resource":"page:/old/","severity":"INFO","ownership":"setting","category":"security","message":"m"},
-{"check":"SEC-032","resource":"page:/stay/","severity":"INFO","ownership":"setting","category":"security","message":"m"}]}
+{"check":"SEC-032","resource":"page:/stay/","severity":"INFO","ownership":"setting","category":"security","message":"m"},
+{"check":"SEC-035","resource":"page:/a","severity":"INFO","ownership":"setting","category":"security","message":"m"},
+{"check":"SEC-036","resource":"site","severity":"INFO","ownership":"setting","category":"security","message":"m"}]}
 JSON
 R=$root/bin/audit-report.mjs
 node "$R" --run out-prev.json --site-root site --out out >/dev/null || fail "the previous run did not render"
 cat >agents/wp-audit-security.json <<'JSON'
-{"category":"security","checks_executed":["SEC-021","SEC-030","SEC-031","SEC-032","SEC-033"],"findings":[
-{"check":"SEC-021","resource":"http://demo.example.test/wp-content/uploads/","severity":"WARNING","ownership":"setting","message":"m"},
+{"category":"security","checks_executed":["SEC-021","SEC-030","SEC-031","SEC-032","SEC-033","SEC-034","SEC-035","SEC-036"],"findings":[
+{"check":"SEC-034","resource":"page:/about","severity":"INFO","ownership":"setting","message":"m"},
+{"check":"SEC-035","resource":"page:/b","severity":"INFO","ownership":"setting","message":"m"},
+{"check":"SEC-036","resource":"http://demo.example.test/","severity":"INFO","ownership":"setting","message":"m"},
+{"check":"SEC-021","resource":"http://demo.example.test/","severity":"WARNING","ownership":"setting","message":"m"},
 {"check":"SEC-030","resource":"http://demo.example.test/a","severity":"INFO","ownership":"setting","message":"m"},
 {"check":"SEC-030","resource":"http://DEMO.example.test/","severity":"INFO","ownership":"setting","message":"m"},
 {"check":"SEC-031","resource":"page:/a","severity":"INFO","ownership":"setting","message":"m"},
@@ -56,8 +64,8 @@ JSON
 echo '{"site":"demo","date":"2026-01-08"}' >run.json
 node "$R" --run run.json --agents agents --site-root site --out out --format md --reconcile >log.txt || fail "--reconcile exited non-zero"
 st() { node -e 'const l=JSON.parse(require("fs").readFileSync("site/.wp-audit-findings.json"));const e=l.findings.filter(e=>e.check+(e.resource?":"+e.resource:"")==process.argv[1]);console.log(e.length?e.map(x=>x.status).join("+"):"absent")' "$1"; }
-[ "$(st SEC-021:site)" = still_failing ] || fail "SEC-021 under another resource: $(st SEC-021:site)"
-[ "$(st SEC-021:http://demo.example.test/wp-content/uploads/)" = absent ] || fail "SEC-021 was added as a second entry"
+[ "$(st SEC-021:site)" = still_failing ] || fail "SEC-021 vs the home URL: $(st SEC-021:site)"
+[ "$(st SEC-021:http://demo.example.test/)" = absent ] || fail "SEC-021 was added as a second entry"
 [ "$(st SEO-052:wp_options.blogname)" = still_failing ] || fail "SEO-052 under another option: $(st SEO-052:wp_options.blogname)"
 [ "$(st SEC-030:https://Demo.Example.test/a/)" = still_failing ] || fail "a normalised URL did not match its entry"
 [ "$(st SEC-030:site)" = still_failing ] || fail "the site URL did not match \`site\`"
@@ -65,19 +73,25 @@ st() { node -e 'const l=JSON.parse(require("fs").readFileSync("site/.wp-audit-fi
 [ "$(st SEC-032:page:/old/)" = resolved ] || fail "a page that is really gone no longer resolves"
 [ "$(st SEC-032:page:/stay/)" = still_failing ] || fail "SEC-032 page:/stay"
 [ "$(st SEC-033:wp-config.php)" = accepted ] || fail "an accepted entry moved"
-grep -Fq 'reconcile total: 0 new, 7 still failing, 0 reopened, 1 resolved' log.txt || fail "unexpected totals: $(grep 'reconcile total' log.txt)"
-grep -Fq 'reconcile matched SEC-021:site' log.txt || fail "the single-resource match is not printed"
+grep -Fq 'reconcile total: 2 new, 8 still failing, 0 reopened, 2 resolved' log.txt || fail "unexpected totals: $(grep 'reconcile total' log.txt)"
+grep -Fq 'reconcile matched SEO-052:wp_options.blogname' log.txt || fail "the single-resource match is not printed"
 count=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("site/.wp-audit-findings.json")).findings.length)')
-[ "$count" = 9 ] || fail "the ledger grew to $count entries (9 expected)"
+[ "$(st SEC-034:page:/contact)" = accepted ] || fail "an accepted entry swallowed a new finding on another page"
+[ "$(st SEC-034:page:/about)" = new ] || fail "a new page under an accepted check was not added as new"
+[ "$(st SEC-035:page:/a)" = resolved ] || fail "a fixed page was not resolved because another page appeared"
+[ "$(st SEC-035:page:/b)" = new ] || fail "a new page was swallowed by the entry of another page"
+[ "$(st SEC-036:site)" = still_failing ] || fail "site vs the home URL no longer pairs"
+[ "$count" = 14 ] || fail "the ledger grew to $count entries (14 expected)"
 # The report's own comparison: one resolved (the page that went away), nothing new.
 node -e '
 const j=JSON.parse(require("fs").readFileSync("out/informe-2026-01-08.json"));
-if(j.findings.length!==7)process.exit(1)' || fail "the sidecar does not hold the 7 findings of this run"
+if(j.findings.length!==10)process.exit(1)' || fail "the sidecar does not hold the 10 findings of this run"
 md=out/informe-2026-01-08.md
 section() { awk -v h="$1" 'index($0, "- **" h) == 1 {f=1; print; next} /^- \*\*|^## /{f=0} f' "$md"; }
 res=$(section 'Resolved since')
 new=$(section 'New since')
 case "$res" in *'SEC-032:page:/old/'*) ;; *) fail "the report does not list the page that went away as resolved" ;; esac
 case "$res" in *SEC-021*) fail "the report lists SEC-021 as resolved" ;; esac
-case "$new" in *'New since the previous run:** 0'*) ;; *) fail "the report lists a defect as new that was in the previous run: $new" ;; esac
+for id in SEC-034:page:/about SEC-035:page:/b; do case "$new" in *"$id"*) ;; *) fail "the report does not list $id as new" ;; esac; done
+for id in SEC-021 SEC-030 SEC-031 SEC-036 SEO-052; do case "$new" in *"$id"*) fail "the report lists $id as new though the previous run had it" ;; esac; done
 echo PASS

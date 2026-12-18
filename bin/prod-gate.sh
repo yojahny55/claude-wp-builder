@@ -50,8 +50,12 @@
 # WP_AUDIT_PROD_HOST (comma separated). `www.` is ignored. Exit 0 for any other host and for a
 # development host; exit 0 for the production host only inside a gated command (the gate sets
 # WP_AUDIT_GATE_HELD to that host); otherwise exit 6, with the command to use on stderr.
+# When no source names any production host (no node, no manifest, no prod environment or
+# production_url, no --prod-host, no WP_AUDIT_PROD_HOST) the guard cannot tell, and says so with
+# exit 1 rather than passing every URL; --allow-unknown accepts that case with exit 0.
 #
 # Exit: the wrapped command's own exit code, or
+#   1 also = --check-url found no production host to compare with (see --allow-unknown)
 #   6 = --check-url only: the URL is the production host and the call is not inside the gate
 #   4 = the host is marked blocked; nothing was sent (stderr says why)
 #   5 = another command held the host longer than --wait; nothing was sent
@@ -65,7 +69,7 @@
 set -uo pipefail
 
 dir="${WP_AUDIT_GATE_DIR:-${TMPDIR:-/tmp}/wp-audit-gate}" delay=2 wait_max=300 mode=run force_prod=0
-site_root=. prod_hosts="${WP_AUDIT_PROD_HOST:-}"
+allow_unknown=0 site_root=. prod_hosts="${WP_AUDIT_PROD_HOST:-}"
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 needs a value" >&2; exit 1; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -76,6 +80,7 @@ while [ $# -gt 0 ]; do
     --mark-blocked) mode=mark; shift ;;
     --status) mode=status; shift ;;
     --check-url) mode=check; shift ;;
+    --allow-unknown) allow_unknown=1; shift ;;
     --site-root) need "$@"; site_root="$2"; shift 2 ;;
     --prod-host) need "$@"; prod_hosts="${prod_hosts:+$prod_hosts,}$2"; shift 2 ;;
     *) break ;;
@@ -111,6 +116,13 @@ hosts.push(m.audit && m.audit.last_answers && m.audit.last_answers.production_ur
 console.log(hosts.filter(Boolean).map((v) => hostOf(String(v))).filter(Boolean).join(','));
 NODE
 )"
+  fi
+  if [ -z "$manifest_hosts" ] && [ -z "$prod_hosts" ] && [ "$allow_unknown" -ne 1 ]; then
+    why="no manifest at $manifest"
+    [ ! -f "$manifest" ] || why="$manifest names no production environment or production_url"
+    command -v node >/dev/null 2>&1 || why="node is not installed, so the manifest was not read"
+    echo "prod-gate: no production host known ($why; no --prod-host, no WP_AUDIT_PROD_HOST). Cannot tell whether $url_host is production. Pass --prod-host <host>, or --allow-unknown to accept." >&2
+    exit 1
   fi
   held="$(host_key "${WP_AUDIT_GATE_HELD:-}")"; held="${held#www.}"
   oldifs="$IFS"; IFS=','

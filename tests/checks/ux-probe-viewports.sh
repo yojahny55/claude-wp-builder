@@ -22,6 +22,8 @@ want('mobile=360', 'mobile:360x844');
 want('tablet', 'tablet:768x1024');
 want('820', 'tablet:820x1024');
 want('kiosk=1080x1920', 'kiosk:1080x1920');
+if (!show('constructor').startsWith('ERR')) { console.log('FAIL "constructor" was read as a built-in name'); process.exitCode = 1; }
+want('constructor=360', 'constructor:360x844');
 for (const bad of [',', '', 'phone', '360,375', '100', '5000', 'Mobile=360', '360x', 'mobile=abc']) {
   if (!show(bad).startsWith('ERR')) { console.log(`FAIL "${bad}" was accepted: ${show(bad)}`); process.exitCode = 1; }
 }

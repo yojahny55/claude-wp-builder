@@ -42,9 +42,12 @@ Two runs may still word one resource differently (`site` once and a URL the next
 one option name and then another). `bin/audit-report.mjs` matches on a normalised resource
 (trimmed, scheme and trailing slash dropped, host lowercased, the site's own URL equal to
 `site`), and a check with **exactly one open ledger entry and exactly one finding in the run**
-is one defect whatever the resource says: the entry keeps its identity and its resource, takes
-the run's evidence, and `--reconcile` prints `matched`. A check with several entries is matched
-by identity only, because nothing says which page became which.
+is one defect when both resources are site-scoped: `site` (the site's own URL included), an
+option-style id (`wp_options.blogname`, `option:wpseo_titles.website_name`) or none. The entry
+keeps its identity and resource, takes the run's evidence, and `--reconcile` prints `matched`.
+Page paths, non-root URLs, selectors and `file:line` never pair, whatever the counts, and an
+`accepted` entry is never a partner: a finding on another page is new, and a page that is gone
+resolves.
 
 ### Six statuses, and only one of them is a judgement
 

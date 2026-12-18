@@ -593,7 +593,7 @@ function normalizeResource(resource) {
     value = SITE_HOSTS.has(host) && rest === '' ? 'site' : host + rest;
   } else if (SITE_HOSTS.has(value.toLowerCase())) {
     value = 'site';
-  } else if (!/:\/$/.test(value)) {
+  } else if (!/:\/$/.test(value) && value !== '/') {
     value = value.replace(/\/+$/, '');
   }
   return value;
@@ -604,16 +604,30 @@ function matchId(finding) {
   return resource ? `${finding.check}:${resource}` : finding.check;
 }
 
-// A check that has exactly one entry on each side and spells its resource two ways is one
-// defect: `{ new id -> old id }`. A check with several entries on either side is ambiguous
-// (which page moved to which?), so it is left to match by identity alone. Anything that is
-// already on both sides under the same id is not a candidate either.
+// A resource that names the site as a whole, not one page or file: empty, `site` (the site's own
+// URL included: normalizeResource maps it), or an option-style id (`wp_options.blogname`,
+// `option:wpseo_titles.website_name`: no `/`, no file extension, not a record of another kind).
+// Only two of these can be the same defect worded twice; two pages, two selectors or two
+// `file:line` are two defects whatever the counts.
+function siteScoped(resource) {
+  const value = normalizeResource(resource);
+  if (value === '' || value === 'site') return true;
+  if (!/^[a-z0-9_]+([.:][a-z0-9_-]+)*$/i.test(value)) return false;
+  if (/^(page|post|term|user|menu_item|attachment|file|rest|template|theme|plugin|url|img|css|js)\b/i.test(value)) return false;
+  return !/\.(php|css|js|json|txt|html?|xml)(:\d+)?$/i.test(value);
+}
+
+// A site-scoped check that has exactly one entry on each side and spells its resource two ways
+// is one defect: `{ new id -> old id }`. A check with several entries on either side is
+// ambiguous, a page-scoped one never pairs, and the caller keeps accepted entries out of
+// `oldItems`. Anything on both sides under the same id is not a candidate either.
 function singleResourcePairs(oldItems, newItems) {
   const group = (items) => {
     const byCheck = new Map();
     for (const item of items) {
       if (!byCheck.has(item.check)) byCheck.set(item.check, new Set());
       byCheck.get(item.check).add(matchId(item));
+      if (!siteScoped(item.resource)) byCheck.get(item.check).add('\u0000page');
     }
     return byCheck;
   };
@@ -622,7 +636,7 @@ function singleResourcePairs(oldItems, newItems) {
   const pairs = new Map();
   for (const [check, ids] of now) {
     const old = before.get(check);
-    if (ids.size !== 1 || !old || old.size !== 1) continue;
+    if (ids.size !== 1 || !old || old.size !== 1 || ids.has('\u0000page') || old.has('\u0000page')) continue;
     const [fresh] = ids;
     const [stale] = old;
     if (fresh !== stale) pairs.set(fresh, stale);
@@ -1154,7 +1168,7 @@ function compare(findings, previous, scope = {}) {
   for (const id of scope.keep || []) now.add(id);
   const before = withFolded(previous.findings);
   // One entry per side under two spellings is one defect: it is carried, not resolved and new.
-  for (const [fresh, stale] of singleResourcePairs(previous.findings, findings)) { now.add(stale); before.add(fresh); }
+  for (const [fresh, stale] of singleResourcePairs(previous.findings.filter((f) => f.status !== 'accepted'), findings)) { now.add(stale); before.add(fresh); }
   // An agent words a resource its own way, so a defect a human accepted can sit in the previous
   // report under a name the ledger does not know. The agents leave accepted defects out of the
   // run, so its absence here is a decision, not a fix: one report called an accepted contrast
@@ -1840,7 +1854,7 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
   // when the run words its resource differently: the entry keeps its identity (and its
   // resource, so a `--accept check:resource` typed earlier still means what it did) and takes
   // this run's evidence. Otherwise the entry would resolve and the finding be added as new.
-  const openEntries = ledger.data.findings.filter((entry) => entry.status !== 'resolved');
+  const openEntries = ledger.data.findings.filter((entry) => ['new', 'still_failing', 'fixed_unverified'].includes(entry.status));
   for (const [fresh, stale] of singleResourcePairs(openEntries, [...found.values()])) {
     if (!byId.has(stale) || byId.has(fresh)) continue;
     const f = found.get(fresh);
