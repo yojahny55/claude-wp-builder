@@ -617,7 +617,7 @@ function siteScoped(resource) {
   // A CSS selector (`a.btn`, `button.cta`) or a host (`cdn.example.net`) names one element or one
   // origin, never the site: two of them are two defects.
   if (/^(a|abbr|article|aside|button|div|em|footer|form|h[1-6]|header|input|label|li|main|nav|ol|p|section|select|span|strong|table|td|textarea|th|ul)[.:#]/i.test(value)) return false;
-  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(value) && !value.includes('_')) return false;
+  if (/^([a-z0-9-]+\.)+(com|net|org|io|co|dev|app|info|biz|edu|gov|cloud|site|online|shop|store|test|example|local|[a-z]{2})$/i.test(value)) return false;
   return !/\.(php|css|js|json|txt|html?|xml)(:\d+)?$/i.test(value);
 }
 
