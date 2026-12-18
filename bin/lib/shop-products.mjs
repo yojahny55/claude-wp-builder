@@ -33,7 +33,7 @@ export function urlKeys(href, base) {
   const id = u.searchParams.get('p');
   const short = path === '/' && id && /^\d+$/.test(id) ? `/?p=${id}` : path;
   const full = params.length ? `${path}?${new URLSearchParams(params).toString()}` : path;
-  return { path: short, full, query: params.length > 0 };
+  return { path: short, full, query: params.length > 0, base: path, params };
 }
 
 /** The `path` key of a URL (see urlKeys), or null when it is not an http(s) URL. */
@@ -45,27 +45,36 @@ export function normalizeUrl(href, base) {
 /** The `href` of every anchor in the HTML, in order. */
 export function anchorHrefs(html) {
   const out = [];
-  for (const m of html.matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) out.push((m[1] ?? m[2]).trim().replace(/&amp;/g, '&'));
+  for (const m of html.matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) out.push((m[1] ?? m[2]).trim().replace(/&(?:amp|#0*38|#x0*26);/gi, '&'));
   return out;
 }
 
 /** Distinct published products the page links to: the set of matched normalised permalinks. */
 export function linkedProducts(html, permalinks, pageUrl) {
-  // A permalink with a query (plain permalinks, also under a subdirectory install) is matched with
-  // its query; any other by its path, so tracking parameters on a card's link do not hide it.
+  // A permalink with a query (plain permalinks, also under a subdirectory install) is matched by
+  // its path and its own parameters, which a link may extend (`&ref=`, `&add-to-cart=`); any other
+  // permalink by its path, so tracking parameters on a card's link do not hide it either.
   const wanted = new Set();
+  const byQuery = new Map(); // path -> [{ key, params }]
   for (const p of permalinks) {
     const k = urlKeys(p, pageUrl);
     if (!k) continue;
-    const key = k.query ? k.full : k.path;
-    if (key !== '/') wanted.add(key);
+    if (k.query) {
+      if (!byQuery.has(k.base)) byQuery.set(k.base, []);
+      byQuery.get(k.base).push({ key: k.full, params: k.params });
+    } else if (k.path !== '/') wanted.add(k.path);
   }
   const found = new Set();
   for (const href of anchorHrefs(html)) {
     const k = urlKeys(href, pageUrl);
     if (!k) continue;
-    if (wanted.has(k.full)) found.add(k.full);
-    else if (wanted.has(k.path)) found.add(k.path);
+    if (wanted.has(k.path)) {
+      found.add(k.path);
+      continue;
+    }
+    const have = new Set(k.params.map(([n, v]) => `${n}=${v}`));
+    const hit = (byQuery.get(k.base) ?? []).find((c) => c.params.every(([n, v]) => have.has(`${n}=${v}`)));
+    if (hit) found.add(hit.key);
   }
   return found;
 }

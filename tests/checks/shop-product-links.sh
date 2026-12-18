@@ -51,8 +51,8 @@ console.log('linked', linkedProducts(html, urls, page).size);
 console.log('none', linkedProducts('<ul class="products"><li class="product">x</li><a href="/cart/">c</a></ul>', urls, page).size);
 console.log('empty', linkedProducts(html, [], page).size);
 // Plain permalinks: the permalink is only a query, on the root or under a subdirectory install.
-const plain = ['http://127.0.0.1:8080/?product=fixture-mug', 'http://127.0.0.1:8080/sub/?product=tea'];
-const plainHtml = '<a href="http://127.0.0.1:8080/?product=fixture-mug">m</a><a href="/?product=other">o</a><a href="/sub/">home</a><a href="/?post_type=product&amp;add-to-cart=7">add</a><a href="/sub/?product=tea&amp;ref=1">tea, tracked</a>';
+const plain = ['http://127.0.0.1:8080/?product=fixture-mug', 'http://127.0.0.1:8080/sub/?product=tea', 'http://127.0.0.1:8080/?post_type=product&p=7'];
+const plainHtml = '<a href="http://127.0.0.1:8080/?product=fixture-mug">m</a><a href="/?product=other">o</a><a href="/sub/">home</a><a href="/?post_type=product&amp;add-to-cart=7">add</a><a href="/sub/?product=tea&amp;ref=1">tea, tracked</a><a href="/?post_type=product&#038;p=7">esc_url</a><a href="/?product=fixture-mug&amp;ref=2">mug again</a>';
 console.log('plain', linkedProducts(plainHtml, plain, 'http://127.0.0.1:8080/?post_type=product').size);
 console.log('loop', loopMarkupIds('<li class="post-7 product type-product status-publish"></li><article class="xx-card"></article>').size);
 JS
@@ -60,6 +60,6 @@ JS
 [ "$out" = "linked 3
 none 0
 empty 0
-plain 1
+plain 3
 loop 1" ] || fail "unexpected counts: $out"
 echo "PASS: shop-product-links"
