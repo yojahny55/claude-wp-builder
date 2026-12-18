@@ -17,8 +17,14 @@ npx playwright install
 
 Edita `audit.config.js`:
 - `baseURL`, `pages` (ruta, tipo y, en formularios, los campos y el botón de envío).
-- `selectors`: **ajústalos al DOM real del sitio** (logo, nav, item activo, buscador, enlace de privacidad, elementos de acción, bloques de texto).
+- `selectors`: **ajústalos al DOM real del sitio** (logo, nav, item activo, buscador, enlace de privacidad, elementos de acción, bloques de texto). Con `bin/audit-suite.sh` del plugin, `logoLink` y `actionElements` se detectan solos en la primera corrida leyendo la home (`a[rel=home]` de la cabecera y las clases de botón del sitio); si no se pueden detectar, la corrida se niega (salida 6) en vez de medir con el ejemplo. `--allow-placeholder-selectors` la fuerza.
 - `thresholds` y `viewports` si necesitas otros umbrales.
+
+### Opciones de `bin/audit-suite.sh`
+
+- **Dependencias:** si `npm root -g` ya trae todos los paquetes de `package.json`, se usan y no se ejecuta `npm ci` (`WP_AUDIT_SUITE_NODE_MODULES` tiene prioridad). Nunca se descargan navegadores.
+- **Reintentos:** `retries: 0` en `playwright.guard.config.js`. Un criterio que falla es un hallazgo, no un fallo intermitente; el reintento repetía la página entera y duplicaba el tiempo. `--retries <n>` lo vuelve a activar.
+- **Host lento:** antes de empezar mide el tiempo hasta el primer byte de la home. Por encima de 1,5 s (`WP_AUDIT_SLOW_TTFB_MS`) sube `--timeout` en proporción (máximo 600 s), bloquea terceros (`--block-third-party`) y pone `--settle 10`, salvo lo que se haya pasado a mano. Si las páginas siguen agotando el tiempo, el script imprime los flags a probar.
 
 ## Sitios con clave de acceso (login)
 

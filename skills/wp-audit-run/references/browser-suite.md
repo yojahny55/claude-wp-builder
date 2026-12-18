@@ -59,11 +59,31 @@ Never edit the generated `playwright.config.js` to tune a run. Pass the flag ins
 | Flag | Default | Use it when |
 |---|---|---|
 | `--workers <n>` | 4 locally, 1 on production (more is refused there) | a machine short of RAM starts browsers that hang at launch |
-| `--timeout <s>` | the template's 90 | a heavy page needs longer per test |
+| `--timeout <s>` | the template's 90, scaled up on a slow host (below) | a heavy page needs longer per test |
 | `--engines chromium[,firefox][,webkit]` | all three, each one that exists | the other engines are not needed this run; `chromium` is required |
-| `--settle <s>` | 5 | pages load to `domcontentloaded`, then get this long to go network-idle; a video embed or a polling widget never does |
-| `--block-third-party` / `--no-block-third-party` | ON against a local host, OFF against production | a clone must not send real hits to production analytics, embeds or widget APIs; against production, pass it to measure the site's own payload |
+| `--settle <s>` | 5 (10 on a slow host) | pages load to `domcontentloaded`, then get this long to go network-idle; a video embed or a polling widget never does |
+| `--block-third-party` / `--no-block-third-party` | ON against a local host, OFF against production unless the host is slow (below) | a clone must not send real hits to production analytics, embeds or widget APIs; against production, pass it to measure the site's own payload |
 | `--allow-hosts <h1,.cdn.example>` | — | the site serves its own assets from another host (`.domain` allows its subdomains) |
+| `--retries <n>` | 0 | rarely: a failing audit criterion is a finding, not a flake, and the template's single retry re-ran every failing page from the start (about 5.5 minutes a page against a slow production host) |
+| `--allow-placeholder-selectors` | off | run although `audit.config.js` still holds the template's placeholder selectors (below); every page then reports a false "no link to home" |
+
+**A slow host adapts the defaults.** Before the passes the script measures the home page's time
+to first byte (two GETs under the production gate, the faster kept). Above 1.5 s
+(`WP_AUDIT_SLOW_TTFB_MS`) it scales `--timeout` by `ttfb / 1.5 s` (capped at 600 s), blocks third
+parties and sets `--settle 10`, each only when the operator did not pass that flag, and says so.
+Against a slow production host at the template's 90 s every page timed out and nothing said why.
+When pages still time out, the script prints `hint: pages timed out at <n>s ... re-run with:
+--block-third-party --timeout <2n> --settle <s>` (only the flags not already in effect), both when
+the guard stops the run and when slow pages were recorded in `results/unmeasured-pages.json`.
+
+**Selectors are fitted on the first run.** `audit.config.js` is scaffolded with placeholder
+selectors (`selectors.logoLink` points at `example.com`). While `logoLink` or `actionElements`
+still holds the template's value, `bin/lib/detect-selectors.mjs` reads the home page once and
+writes the real ones: the header link with `rel="home"` (or the header link whose href is the home
+URL) and the button classes the site uses in its header and main (WooCommerce `.button`, a theme's
+`.btn-*`). A key somebody fitted is never touched and a fitted config costs no request. When the
+page cannot be read or shows no home link, the run is refused with exit `6` naming the keys:
+fit them against the real DOM, or pass `--allow-placeholder-selectors` on purpose.
 
 There is no `--project`; engines are `--engines`. The block allows the audited host, its
 www/non-www twin and loopback (`bin/lib/third-party.cjs`, the list `bin/ux-probe.mjs` uses
@@ -104,7 +124,10 @@ looks successful measures pages that are not this site's.
 The first run scaffolds `.wp-audit/suite/` from `templates/audit-suite/` and installs the
 suite's dependencies **once per machine** with `npm ci` against the template's `package-lock.json`
 (no lockfile means no install, with a message; no browser is ever downloaded), into a shared cache keyed by the template's
-`package.json`. Later runs and later projects reuse it.
+`package.json`. Later runs and later projects reuse it. When the cache has no install yet and `npm root -g`
+already holds every package of the template's `package.json`, those are used and `npm ci` never runs
+(`WP_AUDIT_SUITE_NODE_MODULES` still takes precedence); incomplete globals are reported by name and the
+managed install is used.
 
 | Exit | Meaning | What to report |
 |---|---|---|
@@ -112,6 +135,7 @@ suite's dependencies **once per machine** with `npm ci` against the template's `
 | `1` | it could not run, or produced nothing to convert | report the error; Tier 3 findings stay `UNMEASURED` |
 | `2` | no Node, no npm, no existing browser, or the host stopped answering | Tier 3 `UNMEASURED` — a skip, not a failure; quote the `UNMEASURED:` cause |
 | `4` / `5` | the production gate refused: host marked blocked / busy | Tier 3 `UNMEASURED: production gate …`; nothing was sent |
+| `6` | `audit.config.js` still holds placeholder selectors and none could be detected | fit `selectors.logoLink` / `selectors.actionElements`, or pass `--allow-placeholder-selectors`; Tier 3 stays `UNMEASURED` until then |
 | `3` | crash | report it and continue |
 
 **`audit.config.js` is written once and then left alone.** It carries the selectors

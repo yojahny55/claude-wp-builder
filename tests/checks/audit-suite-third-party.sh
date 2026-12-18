@@ -93,7 +93,7 @@ chmod +x "$fake"/*
 suite_run() {
   (cd "$tmp" && env PATH="$fake:$PATH" HOME="$tmp/home" PLAYWRIGHT_BROWSERS_PATH="$tmp/browsers" CALLS="$tmp/calls" \
     WP_AUDIT_SUITE_NODE_MODULES="$tmp/modules" WP_BROWSER_CHROMIUM="$fake/chromium" WP_BROWSER_FIREFOX="$fake/firefox" \
-    WP_AUDIT_GATE_DIR="$tmp/gate" bash "$OLDPWD/$runner" "$@")
+    WP_AUDIT_GATE_DIR="$tmp/gate" bash "$OLDPWD/$runner" --allow-placeholder-selectors "$@")
 }
 
 # 3a. Flags that do not exist, or values that make no sense, are refused before anything runs.

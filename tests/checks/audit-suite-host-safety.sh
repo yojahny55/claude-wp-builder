@@ -74,7 +74,7 @@ rc=0
 # The case asserts it reached that exit, so a runner that fails earlier cannot pass it.
 (cd "$tmp" && WP_AUDIT_GATE_HELD='[2001:db8::1]' WP_AUDIT_GATE_DIR="$v6/gate" WP_BROWSER_CHROMIUM="$fakebin/chromium" \
   WP_AUDIT_SUITE_NODE_MODULES="$tmp/none" \
-  timeout 10 bash "$OLDPWD/$runner" --url 'https://[2001:db8::1]/' --dir "$tmp/suite-v6" > "$tmp/out-v6" 2>&1) || rc=$?
+  timeout 10 bash "$OLDPWD/$runner" --url 'https://[2001:db8::1]/' --allow-placeholder-selectors --dir "$tmp/suite-v6" > "$tmp/out-v6" 2>&1) || rc=$?
 ! grep -Fq 're-running through bin/prod-gate.sh' "$tmp/out-v6" || { cat "$tmp/out-v6"; fail "a child holding the gate for an IPv6 host re-ran the gate"; }
 [ "$rc" = 1 ] && grep -Fq 'WP_AUDIT_SUITE_NODE_MODULES=' "$tmp/out-v6" && grep -Fq 'is not a directory' "$tmp/out-v6" \
   || { cat "$tmp/out-v6"; fail "the IPv6 case did not reach the node_modules exit after the gate (rc=$rc)"; }
