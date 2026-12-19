@@ -1,6 +1,6 @@
 # Performance procedures — cache drop-in, ICC profiles, Elementor
 
-Part of the `wp-audit-standards` skill. Moved verbatim out of `agents/wp-audit-performance.md` so the agent does not carry it on every dispatch; the agent's index names when to read it. Read before running PERF-070, PERF-075, PERF-076 or PERF-077.
+Part of the `wp-audit-standards` skill. Moved verbatim out of `agents/wp-audit-performance.md` so the agent does not carry it on every dispatch; the agent's index names when to read it. Read before running PERF-070 or PERF-075 to PERF-082.
 
 ## Contents
 
@@ -9,6 +9,8 @@ Part of the `wp-audit-standards` skill. Moved verbatim out of `agents/wp-audit-p
 - Procedure — Elementor widget controls queried on the front end (PERF-076)
 - Procedure — missing Elementor generated CSS (PERF-077)
 - Procedure — AJAX-returned images and WebP (PERF-078)
+- Procedure — images preloaded from JavaScript (PERF-079)
+- Procedure — HTTP version, static cache and TTFB (PERF-080 to PERF-082)
 
 ### Procedure — page-cache drop-in without its plugin (PERF-070)
 
@@ -181,3 +183,77 @@ reproduced makes the check `UNMEASURED`, not `PASS`. Report the count and the by
 siblings would save (`stat` both files). Do not auto-apply: the recipe couples the theme to
 Robin's internal classes and needs the owner's decision.
 
+### Procedure — images preloaded from JavaScript (PERF-079)
+
+A widget that swaps a photo on click often warms the cache first, so the swap does not flash:
+`window.addEventListener('load', () => urls.forEach((u) => { new Image().src = u; }))`. Those
+requests never appear in the markup. Every `<img>` can carry a correct `loading="lazy"` and
+`srcset`, PERF-015 and PERF-018 pass, and the page still downloads the photos of a section
+nobody has reached. On a real build one such line fetched nine photos, in the desktop and the
+phone version both: 920 of the 1,440 KB of the home page.
+
+```bash
+grep -rnE "new Image\b|createElement\( *['\"]img['\"] *\)" <theme-dir>/assets --include=*.js \
+  --exclude-dir=vendors --exclude-dir=node_modules
+```
+
+A minified bundle writes it `(new Image).src`, without the parentheses, which is why the pattern
+stops at the word; it works on a site with no sources. For each hit
+read the code around it and answer two questions:
+
+1. **What starts it?** Page load is the defect. An `IntersectionObserver` near the section, or
+   the hover, focus or click that needs the photo, is not.
+2. **Which files?** A list that mixes the desktop and the phone version of the same photo
+   downloads one of them for nothing, whatever starts it.
+
+With a browser, confirm it: load the page, do not scroll, wait for the network to go idle, and
+list `performance.getEntriesByType('resource')` entries whose `initiatorType` is `img` and whose
+URL is in no `src`, `srcset` or `background-image` of the document. Take the bytes from the files
+on disk or from the browser's network log. The count and the sizes do not depend on the serving
+layer, so a local clone measures them as production does. Without a browser the static half
+stands on its own, and the finding says the bytes were not measured.
+
+Report `WARNING` with the file and line, the number of files and their bytes. The fix is manual:
+preload from an `IntersectionObserver` with a margin of about three quarters of the viewport,
+request only the version the current media query uses (the same one the `<source>` declares), and
+when a photo is pressed before it arrives keep the previous one until its `load` event. Then
+check the swap again at phone and desktop widths, with a slow photo too: it must not flash.
+
+### Procedure — HTTP version, static cache and TTFB (PERF-080 to PERF-082)
+
+These three belong to the server in front of the site, so a local clone cannot answer them: its
+own Apache would give a true reading of the wrong machine. They are separate checks, and not a
+note beside the clone's numbers, because an audit of a clone that stays silent about them reads
+as if they were fine. On a real project every audit had run on the clone; the first Lighthouse
+against the public URL then found HTTP/1.1, ten-second cache headers and a home page that took
+between 2.8 and 11.8 seconds to answer, against 0.3 to 0.5 locally.
+
+**No confirmed public URL** (Step 2.3, "Live checks need a public URL"): report the three codes
+as `UNMEASURED` with the reason "needs the public URL". One row each, never folded into a single
+"server" line, and never `N/A`, because the site does have a server.
+
+With one, run everything through the production gate:
+
+```bash
+curl -s -o /dev/null -w '%{http_version}\n' <production_url>                       # PERF-080
+curl -s -o /dev/null -D - <asset-url> | grep -iE '^(cache-control|expires|age):'    # PERF-081, one per file type
+for i in 1 2 3 4 5; do curl -s -o /dev/null -w '%{time_starttransfer}\n' <url>; done # PERF-082, per template
+```
+
+- **PERF-080.** `curl` must be built with HTTP/2 (`curl --version` lists it under Features); one
+  that is not always prints `1.1`, so the check is then `UNMEASURED`. Take the asset host too
+  when the site serves its files from another one.
+- **PERF-081.** Take the URLs from the page source, `?ver=` included. `s-maxage` is for shared
+  caches: a response with `s-maxage` and no `max-age` or `Expires` gives the browser no lifetime
+  and fails. A file whose URL changes with its content can hold a year; one that keeps its URL,
+  like an upload, about 30 days.
+- **PERF-082.** Use the median, not the best run, and give the range beside it. Do not add a
+  random query: it skips the page cache and measures a page visitors rarely get. Read the cache
+  status header of PERF-066 in the same responses, because a slow `BYPASS` and a slow `HIT` have
+  different causes. `curl` counts DNS, TCP and TLS in the number; when it is close to the
+  threshold, subtract `%{time_appconnect}` and say so. The time alone does not name the cause:
+  say "cause not measured" unless the server was inspected.
+
+The fixes are the host's configuration, not theme code, so they go in the production runbook with
+the command that checks each one: OPcache, HTTP/2, `max-age` per file type, and a page cache for
+visitors without a session that leaves out every private area. Never auto-applied.

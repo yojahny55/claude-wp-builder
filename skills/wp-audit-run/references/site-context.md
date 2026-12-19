@@ -149,7 +149,9 @@ produced the finding, never fixed afterwards in the report.
    that comes from the local web server are reported once as
    `local server only, unverified on prod`, outside the open count, unless the number was measured through the production
    gate (a confirmed public URL, or `bin/h2-proxy.mjs`, labelled as in the timing rules
-   above). Never edit `.htaccess` or the vhost to make a local run look better: that
+   above). HTTP version, static-file cache and TTFB have their own codes (PERF-080, PERF-081,
+   PERF-082): with no confirmed public URL each is `UNMEASURED` ("needs the public URL") and is
+   named in the report, so nobody reads a clone audit as a verdict on the server. Never edit `.htaccess` or the vhost to make a local run look better: that
    changes the clone, not the site.
 4. **Probe the scheme before any HTTP check.** A local host often answers plain HTTP only.
    Probe once (`curl -s -o /dev/null -w '%{http_code}' http://<host>/` and the `https://` form)

@@ -31,7 +31,7 @@ the agents measure against. Each domain's own check catalog lives in its agent, 
     `wp-audit-performance`: multi-currency behind a page cache (PERF-065 to PERF-067) and the render
     path (PERF-047 to PERF-055, PERF-068, PERF-069, PERF-010, PERF-049 to PERF-053).
   - [references/perf-procedures-runtime.md](references/perf-procedures-runtime.md) —
-    `wp-audit-performance`: page-cache drop-in, ICC profiles, Elementor (PERF-070, PERF-075 to PERF-077).
+    `wp-audit-performance`: page-cache drop-in, ICC profiles, Elementor, JavaScript image preloads, HTTP version, static cache and TTFB (PERF-070, PERF-075 to PERF-082).
   - [references/perf-procedures-database.md](references/perf-procedures-database.md) —
     `wp-audit-performance`: database bloat and attribution (PERF-061 to PERF-064, PERF-071 to PERF-074).
   - [references/perf-fix-recipes.md](references/perf-fix-recipes.md) — `wp-audit-performance` Fix Phase
