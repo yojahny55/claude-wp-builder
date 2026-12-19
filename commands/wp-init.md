@@ -314,10 +314,12 @@ workflow line of a demo-first project.
 
 ## Step 8: Gather project docs (if present)
 
-Check if a docs folder exists in the project root. If docs directory exists, run `/wp-context` to extract project
+Check if a docs folder with client documents exists in the project root — any file besides the
+working docs Step 7 creates (`PENDIENTES.md`, `HISTORIAL.md`, `DECISIONES.md`, `historial/`,
+`decisiones/`). If it does, run `/wp-context` to extract project
 constraints and the scope manifest now (so every later command — especially `/wp-yolo` —
 builds with the client's approved scope, integrations like IDX, and constraints in context).
-If there is no `docs/` folder, skip this step silently.
+If `docs/` holds only those working docs, skip this step silently.
 
 ## Step 9: Activate Theme and Install Dependencies
 

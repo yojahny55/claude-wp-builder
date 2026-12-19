@@ -46,7 +46,24 @@ Or: `/wp-yolo <demo-folder>` — build the whole site from an existing HTML demo
 6. `/wp-settings` — Extend the settings/options page
 7. `/wp-responsive-check <url>` — Validate responsive design
 8. `/wp-finalize` — Pre-delivery checklist
+
+## Project docs
+- `docs/PENDIENTES.md` — current status (2-3 lines) and open work; done items move to HISTORIAL. Max 100 lines.
+- `docs/HISTORIAL.md` — dated log of sessions, deliveries and deploys, newest first, current month only (max 300 lines). At a month change, earlier months move to `docs/historial/AAAA-MM.md`.
+- `docs/DECISIONES.md` — decisions and their reasons. Max 200 lines; superseded ones move to `docs/decisiones/superadas.md`.
+Keep this file for durable facts (max ~150 lines): no dated sections, no "state as of…".
 ```
+
+Then create the three working docs if they do not exist (never overwrite), with no other content:
+
+- `docs/PENDIENTES.md`: `# Pendientes — <Project Name>`, then `## Estado actual` with
+  `<YYYY-MM-DD>: proyecto creado con /wp-init.` and an empty `## Abierto`.
+- `docs/HISTORIAL.md`: `# Historial — <Project Name>`, then
+  `## <YYYY-MM-DD> — /wp-init` with one line naming the template and languages.
+- `docs/DECISIONES.md`: `# Decisiones — <Project Name>`.
+
+`/wp-context` and Step 8 skip these files: they are the team's working notes, not client
+documents.
 
 **If `.wp-create.json` manifest exists**, also add the following section to the generated CLAUDE.md (after `## Conventions`):
 

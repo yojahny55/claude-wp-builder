@@ -19,7 +19,11 @@ If that folder is missing or empty, return `BLOCKED: <reason>` with `touched: no
 
 ## Extraction Procedure
 
-Work through every file in the `docs/` folder given to you. Per file type:
+Work through every file in the `docs/` folder given to you, **except the project's own working
+docs**: `PENDIENTES.md`, `HISTORIAL.md`, `DECISIONES.md`, the `historial/` and `decisiones/`
+folders, and `.scope-manifest.json`. Those are the team's status, log and decisions written by
+`/wp-init` and later sessions, not client input; reading them as scope turns a past session's
+notes into requirements. Per file type:
 
 - `.md` / `.txt` → Read directly.
 - `.pdf` → Read tool's native PDF `pages` param (design brief, sitemap, mockups). For
@@ -145,6 +149,8 @@ never append a second copy, never leave stale bullet points from a previous run.
 
 - **No `docs/` folder** → exit cleanly reporting "no docs/ found, nothing to extract."
   Do not write either artifact.
+- **`docs/` holds only the working docs** above → same as no folder: report "no client
+  docs in docs/, nothing to extract." and write neither artifact.
 - **`docs/` exists but has no scope info** (only images/links) → still write the
   constraints block with whatever was found, and write a manifest with `"pages": []`
   plus a `review[]` note explaining no scope data was found.

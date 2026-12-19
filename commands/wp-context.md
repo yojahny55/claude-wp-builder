@@ -9,6 +9,7 @@ argument-hint: "[docs-path]"
 ## Step 1: Resolve docs path & gate
 - `$ARGUMENTS` first word = docs folder path (default `./docs`).
 - If the folder does not exist: print "No docs/ found at <path> — nothing to extract." and exit 0 (not an error).
+- The project's working docs (`PENDIENTES.md`, `HISTORIAL.md`, `DECISIONES.md`, `historial/`, `decisiones/`, `.scope-manifest.json`) are not client documents. If nothing else is in the folder: print "No client docs in <path> — nothing to extract." and exit 0.
 - Read `.claude/CLAUDE.md` for theme slug + languages. If missing, tell the user to run `/wp-init` first and exit.
 
 ## Step 2: Extract
