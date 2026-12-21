@@ -112,8 +112,8 @@ $WP theme list --update=available --fields=name,version,update_version,status --
 
 3b. **Updates held back by core.** WordPress does not offer a plugin version whose
    `Requires at least` is newer than the installed core, so `--update=available` hides it: the
-   plugin reads `none` until core moves, and appears only after the core update, when the
-   plugin pass is already done. Ask the plugin directory for the latest version of every plugin
+   plugin reads `none` until core moves. The Step 1 lists are taken before core is updated, so
+   they never include it, and the plugin pass in Step 3 would miss it. Ask the plugin directory for the latest version of every plugin
    with no update listed, and keep the ones that are newer than the installed version:
 
    ```bash
@@ -225,17 +225,17 @@ it, because that changes the admin language. Report core as
 retry later or update core from wp-admin once the package appears.
 Confirm afterwards that the version did not change and that no `.maintenance` was left behind.
 
-**Second pass after core moves.** Whenever the core version changes during the run (the core
-step above, or a core update made later in the same session, for instance once the locale
+Use `--all --exclude=<csv>` when the answer was "all except". Read the status column per plugin
+(`Updated` / `Error`). One failing plugin does not stop the rest; record it.
+
+**Second pass after core moves.** After the first plugin and theme pass, whenever the core
+version changes during the run (the core step above, or a core update made later in the same session, for instance once the locale
 package appears or the user asks for it), list the plugin and theme updates again with the
 Step 1 commands and update what is new: the plugins from the *waiting for core* list of
 Step 1, item 3b, show up only now. An "all" answer covers them; after a list answer, ask about
 the new ones. Back up their directories into `$B` first, the same way as the first pass. When
 core stays put (skipped, failed), the *waiting for core* plugins stay as they are and go to
 the report.
-
-Use `--all --exclude=<csv>` when the answer was "all except". Read the status column per plugin
-(`Updated` / `Error`). One failing plugin does not stop the rest; record it.
 
 **Premium plugins that answer `Download failed. "Unauthorized"`** (or a licence/401 error, or
 download a package that is not a zip: `PCLZIP_ERR_BAD_FORMAT`, "Unable to find End of Central Dir

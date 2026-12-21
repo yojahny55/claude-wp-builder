@@ -15,10 +15,13 @@ need_token "$f" 'requires_php' "$f does not report the PHP a held-back plugin ne
 need_token "$f" '**Second pass after core moves.**' "$f lost the plugin pass that runs again after core changes"
 need_token "$f" '**waiting for core**' "$f does not report plugins waiting for core"
 
-# The second pass sits after the core step, not in the preflight.
+# The second pass sits after the core step and after the first plugin pass, not in the preflight.
 core_line=$(grep -nF '**Core when the site locale has no package yet.**' "$f" | cut -d: -f1)
+first_line=$(grep -nF "Use \`--all --exclude=<csv>\`" "$f" | cut -d: -f1)
 pass_line=$(grep -nF '**Second pass after core moves.**' "$f" | cut -d: -f1)
 [ -n "$core_line" ] && [ -n "$pass_line" ] && [ "$pass_line" -gt "$core_line" ] \
   || fail "$f: the second pass must come after the core update step"
+[ -n "$first_line" ] && [ "$pass_line" -gt "$first_line" ] \
+  || fail "$f: the second pass must come after the first plugin pass"
 
 echo PASS
