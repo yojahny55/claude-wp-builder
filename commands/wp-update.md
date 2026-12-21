@@ -110,7 +110,36 @@ $WP plugin list --update=available --fields=name,title,version,update_version --
 $WP theme list --update=available --fields=name,version,update_version,status --format=table
 ```
 
-4. Show the three tables. Mark each theme that is the **parent of an active child theme**
+3b. **Updates held back by core.** WordPress does not offer a plugin version whose
+   `Requires at least` is newer than the installed core, so `--update=available` hides it: the
+   plugin reads `none` until core moves. The Step 1 lists are taken before core is updated, so
+   they never include it, and the plugin pass in Step 3 would miss it. Ask the plugin directory for the latest version of every plugin
+   with no update listed, and keep the ones that are newer than the installed version:
+
+   ```bash
+   $WP plugin list --update=none --fields=name,version --format=csv | python3 -c '
+   import sys, csv, json, urllib.request
+   def v(s):
+       p = [int(x) if x.isdigit() else 0 for x in s.replace("-", ".").split(".")]
+       while p and p[-1] == 0: p.pop()
+       return p
+   for r in csv.DictReader(sys.stdin):
+       try:
+           d = json.load(urllib.request.urlopen("https://api.wordpress.org/plugins/info/1.0/%s.json" % r["name"], timeout=15))
+       except Exception:
+           continue
+       if isinstance(d, dict) and d.get("version") and v(d["version"]) > v(r["version"]):
+           print(r["name"], r["version"], "->", d["version"], "requires WP", d.get("requires"), "PHP", d.get("requires_php"))
+   '
+   ```
+
+   Each line is a plugin **waiting for core** (or for PHP, when `requires_php` is above the
+   site's PHP). Plugins that are not in the directory print nothing. A private plugin that
+   shares its slug with a directory plugin gives a false line: check its `Plugin URI` before
+   counting it.
+
+4. Show the three tables, plus the *waiting for core* list from 3b with the core version each
+   one needs. Mark each theme that is the **parent of an active child theme**
    (the one whose `status` is `parent` in `$WP theme list --fields=name,status --format=csv`;
    WP-CLI has no `parent` field and `--fields=name,parent` stops with `Invalid field: parent`)
    as *held*: a commercial or customized
@@ -198,6 +227,15 @@ Confirm afterwards that the version did not change and that no `.maintenance` wa
 
 Use `--all --exclude=<csv>` when the answer was "all except". Read the status column per plugin
 (`Updated` / `Error`). One failing plugin does not stop the rest; record it.
+
+**Second pass after core moves.** After the first plugin and theme pass, whenever the core
+version changes during the run (the core step above, or a core update made later in the same session, for instance once the locale
+package appears or the user asks for it), list the plugin and theme updates again with the
+Step 1 commands and update what is new: the plugins from the *waiting for core* list of
+Step 1, item 3b, show up only now. An "all" answer covers them; after a list answer, ask about
+the new ones. Back up their directories into `$B` first, the same way as the first pass. When
+core stays put (skipped, failed), the *waiting for core* plugins stay as they are and go to
+the report.
 
 **Premium plugins that answer `Download failed. "Unauthorized"`** (or a licence/401 error, or
 download a package that is not a zip: `PCLZIP_ERR_BAD_FORMAT`, "Unable to find End of Central Dir
@@ -297,7 +335,9 @@ Print one block, then the rollback:
 
 - Versions before and after for core, each plugin and theme.
 - Skipped items with reason (licence, **admin-only**, held parent theme, excluded, no core
-  package for the locale) and the next option.
+  package for the locale, **waiting for core** with the version it needs) and the next option.
+- For each plugin updated in the second pass, its `requires_php`: the target environments of
+  Step 8 must run at least that PHP, and a clone's PHP says nothing about theirs.
 - Migrations run and their outcome; version skew flagged.
 - Verification: page table, new fatals (count), head-script result, suite result.
 - Next: when the update will be pushed to staging or production, Step 8 snapshots each
