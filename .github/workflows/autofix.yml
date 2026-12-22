@@ -197,7 +197,7 @@ jobs:
             gh api "repos/$REPO/issues/$PR/comments" -f body="🔧 **/autofix**: no open OpenCodeReview findings on this PR — nothing to fix.$note" >/dev/null
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.findings.outputs.count != '0'
         with:
           name: findings
@@ -216,12 +216,12 @@ jobs:
     env:
       BASE_SHA: ${{ needs.gate.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: findings
           path: ${{ runner.temp }}/findings
@@ -296,7 +296,7 @@ jobs:
           echo "patch: $size bytes"; git diff --cached --stat --no-renames "$BASE_SHA" | tail -20
           if [ "$size" -gt 2000000 ]; then echo "::error::patch over 2 MB, refusing"; exit 1; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: agent-output
           path: ${{ runner.temp }}/agent-output/
@@ -312,15 +312,15 @@ jobs:
       changed: ${{ steps.filter.outputs.changed }}
       patch_sha: ${{ steps.filter.outputs.patch_sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: agent-output
           path: ${{ runner.temp }}/agent-output
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: findings
           path: ${{ runner.temp }}/findings
@@ -369,7 +369,7 @@ jobs:
           if [ -s "$out/filtered.patch" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
           echo "patch_sha=$(sha256sum "$out/filtered.patch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: filtered
           path: ${{ runner.temp }}/filtered/
@@ -388,7 +388,7 @@ jobs:
       SKIP: ${{ needs.gate.outputs.skip }}
       PATCH_SHA: ${{ needs.filter.outputs.patch_sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
@@ -417,7 +417,7 @@ jobs:
       - name: Baseline — contract checks on the PR as it is
         run: bash "$RUNNER_TEMP/run-checks.sh" before > "$RUNNER_TEMP/fail-before.txt" || true
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: filtered
           path: ${{ runner.temp }}/filtered
@@ -482,7 +482,7 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: verify
@@ -503,15 +503,15 @@ jobs:
       why: ${{ steps.push.outputs.why }}
     steps:
       # Nothing from the repository is executed in this job: checkout, git apply, git push.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: filtered
           path: ${{ runner.temp }}/filtered
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: agent-output
           path: ${{ runner.temp }}/agent-output
@@ -564,22 +564,22 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
           name: findings
           path: ${{ runner.temp }}/findings
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
           name: agent-output
           path: ${{ runner.temp }}/agent-output
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
           name: filtered
           path: ${{ runner.temp }}/filtered
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
           name: verify

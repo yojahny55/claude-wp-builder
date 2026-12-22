@@ -33,7 +33,7 @@ grep >/dev/null -c SECRETTOKEN "$tmp/pushout" && fail "the push preview printed 
 git -C "$tmp/real" remote get-url origin | grep >/dev/null -c SECRETTOKEN || fail "origin lost its configured URL"
 
 # --- CORE-07: a type change by `set` is announced. ---
-cp -r tests/fixtures/manifests/valid "$tmp/p"
+cp -R tests/fixtures/manifests/valid "$tmp/p"
 $cfg set "$tmp/p" environment.php_version 83 >"$tmp/o" 2>&1 || fail "set failed"
 grep >/dev/null -c "now a number" "$tmp/o" || fail "set changed string to number silently: $(cat "$tmp/o")"
 
@@ -53,7 +53,7 @@ n=$(grep -c "locked(target, () => cmd" bin/wp-config.mjs)
 [ "$n" -ge 4 ] || fail "only $n locked dispatches, want migrate/keep-inactive/remove-plugin/env-set"
 # code-home locks only its write: its WP-CLI probe (up to two minutes) must run unlocked, or
 # a writer waiting on it would break the lock as stale after 30 s.
-cp -r tests/fixtures/manifests/valid "$tmp/ch"
+cp -R tests/fixtures/manifests/valid "$tmp/ch"
 cat >"$tmp/fakewp" <<EOS
 #!/usr/bin/env bash
 if [ -e "$tmp/ch/.wp-create.json.lock" ]; then echo locked >"$tmp/probe-saw"; else echo free >"$tmp/probe-saw"; fi

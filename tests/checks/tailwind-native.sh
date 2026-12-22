@@ -153,7 +153,7 @@ printf '<footer class="px-4 py-2">y</footer>\n'  > "$tmp/two_ok/footer.php"
 expect_pass two_ok "a two-template theme whose templates BOTH carry utilities is correct and must be deliverable"
 
 # …and the small theme is still gated: one converted template out of two is not enough.
-\cp -rf "$tmp/two_ok" "$tmp/two_half"
+\cp -Rf "$tmp/two_ok" "$tmp/two_half"
 printf '<footer class="site-footer">y</footer>\n' > "$tmp/two_half/footer.php"
 expect_fail two_half 'utilit' "a two-template theme with one template still on plain-CSS class names is a half-migrated theme"
 

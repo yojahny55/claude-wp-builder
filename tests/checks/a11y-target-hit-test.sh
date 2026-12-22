@@ -37,6 +37,9 @@ import http from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 const dir = process.argv[2];
 const srv = http.createServer((q, r) => {
+  // The sheet that hides the search panel: late.css arrives 1.2 s after it is asked for, hung.css never.
+  if (q.url === '/late.css') { setTimeout(() => { r.writeHead(200, { 'content-type': 'text/css' }); r.end('.search{display:none}'); }, 1200); return; }
+  if (q.url === '/hung.css') return;
   const name = q.url === '/' ? 'index' : q.url.replace(/^\/|\/$/g, '');
   const f = `${dir}/${name}.html`;
   if (!/^[a-z]+$/.test(name) || !existsSync(f)) { r.writeHead(404, { 'content-type': 'text/html' }); r.end(name === 'lost' ? '<a id="lost" href="/" style="display:block;width:12px;height:12px"></a>' : 'nope'); return; }
@@ -156,6 +159,16 @@ j "if(!/expected 404/.test(r.pages[0].error))process.exit(1)" || fail "--not-fou
 # A page named in both lists, or twice in one, is measured once: the counts go into the report.
 run 1 --pages /lost/,/lost/ --not-found /lost/ --viewports desktop
 j "if(r.pages.length!==1||r.pages[0].error){console.log(r.pages.length,r.pages[0].error);process.exit(1)}" || fail "a page named twice was measured twice"
+
+# 14. A stylesheet that a script adds after load, and that takes a second to arrive: until it is
+# applied the search panel it hides covers every control. The tool waits for it, up to a limit,
+# and a sheet that never arrives is reported, not passed over.
+run 0 --pages /late/ --viewports desktop,mobile
+j "for(const P of r.pages){if(P.blocked_by.length||P.failing.length||P.unmeasured.length||P.rescued.length!==12){console.log(JSON.stringify(P));process.exit(1)}}" \
+  || fail "the page was probed before a late stylesheet was applied"
+run 2 --pages /hung/ --viewports desktop
+j "if(!r.pages[0].unmeasured.some(u=>/stylesheet/.test(u.reason))){console.log(JSON.stringify(r.pages[0]));process.exit(1)}" \
+  || fail "a stylesheet that never arrived was not reported"
 
 [ -x "$tool" ] || fail "$tool is not executable"
 echo PASS

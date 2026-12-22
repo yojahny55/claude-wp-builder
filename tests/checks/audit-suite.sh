@@ -103,7 +103,7 @@ done < <(find "$suite" -name '*.js' -not -path '*/node_modules/*')
 # ---------------------------------------------------------------------------
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp -r "$suite/." "$tmp/"
+cp -R "$suite/." "$tmp/"
 mkdir -p "$tmp/results/audit"
 
 cat > "$tmp/results/audit/home.json" <<'JSON'

@@ -10,7 +10,7 @@ cfg="node bin/wp-config.mjs"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 # --- A v1 project migrates and carries the prose decision across. -----------
-cp -r tests/fixtures/manifests/legacy-v1 "$tmp/p"
+cp -R tests/fixtures/manifests/legacy-v1 "$tmp/p"
 $cfg migrate "$tmp/p" >/dev/null 2>&1 || fail "migrating a v1 project did not exit 0"
 
 v=$(node -e 'const m=require("'"$tmp"'/p/.wp-create.json");console.log(m.manifest_version)')
@@ -83,7 +83,7 @@ after_files=$(find "$tmp/p" -type f | sort)
 # incomplete manifest before it writes anything, and retiring the prose moved into
 # render-context, downstream of that refusal -- so the record survives exactly as long
 # as it is the only record.
-cp -r tests/fixtures/manifests/legacy-incomplete "$tmp/inc"
+cp -R tests/fixtures/manifests/legacy-incomplete "$tmp/inc"
 inc_md="$tmp/inc/.claude/CLAUDE.md"
 md_before=$(sha256sum "$inc_md" | cut -d" " -f1)
 set +e
@@ -114,7 +114,7 @@ done
 grep -Fq -e '- **Theme slug:** legacy-site' "$inc_md" || fail "the recovered block does not state the theme slug"
 
 # --- A future version is refused and left completely intact. ----------------
-cp -r tests/fixtures/manifests/future "$tmp/f"
+cp -R tests/fixtures/manifests/future "$tmp/f"
 sum_before=$(sha256sum "$tmp/f/.wp-create.json" | cut -d" " -f1)
 set +e
 $cfg migrate "$tmp/f" >"$tmp/fout" 2>&1; code=$?

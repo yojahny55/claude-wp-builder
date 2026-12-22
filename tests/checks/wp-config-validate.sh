@@ -36,7 +36,7 @@ grep -q 'project.slug' "$tmp/bad" || fail "the invalid-manifest message does not
 # now derived from CONTEXT_FIELDS, so this asserts the derivation, one field at a time.
 for path in theme.slug languages.primary plugins.profile; do
   top=${path%%.*}
-  cp -r "$fx/valid" "$tmp/missing-$top"
+  cp -R "$fx/valid" "$tmp/missing-$top"
   node -e '
     const f=process.argv[1], k=process.argv[2], fs=require("fs");
     const m=JSON.parse(fs.readFileSync(f,"utf8")); delete m[k];
@@ -60,7 +60,7 @@ done
 # themselves, and only the first two were tested: inverting getKey's two-entry
 # ternary left the whole suite green while `get i18n-strategy` returned "plain",
 # which is not even a valid i18n strategy.
-cp -r "$fx/valid" "$tmp/no-decisions"
+cp -R "$fx/valid" "$tmp/no-decisions"
 node -e '
   const f=process.argv[1], fs=require("fs");
   const m=JSON.parse(fs.readFileSync(f,"utf8"));

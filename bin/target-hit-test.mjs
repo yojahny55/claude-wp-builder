@@ -24,6 +24,8 @@
  *     WCAG 2.5.8 inline exception. Disabled and hidden controls are skipped.
  *   - scrollIntoView uses behavior 'instant': a page with `scroll-behavior: smooth` would be
  *     probed mid-scroll. The page is scrolled once in viewport steps first, for lazy content.
+ *   - A stylesheet that a script adds after `load` is waited for, up to 5 s: before it is applied,
+ *     a panel it hides can cover every control. One that never arrives is listed as `unmeasured`.
  *   - Never a finding, always listed as `unmeasured` (JSON and stderr, even when exit is 1):
  *     a control with no probeable point or parked off-screen (skip link), an iframe, a page
  *     with a non-ok HTTP status (a page named in --not-found is measured when it answers 404,
@@ -87,6 +89,8 @@ function parseArgs(argv) {
   return o;
 }
 
+const CSS_QUIET = 300; // ms with no stylesheet in flight before the page counts as styled
+const CSS_MAX = 5000; // how long a late stylesheet is waited for
 const MAX_SCREENS = 60; // how far the page is scrolled to trigger lazy content
 
 async function loadChromium() {
@@ -315,6 +319,32 @@ function hitTestPage(selector) {
   return out;
 }
 
+/**
+ * `load` does not cover a stylesheet that a script adds afterwards. Until it is applied, a panel
+ * it hides can cover every control. Follows the stylesheet requests of the main frame; the
+ * returned function waits until none is in flight, and resolves to false if CSS_MAX passes first.
+ */
+function trackStylesheets(page) {
+  const pending = new Set();
+  let last = 0;
+  page.on('request', (r) => {
+    if (r.resourceType() !== 'stylesheet' || r.frame() !== page.mainFrame()) return;
+    pending.add(r);
+    last = Date.now();
+  });
+  const done = (r) => { if (pending.delete(r)) last = Date.now(); };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  return async () => {
+    const start = Date.now();
+    while (Date.now() - start < CSS_MAX) {
+      if (!pending.size && Date.now() - Math.max(last, start) >= CSS_QUIET) return true;
+      await page.waitForTimeout(50);
+    }
+    return !pending.size;
+  };
+}
+
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   const chromium = await loadChromium();
@@ -330,12 +360,13 @@ async function main() {
       const ctx = await browser.newContext({ viewport: VIEWPORTS[vp] });
       for (const p of new Set([...o.pages, ...o.notFound])) {
         const page = await ctx.newPage();
+        const styled = trackStylesheets(page);
         try {
           const resp = await page.goto(new URL(p, o.siteUrl).href, { waitUntil: 'load', timeout: 45000 });
           const want404 = o.notFound.includes(p);
           if (want404 && resp && resp.status() !== 404) throw new Error(`HTTP ${resp.status()}, expected 404 (--not-found)`);
           if (!resp || !(resp.ok() || want404)) throw new Error(`HTTP ${resp ? resp.status() : 'no response'}`);
-          await page.waitForTimeout(300);
+          await styled();
           const notes = [];
           if (o.dismiss) {
             try { await page.locator(o.dismiss).first().click({ timeout: 3000 }); await page.waitForTimeout(400); }
@@ -355,7 +386,10 @@ async function main() {
             window.scrollTo({ top: 0, behavior: 'instant' });
             return more;
           }, MAX_SCREENS);
+          // Asked again after the scroll, which can load more CSS.
+          const allStyled = await styled();
           const r = await page.evaluate(hitTestPage, o.selector || null);
+          if (!allStyled) r.unmeasured.push({ selector: '(page)', reason: `a stylesheet was still loading after ${CSS_MAX / 1000} s: what is listed for this page was measured without it` });
           if (cut) r.unmeasured.push({ selector: '(page)', reason: `longer than ${MAX_SCREENS} screens, or grows on scroll: content that loads further down was not tested` });
           report.pages.push({ path: p, viewport: vp, ...r, notes });
           for (const u of r.unmeasured) report.unmeasured.push({ path: p, viewport: vp, ...u });
