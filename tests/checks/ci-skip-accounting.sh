@@ -102,6 +102,22 @@ for owned in motion-devices wp-polylang-integration wp-cf7-delivery wp-woo-setup
   esac
 done
 
+# A check excluded there runs somewhere else in the workflow, or CI never runs it at all.
+elsewhere=$(grep -v "^[[:space:]]*skip_here='" "$CI" | grep -vE '^[[:space:]]*#')
+for f in $skip_list; do
+  [ -f "$f" ] || fail "$CI excludes $f, which does not exist"
+  grep -F "$f" <<<"$elsewhere" >/dev/null || fail "$CI excludes $f from the contract glob and no other job runs it"
+done
+
+# --- the split WordPress job still answers for the required check -----------------------------
+# The branch ruleset requires "WordPress integration". Without always(), a failed group skips the
+# job of that name, and a skipped required check counts as passed.
+gate=$(awk '/^  integration:/{on=1; print; next} on && /^  [a-z]/{exit} on' "$CI")
+grep -F 'name: WordPress integration' <<<"$gate" >/dev/null || fail "$CI has no job named 'WordPress integration', which the branch ruleset requires"
+grep -F 'needs: integration-group' <<<"$gate" >/dev/null || fail "$CI: 'WordPress integration' does not wait for the fixture groups"
+grep -F 'if: always()' <<<"$gate" >/dev/null || fail "$CI: 'WordPress integration' is skipped, and so passes, when a fixture group fails"
+grep -F '[ "$RESULT" = success ]' <<<"$gate" >/dev/null || fail "$CI: 'WordPress integration' does not fail when a fixture group did not succeed"
+
 # --- the signal being accounted for actually exists ------------------------------------------
 # Without PLL_TEST_SITE this must print SKIP and exit 0. If it ever stops saying SKIP, the
 # accounting above silently starts counting it as a measured pass again.

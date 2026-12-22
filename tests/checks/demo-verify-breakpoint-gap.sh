@@ -55,6 +55,7 @@ if probe=$(node "$s" --probe 2>&1); then
   [ -f "$work/n/findings.json" ] || fail "--no-gaps run produced no findings.json: $(tail -5 "$work/n.log")"
   ! grep -Fq breakpoint-gap "$work/n/findings.json" || fail "--no-gaps still ran the fractional pass"
 else
+  [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and there is no usable browser: $probe"
   echo "SKIP: no usable browser; the breakpoint-gap battery did not run -- $(tr '\n' ' ' <<<"$probe")"
 fi
 

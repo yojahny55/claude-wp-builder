@@ -133,6 +133,7 @@ done
 # --- build needs a browser
 core=${PLAYWRIGHT_CORE:-}
 if [ -z "$core" ] || [ ! -d "$core" ]; then
+  [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and PLAYWRIGHT_CORE is not set to a directory"
   echo "SKIP: no PLAYWRIGHT_CORE, the render half of decision-sheet did not run"; echo "PASS (parse + docs half)"; exit 0
 fi
 cat > "$tmp/p.html" <<'HTML'
@@ -147,7 +148,10 @@ cat > "$tmp/prop.json" <<JSON
 JSON
 mkdir -p "$tmp/res"
 rc=0; node "$tool" build --out "$tmp/res" --proposals "$tmp/prop.json" --date 2026-01-02 >"$tmp/build.out" 2>"$tmp/build.err" || rc=$?
-if [ "$rc" = 2 ] && grep -Fq 'no existing Chromium' "$tmp/build.err"; then echo "SKIP: no Chromium, the render half did not run"; echo "PASS (parse, escaping, docs)"; exit 0; fi
+if [ "$rc" = 2 ] && grep -Fq 'no existing Chromium' "$tmp/build.err"; then
+  [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and there is no Chromium"
+  echo "SKIP: no Chromium, the render half did not run"; echo "PASS (parse, escaping, docs)"; exit 0
+fi
 [ "$rc" = 3 ] || fail "a card with a missing selector must exit 3 (incomplete), got $rc: $(tail -3 "$tmp/build.err")"
 html="$tmp/res/decisions-2026-01-02.html"
 [ -f "$html" ] && [ -f "${html%.html}.json" ] || fail "page or json not written to --out"

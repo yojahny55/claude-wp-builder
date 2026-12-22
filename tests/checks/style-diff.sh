@@ -30,6 +30,7 @@ done
 # Behavior needs a browser; without one, say so rather than pass silently.
 core=${PLAYWRIGHT_CORE:-}
 if [ -z "$core" ] || [ ! -d "$core" ]; then
+  [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and PLAYWRIGHT_CORE is not set to a directory"
   echo "SKIP: no PLAYWRIGHT_CORE, the fixture half of style-diff did not run"; echo "PASS (docs half)"; exit 0
 fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

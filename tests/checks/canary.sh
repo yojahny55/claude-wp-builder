@@ -68,6 +68,7 @@ rc=0; node "$tool" bogus >/dev/null 2>&1 || rc=$?
 # console error. SKIP without playwright-core or Chromium, like the other browser checks.
 pw=${PLAYWRIGHT_CORE:-}
 if [ -z "$pw" ] || [ ! -f "$pw/index.mjs" ] || ! node bin/lib/browsers.mjs chromium >/dev/null 2>&1; then
+  [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and there is no usable PLAYWRIGHT_CORE or Chromium"
   echo "PASS (SKIP: no playwright-core or Chromium — snapshot not exercised)"
   exit 0
 fi

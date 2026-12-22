@@ -96,7 +96,7 @@ jobs:
           # branch, which this job does not fetch, so it lives in doc-sync below where the
           # base is already there -- here it would take its own skip path and pass while
           # checking nothing.
-          skip_here='tests/checks/motion-devices.sh tests/checks/wp-polylang-integration.sh tests/checks/wp-cf7-delivery.sh tests/checks/audit-resolve-links-integration.sh tests/checks/audit-ux-probe.sh tests/checks/visual-baselines.sh tests/checks/baseline-approval.sh tests/checks/wp-woo-setup-integration.sh tests/checks/legal-pages-integration.sh tests/checks/webp-on-upload-integration.sh tests/checks/theme-screenshot.sh tests/checks/section-diff.sh tests/checks/webp-migrate-integration.sh tests/checks/store-enquiry-integration.sh tests/checks/store-theme-integration.sh tests/checks/store-links-integration.sh tests/checks/product-seed-integration.sh tests/checks/woo-verify-integration.sh tests/checks/store-audit-integration.sh tests/checks/woo-launch-integration.sh tests/checks/store-polylang-integration.sh'
+          skip_here='tests/checks/motion-devices.sh tests/checks/wp-polylang-integration.sh tests/checks/wp-cf7-delivery.sh tests/checks/audit-resolve-links-integration.sh tests/checks/audit-ux-probe.sh tests/checks/visual-baselines.sh tests/checks/baseline-approval.sh tests/checks/wp-woo-setup-integration.sh tests/checks/legal-pages-integration.sh tests/checks/webp-on-upload-integration.sh tests/checks/theme-screenshot.sh tests/checks/section-diff.sh tests/checks/webp-migrate-integration.sh tests/checks/store-enquiry-integration.sh tests/checks/store-theme-integration.sh tests/checks/store-links-integration.sh tests/checks/product-seed-integration.sh tests/checks/woo-verify-integration.sh tests/checks/store-audit-integration.sh tests/checks/woo-launch-integration.sh tests/checks/store-polylang-integration.sh tests/checks/canary.sh tests/checks/style-diff.sh tests/checks/a11y-target-hit-test.sh tests/checks/demo-verify-breakpoint-gap.sh tests/checks/audit-decision-sheet.sh tests/checks/audit-suite-third-party.sh tests/checks/browser-tools-input.sh tests/checks/demo-verify-no-pages.sh tests/checks/demo-verify-no-motion.sh'
           bash tests/run.sh -j 4 --exclude "$skip_here"
 
   syntax:
@@ -246,10 +246,39 @@ jobs:
       - name: Baseline images changed only through the review step
         run: bash tests/checks/baseline-approval.sh "origin/$BASE_REF"
 
-  integration:
-    name: WordPress integration
+  # Three groups side by side, each with its own database: in series the fixture checks took ten
+  # minutes, longer than every other job together. The groups are balanced by measured time.
+  # A new fixture check goes in the shortest one.
+  integration-group:
+    name: WordPress fixture (${{ matrix.group }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      # One red group must not hide the result of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - group: store setup and audit
+            checks: |
+              bash tests/checks/wp-polylang-integration.sh
+              bash tests/checks/wp-woo-setup-integration.sh
+              bash tests/checks/store-audit-integration.sh
+          - group: store launch and delivery
+            checks: |
+              bash tests/checks/wp-cf7-delivery.sh
+              bash tests/checks/audit-resolve-links-integration.sh
+              bash tests/checks/woo-verify-integration.sh
+              bash tests/checks/woo-launch-integration.sh
+          - group: content and media
+            checks: |
+              bash tests/checks/legal-pages-integration.sh
+              bash tests/checks/webp-on-upload-integration.sh
+              bash tests/checks/webp-migrate-integration.sh
+              bash tests/checks/store-enquiry-integration.sh
+              bash tests/checks/store-theme-integration.sh
+              bash tests/checks/store-links-integration.sh
+              bash tests/checks/product-seed-integration.sh
+              bash tests/checks/store-polylang-integration.sh
     # A real database, as a service container rather than a container this job starts:
     # the provisioner takes its connection details from the environment precisely so the
     # same script serves a developer's docker and this, without branching on which.
@@ -311,43 +340,29 @@ jobs:
           WP_FIXTURE_DB_HOST: 127.0.0.1:3307
           WP_FIXTURE_DB_USER: root
           WP_FIXTURE_DB_PASS: wp-fixture
+        run: ${{ matrix.checks }}
+
+  # The branch ruleset requires a check with exactly this name. Matrix jobs report under their
+  # own names, so this one stands for all three. `always()` matters: without it a failed group
+  # skips this job, and GitHub counts a skipped required check as passed.
+  integration:
+    name: WordPress integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: integration-group
+    if: always()
+    steps:
+      - name: Every fixture group passed
+        env:
+          RESULT: ${{ needs.integration-group.result }}
         run: |
-          echo "::group::polylang translation path"
-          bash tests/checks/wp-polylang-integration.sh
-          echo "::endgroup::"
-          echo "::group::contact form delivery"
-          bash tests/checks/wp-cf7-delivery.sh
-          echo "::endgroup::"
-          echo "::group::link target resolver"
-          bash tests/checks/audit-resolve-links-integration.sh
-          echo "::endgroup::"
-          echo "::group::store setup and a real order"
-          bash tests/checks/wp-woo-setup-integration.sh
-          echo "::endgroup::"
-          echo "::group::legal page drafts"
-          bash tests/checks/legal-pages-integration.sh
-          echo "::endgroup::"
-          echo "::group::webp on upload"
-          bash tests/checks/webp-on-upload-integration.sh
-          echo "::endgroup::"
-          echo "::group::webp migration of a library"
-          bash tests/checks/webp-migrate-integration.sh
-          echo "::endgroup::"
-          echo "::group::store enquiry channels on a product page"
-          bash tests/checks/store-enquiry-integration.sh
-          bash tests/checks/store-theme-integration.sh
-          bash tests/checks/store-links-integration.sh
-          bash tests/checks/product-seed-integration.sh
-          bash tests/checks/woo-verify-integration.sh
-          bash tests/checks/store-audit-integration.sh
-          bash tests/checks/woo-launch-integration.sh
-          bash tests/checks/store-polylang-integration.sh
-          echo "::endgroup::"
+          echo "fixture groups: $RESULT"
+          [ "$RESULT" = success ]
 
   browser:
     name: Browser devices
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -410,6 +425,31 @@ jobs:
           echo "::group::section diff"
           bash tests/checks/section-diff.sh
           echo "::endgroup::"
+
+      # audit-suite-third-party.sh drives a page through the test runner itself. Its package is
+      # installed at the version package.json pins for playwright-core, and downloads no browser.
+      - name: Install the Playwright test runner
+        run: |
+          npm install --no-save --no-audit --no-fund \
+            "@playwright/test@$(node -p "require('./package.json').devDependencies['playwright-core']")"
+
+      # Checks whose browser half was a SKIP in the checks job, which has no browser. Here
+      # CHECKS_REQUIRE_BROWSER=1 makes that skip a failure.
+      - name: Checks with a browser half
+        env:
+          WP_BROWSER_CHROMIUM: /usr/bin/google-chrome
+          PLAYWRIGHT_CORE: ${{ github.workspace }}/node_modules/playwright-core
+          CHECKS_REQUIRE_BROWSER: "1"
+        run: |
+          bash tests/run.sh -j 2 \
+            tests/checks/canary.sh \
+            tests/checks/style-diff.sh \
+            tests/checks/a11y-target-hit-test.sh \
+            tests/checks/demo-verify-breakpoint-gap.sh \
+            tests/checks/audit-decision-sheet.sh \
+            tests/checks/audit-suite-third-party.sh \
+            tests/checks/browser-tools-input.sh \
+            tests/checks/demo-verify-no-pages.sh
 
   visual:
     name: Visual baselines
