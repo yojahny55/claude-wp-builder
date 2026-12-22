@@ -12,11 +12,11 @@ fails a profile that installs one without a reason, or installs anything under *
 | Plugin | Tiers | Why |
 |---|---|---|
 | `secure-custom-fields` | all, required | The field engine every generated theme calls through `prefix_get_field()`. |
-| `woocommerce` | all, required | The store. 11.1.2 needs WordPress 7.0 and PHP 7.4. A WP-CLI install never runs its new-store defaults; `/wp-woo-setup` sets every one. |
+| `woocommerce` | all, required | The store. 11.4.1 needs WordPress 7.1 and PHP 7.4. A WP-CLI install never runs its new-store defaults; `/wp-woo-setup` sets every one. |
 | `store-kit` | all, required, bundled | Ours: catalog mode, and Stripe keys read from `wp-config.php` instead of the database. Copied from this repository by `${CLAUDE_PLUGIN_ROOT}/bin/store-kit-sync.sh`, never fetched from WordPress.org. |
 | `seo-by-rank-math` | all, optional | Product schema and noindex for hidden products, in the SEO plugin the rest of claude-wp-builder already configures. Brand, GTIN and per-variation schema are Pro. |
 | `wp-super-cache` | all, optional | Honours WooCommerce's `DONOTCACHEPAGE` on cart, checkout and account; no vulnerability records since 2025. W3 Total Cache and Breeze had 2026 criticals. |
-| `contact-form-7` | all, optional | The form engine for a catalog's `form` enquiry channel (which no starter theme renders) and the contact page every site has, built by the existing `wp-cf7` agent. |
+| `contact-form-7` | all, optional | The form engine for a catalog's `form` enquiry channel (which no starter theme renders) and the contact page every site has, built by the existing `wp-cf7` agent. 6.2.6 needs WordPress 7.1 and PHP 8.3. |
 | `wp-mail-smtp` | catalog optional; store and full required | Order mail has to arrive. No records since 2025. Conflicts with `fluent-smtp`: two mailers fight over `wp_mail()`. |
 | `store-polylang` | all, when Polylang is active, bundled | Ours: the Polylang (free) and WooCommerce bridge — one product post per language with shared data and one shared stock, store pages and cart in the current language, the order language kept for emails. Stands down when another bridge runs. Copied by `${CLAUDE_PLUGIN_ROOT}/bin/store-kit-sync.sh <plugins-dir> store-polylang`. |
 | `woocommerce-gateway-stripe` | store, full | Cards and wallets on the block checkout, with Radar. Configured with API keys through `store-kit`, not the Connect button, which stores keys in the database. |

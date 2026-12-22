@@ -12,7 +12,7 @@
  * Requires Plugins:  polylang, woocommerce
  * Update URI:        false
  * WC requires at least: 11.1
- * WC tested up to:   11.1.2
+ * WC tested up to:   11.4.1
  * Text Domain:       store-polylang
  * Domain Path:       /languages
  */

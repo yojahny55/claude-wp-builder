@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /wp-woo-setup's script against a real WooCommerce 11.1.2. Everything the script promises is
+# /wp-woo-setup's script against a real WooCommerce. Everything the script promises is
 # asserted here, not read from it:
 #   - a refused run (bad block, live key in a test field, a key store-kit would ignore) and a
 #     dry run write nothing;
@@ -91,8 +91,8 @@ snapshot() {
   q 'global $wpdb; $o = array(); foreach ( array( "woocommerce_onboarding_profile", "woocommerce_task_list_hidden_lists", "woocommerce_allow_tracking", "woocommerce_show_marketplace_suggestions", "woocommerce_admin_created_default_shipping_zones", "woocommerce_custom_orders_table_enabled", "woocommerce_custom_orders_table_data_sync_enabled", "woocommerce_store_address", "woocommerce_store_city", "woocommerce_store_postcode", "woocommerce_default_country", "woocommerce_currency", "woocommerce_weight_unit", "woocommerce_dimension_unit", "woocommerce_manage_stock", "woocommerce_enable_reviews", "woocommerce_file_download_method", "woocommerce_enable_guest_checkout", "woocommerce_enable_delayed_account_creation", "woocommerce_enable_coupons", "woocommerce_calc_taxes", "woocommerce_prices_include_tax", "woocommerce_stripe_settings", "woocommerce_cod_settings", "woocommerce_feature_rate_limit_checkout_enabled", "woocommerce_coming_soon", "woocommerce_store_pages_only", "woocommerce_terms_page_id", "store_kit_catalog_mode", "store_kit_setup_state", "cfturnstile_key", "cfturnstile_secret", "cfturnstile_woo_checkout", "cfturnstile_tested" ) as $n ) { $o[ $n ] = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $n ) ); } foreach ( array( "woocommerce_shipping_zones", "woocommerce_shipping_zone_methods", "woocommerce_tax_rates" ) as $t ) { $o[ $t ] = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}$t" ); } foreach ( array( "shop", "cart", "checkout", "myaccount", "terms" ) as $p ) { $o["lang:$p"] = function_exists( "pll_get_post_language" ) ? pll_get_post_language( (int) get_option( "woocommerce_{$p}_page_id" ) ) : null; } $o["config"] = md5_file( ABSPATH . "wp-config.php" ); echo hash( "sha256", serialize( $o ) );'
 }
 rows() { q 'global $wpdb; foreach ( array( "woocommerce_shipping_zones", "woocommerce_shipping_zone_methods", "woocommerce_tax_rates" ) as $t ) { echo $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}$t" ), " "; }'; }
-# The stored row, read with no plugin loaded: Stripe 11.0.0 saves its own settings once when its
-# payment-method sync cannot reach Stripe (here, always), and store-kit strips a supplied key in
+# The stored row, read with no plugin loaded: Stripe saves its own settings once when its
+# payment-method sync cannot reach Stripe (here, always; seen in Stripe 11.0.0), and store-kit strips a supplied key in
 # that save -- a read that loaded Stripe would clean the row it was meant to inspect.
 raw_stripe() { $WP eval --skip-plugins 'global $wpdb; $raw = maybe_unserialize( $wpdb->get_var( "SELECT option_value FROM {$wpdb->options} WHERE option_name = \"woocommerce_stripe_settings\"" ) ); echo ( is_array( $raw ) && ( ! empty( $raw["test_secret_key"] ) || ! empty( $raw["test_publishable_key"] ) ) ) ? "stored" : "clean";' 2>/dev/null; }
 

@@ -27,15 +27,15 @@ set -euo pipefail
 # change what a check here reports. The database is pinned to a MINOR line for the same
 # reason -- `mariadb:11` is a mutable tag, and a minor bump can move collation defaults
 # and optimizer behaviour under a suite whose whole purpose is to be reproducible.
-PINNED_WP="7.1.2"
-PINNED_POLYLANG="3.8.9"
-PINNED_SCF="6.9.5"
-PINNED_CF7="6.1.7"
-# Store fixtures only (WP_FIXTURE_STORE=1). WooCommerce 11.2 ships 2026-10-06; moving these is
-# its own deliberate change, like every pin here.
-PINNED_WOOCOMMERCE="11.1.2"
-PINNED_STRIPE="11.0.0"
-PINNED_TURNSTILE="1.43.2"
+PINNED_WP="7.2"
+PINNED_POLYLANG="3.9.3"
+PINNED_SCF="6.9.13"
+PINNED_CF7="6.2.6"
+# Store fixtures only (WP_FIXTURE_STORE=1). Moving these is its own deliberate change, like
+# every pin here.
+PINNED_WOOCOMMERCE="11.4.1"
+PINNED_STRIPE="11.3.0"
+PINNED_TURNSTILE="1.45.3"
 
 DB_HOST="${WP_FIXTURE_DB_HOST:-127.0.0.1:3307}"
 DB_USER="${WP_FIXTURE_DB_USER:-root}"
