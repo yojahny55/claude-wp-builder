@@ -24,8 +24,8 @@ PLAYWRIGHT_CORE="$(npm root -g)/@playwright/test/node_modules/playwright-core" \
 `CHECKS_REQUIRE_BROWSER=1` turns that skip into a failure. The CI job `Browser devices` sets it and
 runs every check that has a browser half, except `demo-verify-engines.sh`, which needs a Playwright
 Firefox build that the runner does not have. A new check of that kind goes in that job and in the
-`skip_here` list of the contract job; `ci-skip-accounting.sh` fails when a check is on the list and
-no job runs it.
+`browser_owned` list of the contract job, not in `skip_here`: `/autofix` reads `skip_here`, and would
+stop running the static half. `ci-skip-accounting.sh` fails when a listed check runs in no job.
 
 `tests/checks/wp-polylang-live.sh` is the only test that touches a real site; it exits 0 with
 `SKIP` unless `PLL_TEST_SITE` points at a WordPress root with Polylang active

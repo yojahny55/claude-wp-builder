@@ -24,7 +24,7 @@ fail() { printf 'FAIL: %s\n' "$1"; fails=$((fails + 1)); }
 RUN=tests/run.sh
 [ -f "$RUN" ] || { printf 'FAIL: %s is missing\n' "$RUN"; exit 1; }
 grep -Fq 'bash tests/run.sh' "$CI" || fail "$CI does not run the checks through tests/run.sh"
-grep -Fq -- '--exclude "$skip_here"' "$CI" || fail "$CI does not pass skip_here to tests/run.sh"
+grep -Fq -- '--exclude "$skip_here $browser_owned"' "$CI" || fail "$CI does not pass skip_here and browser_owned to tests/run.sh"
 grep -Fq 'skipped+=("$i")' "$RUN" \
   || fail "$RUN does not collect skipped checks -- a SKIP would be counted in PASS again"
 grep -Fq "PASS=%d SKIP=%d FAIL=%d" "$RUN" \
@@ -103,10 +103,18 @@ for owned in motion-devices wp-polylang-integration wp-cf7-delivery wp-woo-setup
 done
 
 # A check excluded there runs somewhere else in the workflow, or CI never runs it at all.
-elsewhere=$(grep -v "^[[:space:]]*skip_here='" "$CI" | grep -vE '^[[:space:]]*#')
-for f in $skip_list; do
+browser_list=$(sed -n "s/^[[:space:]]*browser_owned='\(.*\)'\$/\1/p" "$CI")
+[ -n "$browser_list" ] || fail "$CI has no browser_owned list to read"
+elsewhere=$(grep -vE "^[[:space:]]*(skip_here|browser_owned)='" "$CI" | grep -vE '^[[:space:]]*#')
+for f in $skip_list $browser_list; do
   [ -f "$f" ] || fail "$CI excludes $f, which does not exist"
   grep -F "$f" <<<"$elsewhere" >/dev/null || fail "$CI excludes $f from the contract glob and no other job runs it"
+done
+
+# autofix.yml verifies a patch without a browser job, and leaves out what skip_here names. A check
+# with a static half goes in browser_owned, or an autofix patch can break that half unseen.
+for f in $browser_list; do
+  case " $skip_list " in *" $f "*) fail "$CI lists $f in skip_here, so /autofix stops running its static half" ;; esac
 done
 
 # --- the split WordPress job still answers for the required check -----------------------------
