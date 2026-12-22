@@ -112,7 +112,7 @@ command -v mysql >/dev/null 2>&1 || die "the mysql client is not on PATH"
 # --------------------------------------------------------------------------------------
 if ! mysqladmin -h "${DB_HOST%%:*}" -P "${DB_HOST##*:}" -u "$DB_USER" -p"$DB_PASS" ping >/dev/null 2>&1; then
   command -v docker >/dev/null 2>&1 || die "no database at $DB_HOST and docker is not available to start one"
-  if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
+  if ! grep -qx "$CONTAINER" <<<"$(docker ps --format '{{.Names}}')"; then
     note "starting $CONTAINER"
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     docker run -d --name "$CONTAINER" \

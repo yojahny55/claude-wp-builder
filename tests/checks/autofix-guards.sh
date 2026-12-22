@@ -40,6 +40,14 @@ unpinned=$(grep -E 'uses:[[:space:]]*alibaba/open-code-review@' "$OCR" \
   | grep -Ev 'uses:[[:space:]]*alibaba/open-code-review@[0-9a-f]{40}([[:space:]]|$)') || true
 [ -z "$unpinned" ] || fail "$OCR: a use of alibaba/open-code-review is not a 40-hex SHA: $unpinned"
 
+# Every other action too: a moved tag is somebody else's code in a job that holds a secret or a
+# write token.
+for f in "$AF" "$CI" "$OCR"; do
+  floating=$(grep -nE '^[[:space:]]*(- )?uses:[[:space:]]*[^.[:space:]]' "$f" \
+    | grep -Ev '@[0-9a-f]{40}([[:space:]]|$)') || true
+  [ -z "$floating" ] || fail "$f: an action is not pinned to a full commit SHA: $floating"
+done
+
 # A gate that fails after the eyes reaction must still leave a comment.
 grep -Fq "always() && needs.gate.result != 'skipped'" "$AF" \
   || fail "$AF: report no longer runs when the gate fails"

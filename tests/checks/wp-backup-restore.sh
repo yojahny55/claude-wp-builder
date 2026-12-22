@@ -136,7 +136,7 @@ rc=$(code bash bin/wp-backup.sh "$T/bare" --wrapper wp --out "$T/bare-out")
 case "$(tail -n 1 "$T/out")" in "$T/bare-out/bare-"*) ;; *) fail "no-manifest backup is not named after the directory: $(tail -n 1 "$T/out")" ;; esac
 
 # --- restore: altered file refused before any import ---
-\cp -rf "$B" "$T/damaged"; echo "tamper" >> "$T/damaged/db.sql"
+\cp -Rf "$B" "$T/damaged"; echo "tamper" >> "$T/damaged/db.sql"
 rc=$(code bash bin/wp-restore.sh "$SITE" "$T/damaged" --yes)
 [ "$rc" = 1 ] && [ "$(imports)" = 0 ] || fail "damaged backup: exit $rc, imports $(imports)"
 
@@ -171,7 +171,7 @@ got=""; while [ $# -gt 0 ]; do [ "$1" = --wrapper ] && { got=$2; break; }; shift
 [ "$got" = "$QW" ] || fail "the printed way-back command does not round-trip the wrapper: got [$got] want [$QW]"
 
 # --- restore: corrupt uploads archive with a matching sha -> 1, database already imported ---
-\cp -rf "$B" "$T/badtar"; echo "not a tar" > "$T/badtar/uploads.tar.gz"
+\cp -Rf "$B" "$T/badtar"; echo "not a tar" > "$T/badtar/uploads.tar.gz"
 node -e 'const fs=require("fs"),c=require("crypto"),f=process.argv[1]+"/backup.json",m=JSON.parse(fs.readFileSync(f));const u=m.files.find(x=>x.name==="uploads.tar.gz");u.sha256=c.createHash("sha256").update(fs.readFileSync(process.argv[1]+"/uploads.tar.gz")).digest("hex");fs.writeFileSync(f,JSON.stringify(m))' "$T/badtar"
 reset_imports; echo "keep" > "$SITE/wp-content/uploads/2026/a.txt"
 rc=$(code bash bin/wp-restore.sh "$SITE" "$T/badtar" --yes)
@@ -180,7 +180,7 @@ grep >/dev/null -c 'to go back' "$T/err" || fail "corrupt uploads: no way back i
 [ "$(cat "$SITE/wp-content/uploads/2026/a.txt")" = keep ] || fail "corrupt uploads archive disturbed the current uploads"
 
 # --- restore: the archive extracts fewer files than backup.json counted -> 1, uploads untouched ---
-\cp -rf "$B" "$T/short"
+\cp -Rf "$B" "$T/short"
 node -e 'const fs=require("fs"),f=process.argv[1]+"/backup.json",m=JSON.parse(fs.readFileSync(f));m.uploads_files=2;fs.writeFileSync(f,JSON.stringify(m))' "$T/short"
 reset_imports; echo "keep" > "$SITE/wp-content/uploads/2026/a.txt"
 rc=$(code bash bin/wp-restore.sh "$SITE" "$T/short" --yes)

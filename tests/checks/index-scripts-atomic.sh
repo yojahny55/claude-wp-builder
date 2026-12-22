@@ -94,7 +94,7 @@ rm -f "$X/INDEX.overrides"
 # The versioned index is exactly what the script produces from its source.
 G="$T/real"; mkdir -p "$G/bin" "$G/skills/wp-demo-craft/references"
 \cp -f "$ROOT/bin/design-md-index.sh" "$G/bin/"
-\cp -rf "$ROOT/skills/wp-demo-craft/references/design-md" "$G/skills/wp-demo-craft/references/"
+\cp -Rf "$ROOT/skills/wp-demo-craft/references/design-md" "$G/skills/wp-demo-craft/references/"
 bash "$G/bin/design-md-index.sh" >/dev/null 2>&1 || fail "design-md-index failed on the real catalogue"
 cmp -s "$G/skills/wp-demo-craft/references/design-md/INDEX.md" "$ROOT/skills/wp-demo-craft/references/design-md/INDEX.md" \
   || fail "versioned INDEX.md differs from a regeneration: put hand corrections in INDEX.overrides"

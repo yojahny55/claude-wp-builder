@@ -120,7 +120,7 @@ if ! node "$comparer" "$shots" "$BASELINES" "$diffs" "$TOLERANCE" "$MUTANTS"; th
   # reviewing the PNG the pinned renderer produced, not one taken on another machine.
   mkdir -p "$keep/rendered"
   cp "$shots"/*.png "$keep/rendered"/ 2>/dev/null || true
-  cp -r "$shots/mutants" "$keep/rendered/" 2>/dev/null || true
+  cp -R "$shots/mutants" "$keep/rendered/" 2>/dev/null || true
   echo "FAIL: rendered output differs from the approved baselines"
   echo "      diff images, report.json and the rendered shots (rendered/) written to $keep/"
   echo "      to approve: review them, replace the baseline PNGs, and commit with a"

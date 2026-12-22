@@ -61,7 +61,7 @@ grep -Fq "lib/third-party.cjs" bin/ux-probe.mjs || fail "ux-probe does not use t
 node "$suite/guard/timeout-guard.selfcheck.js" 2>/dev/null | grep >/dev/null -Fc PASS || fail "the timeout guard self-check fails"
 
 # The bridge reports what the guard recorded as UNMEASURED with its reason.
-b="$tmp/bridge"; cp -r "$suite/." "$b/"; mkdir -p "$b/results/audit"
+b="$tmp/bridge"; cp -R "$suite/." "$b/"; mkdir -p "$b/results/audit"
 echo '{"page":"Home","results":[{"c":"44","name":"html lang","status":"pass","evidence":"lang=es"}]}' > "$b/results/audit/home.json"
 echo '[{"page":"News (/news/)","project":"chromium","reason":"slow page: timed out after 90s while the host answered (HTTP 200 in 800 ms) -- not measured, the run went on"}]' \
   > "$b/results/unmeasured-pages.json"

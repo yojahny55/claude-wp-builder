@@ -88,7 +88,7 @@ done
 $cfg adopt "$tmp/site" >/dev/null 2>&1 && fail "adopt overwrote an existing manifest"
 mkdir -p "$tmp/empty"
 $cfg adopt "$tmp/empty" >/dev/null 2>&1 && fail "adopt accepted a directory with no WordPress"
-cp -r "$tmp/site" "$tmp/site2"; rm "$tmp/site2/.wp-create.json"
+cp -R "$tmp/site" "$tmp/site2"; rm "$tmp/site2/.wp-create.json"
 FAKE_WP_MULTISITE=1 $cfg adopt "$tmp/site2" >/dev/null 2>&1 && fail "adopt accepted a multisite"
 FAKE_WP_FAIL=1 $cfg adopt "$tmp/site2" >/dev/null 2>&1 && fail "adopt succeeded on a failed probe"
 [ ! -e "$tmp/site2/.wp-create.json" ] || fail "a refused adoption wrote a manifest"

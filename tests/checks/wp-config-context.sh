@@ -8,7 +8,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 
 cfg="node bin/wp-config.mjs"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-cp -r tests/fixtures/manifests/valid "$tmp/p"
+cp -R tests/fixtures/manifests/valid "$tmp/p"
 mkdir -p "$tmp/p/.claude"
 
 printf '# Fixture Site\n\nHand written guidance the operator added.\n' > "$tmp/p/.claude/CLAUDE.md"
@@ -35,7 +35,7 @@ grep -q 'polylang' "$tmp/p/.claude/CLAUDE.md" || fail "validate overwrote the ha
 
 # --- Outcome 1, explicitly: a VALID existing block is REPLACED (not appended) when
 # the manifest changes, stays at exactly one marker pair, and operator text survives.
-cp -r tests/fixtures/manifests/valid "$tmp/replace"
+cp -R tests/fixtures/manifests/valid "$tmp/replace"
 mkdir -p "$tmp/replace/.claude"
 printf '# Replace Fixture\n\nOperator guidance before.\n' > "$tmp/replace/.claude/CLAUDE.md"
 $cfg render-context "$tmp/replace" >/dev/null 2>&1 || fail "outcome-1 setup render-context did not exit 0"
@@ -57,7 +57,7 @@ grep -q 'Operator guidance before' "$tmp/replace/.claude/CLAUDE.md" || fail "out
 # BEGIN with no END. render-context must refuse, not append past the orphan (the
 # Critical bug: an ordinary render-context afterward would then pair that orphan
 # BEGIN with the real END and delete everything the operator wrote between them). ---
-cp -r tests/fixtures/manifests/valid "$tmp/orphan-begin"
+cp -R tests/fixtures/manifests/valid "$tmp/orphan-begin"
 mkdir -p "$tmp/orphan-begin/.claude"
 printf '# Orphan Begin Fixture\n\nOperator text before.\n\n<!-- wp-create:begin -->\nOperator text after, never closed.\n' > "$tmp/orphan-begin/.claude/CLAUDE.md"
 before=$(sha256sum "$tmp/orphan-begin/.claude/CLAUDE.md" | cut -d" " -f1)
@@ -81,7 +81,7 @@ grep -qi 'by hand' "$tmp/orphan-begin-validate.out" || fail "begin-without-end: 
 # --- Outcome 3, end-before-begin: the Minor bug -- an END that appears earlier in
 # the file than the BEGIN used to permanently take the append branch, growing a new
 # duplicate block on every render-context call. Must refuse instead. --------------
-cp -r tests/fixtures/manifests/valid "$tmp/end-before-begin"
+cp -R tests/fixtures/manifests/valid "$tmp/end-before-begin"
 mkdir -p "$tmp/end-before-begin/.claude"
 printf '# End Before Begin Fixture\n\nOperator text before.\n<!-- wp-create:end -->\nOperator text between.\n<!-- wp-create:begin -->\nOperator text after.\n' > "$tmp/end-before-begin/.claude/CLAUDE.md"
 before=$(sha256sum "$tmp/end-before-begin/.claude/CLAUDE.md" | cut -d" " -f1)
@@ -98,7 +98,7 @@ grep -q 'Operator text after' "$tmp/end-before-begin/.claude/CLAUDE.md" || fail 
 
 # --- Outcome 3, two begin markers: e.g. documentation showing the block as an
 # example. More than one of either marker must refuse, not guess which pair is real.
-cp -r tests/fixtures/manifests/valid "$tmp/two-begin"
+cp -R tests/fixtures/manifests/valid "$tmp/two-begin"
 mkdir -p "$tmp/two-begin/.claude"
 printf '# Two Begin Fixture\n\nOperator text before.\n<!-- wp-create:begin -->\nOperator text between begins.\n<!-- wp-create:begin -->\nOperator text after.\n<!-- wp-create:end -->\n' > "$tmp/two-begin/.claude/CLAUDE.md"
 before=$(sha256sum "$tmp/two-begin/.claude/CLAUDE.md" | cut -d" " -f1)

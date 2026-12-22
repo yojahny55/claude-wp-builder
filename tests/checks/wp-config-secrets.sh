@@ -9,7 +9,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 
 cfg="node bin/wp-config.mjs"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-cp -r tests/fixtures/manifests/valid "$tmp/p"
+cp -R tests/fixtures/manifests/valid "$tmp/p"
 
 # --- The local file wins over the manifest. ---------------------------------
 node -e '
