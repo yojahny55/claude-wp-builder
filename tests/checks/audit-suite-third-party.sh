@@ -154,12 +154,19 @@ cmp -s "$tmp/s/playwright.guard.config.js" "$suite/playwright.guard.config.js" |
 # ---------------------------------------------------------------------------
 # 4. Real browser: the preload's settle and block, and ux-probe's --block-* flags
 # ---------------------------------------------------------------------------
-skip() { echo "PASS (browser half SKIPPED: $1)"; echo "  To run it: PLAYWRIGHT_CORE=\"\$(npm root -g)/@playwright/test/node_modules/playwright-core\" bash $0"; exit 0; }
+skip() {
+  [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and $1"
+  echo "PASS (browser half SKIPPED: $1)"
+  echo "  To run it: PLAYWRIGHT_CORE=\"\$(npm root -g)/@playwright/test/node_modules/playwright-core\" bash $0"
+  exit 0
+}
 chrome="$(node bin/lib/browsers.mjs chromium 2>/dev/null)" || skip "no existing Chromium"
 [ -n "${PLAYWRIGHT_CORE:-}" ] || skip "PLAYWRIGHT_CORE is not set"
-pwtest="$(cd "$PLAYWRIGHT_CORE/../.." 2>/dev/null && pwd)"
+# Nested in @playwright/test (a global install) or beside it (a plain npm install).
+pwtest="$(cd "$PLAYWRIGHT_CORE/../.." 2>/dev/null && pwd)" || pwtest=""
+[ ! -f "$PLAYWRIGHT_CORE/../@playwright/test/package.json" ] || pwtest="$(cd "$PLAYWRIGHT_CORE/../@playwright/test" && pwd)"
 [ -f "$pwtest/package.json" ] && grep -Fq '"name": "@playwright/test"' "$pwtest/package.json" \
-  || skip "PLAYWRIGHT_CORE is not inside an @playwright/test install"
+  || skip "PLAYWRIGHT_CORE is neither inside nor beside an @playwright/test install"
 
 # A page that never goes network-idle (it polls) and loads from a third party and from a
 # second local name (localhost, allowed as loopback).

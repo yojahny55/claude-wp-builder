@@ -23,7 +23,8 @@ rc=0; out="$(node "$root/bin/demo-verify.mjs" --probe 2>&1)" || rc=$?
 [ "$(printf '%s' "$out" | grep -cE '^[[:space:]]+at .*\.m?js:[0-9]+' || true)" -eq 0 ] || fail "--probe crashed: $out"
 case "$rc" in
   0) ;;
-  2) echo "SKIP: --probe reached the browser probe but no browser is available (page checks above ran)"; exit 0 ;;
+  2) [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and --probe found no browser: $out"
+     echo "SKIP: --probe reached the browser probe but no browser is available (page checks above ran)"; exit 0 ;;
   *) fail "--probe exited $rc, want 0 or 2: $out" ;;
 esac
 

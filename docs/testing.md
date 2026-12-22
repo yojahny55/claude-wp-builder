@@ -21,6 +21,12 @@ PLAYWRIGHT_CORE="$(npm root -g)/@playwright/test/node_modules/playwright-core" \
   bash tests/checks/demo-verify-engines.sh
 ```
 
+`CHECKS_REQUIRE_BROWSER=1` turns that skip into a failure. The CI job `Browser devices` sets it and
+runs every check that has a browser half, except `demo-verify-engines.sh`, which needs a Playwright
+Firefox build that the runner does not have. A new check of that kind goes in that job and in the
+`browser_owned` list of the contract job, not in `skip_here`: `/autofix` reads `skip_here`, and would
+stop running the static half. `ci-skip-accounting.sh` fails when a listed check runs in no job.
+
 `tests/checks/wp-polylang-live.sh` is the only test that touches a real site; it exits 0 with
 `SKIP` unless `PLL_TEST_SITE` points at a WordPress root with Polylang active
 (`PLL_TEST_SRC`/`PLL_TEST_DST`/`PLL_TEST_THIRD` override the languages; the third language is
@@ -60,7 +66,11 @@ service container or a throwaway docker container locally — and
 tears the whole thing down. It skips unless `WP_FIXTURE=1`, because provisioning downloads
 WordPress and making that the price of running the suite would mean people stop running it.
 
-That job is the only place here that reaches the network on purpose: a WordPress fixture
+CI runs the fixture checks in three parallel groups, balanced by time, each with its own database.
+The job `WordPress integration` only reports their joint result: the branch ruleset requires a check
+with that name.
+
+Those jobs are the only place here that reaches the network on purpose: a WordPress fixture
 cannot exist without a WordPress. Every version is pinned so an upstream release cannot
 change a result, and nothing it installs is asserted against — every assertion runs against
 the local install.
