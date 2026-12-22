@@ -278,6 +278,23 @@ After the migrations, refresh the translation packs, since a new core or plugin 
 ship new strings: `$WP language core update`, `$WP language plugin update --all`,
 `$WP language theme update --all`. A pack that is not published yet is reported, not an error.
 
+**`update --all` never installs a missing pack.** It only refreshes packs already in
+`wp-content/languages/`. A plugin whose site-locale pack was never installed (or was published
+after the plugin was) stays untranslated: WP-CLI says `Translations are up to date`, and
+wp-admin → Updates still lists the pack under Translations. `$WP language plugin list <slug>`
+does not prove it is installed: it can show the site locale as `active` with no file on disk.
+Finish with the upgrader that wp-admin's "Update translations" button runs, then confirm
+nothing is left:
+
+```bash
+$WP eval 'require_once ABSPATH . "wp-admin/includes/file.php"; require_once ABSPATH . "wp-admin/includes/class-wp-upgrader.php"; $refresh = function () { wp_clean_update_cache(); wp_version_check(); wp_update_plugins(); wp_update_themes(); }; $refresh(); $u = wp_get_translation_updates(); foreach ($u as $t) { echo "install: {$t->type} {$t->slug} {$t->language} {$t->version}\n"; } if ($u) { (new Language_Pack_Upgrader(new Automatic_Upgrader_Skin()))->bulk_upgrade($u); } $refresh(); foreach (["update_core", "update_plugins", "update_themes"] as $k) { $s = get_site_transient($k); if (!isset($s->translations)) { echo "pending=unknown ($k: no answer from the update API)\n"; exit(1); } } $left = wp_get_translation_updates(); foreach ($left as $t) { echo "left: {$t->type} {$t->slug} {$t->language}\n"; } echo "pending=", count($left), "\n";'
+```
+
+Report each `install:` line, and `pending=0` as the result. A `left:` line is reported with its
+slug, not hidden or retried blindly. `pending=unknown` means the update API did not answer: report
+the translations as not checked, never as done. `$WP language plugin install` takes no `--force`
+flag, so do not reach for it here.
+
 Then `$WP rewrite flush` if permalinks are in use and a plugin that registers post types or
 endpoints changed, and `$WP cache flush`. A command that does not exist for the installed
 version is reported, not retried with guessed flags.

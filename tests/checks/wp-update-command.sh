@@ -5,6 +5,9 @@
 # fix is to bypass the licence; and updates on a clone can re-enable mail or gateways.
 # A later pass added: a core release whose locale package lags, vendor updates that only wp-admin
 # shows, long SSH runs, and items silently dropped from "update everything".
+# Then: `language plugin update --all` only refreshes installed packs, so a plugin whose
+# site-locale pack was never installed stayed untranslated while WP-CLI said "up to date"
+# and wp-admin still listed it; the command must install what wp_get_translation_updates() returns.
 # The command must keep each of those in its wording, and the old wrong forms must stay out.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -15,9 +18,15 @@ c=commands/wp-update.md
 for s in 'db export' 'wp-config.php' 'must come **before** the operands' 'core update-db' \
   '--format=csv' 'Unauthorized' 'Never try to work around' 'version skew' 'wc update' \
   'elementor update db' 'elementor flush-css' 'debug.log' 'shopper-flow regression suite' 'retry that one section once' \
-  'grep -vEc' 'pre_wp_mail' 'regression:compare' 'Live gateway keys stop a clone' 'explicit confirmation' 'maintenance window' 'Rollback' 'parent of an active child theme' 'outside the docroot' 'Invalid field: parent' 'Can the web server write' 'PCLZIP_ERR_BAD_FORMAT' 'Plugins bundled with a theme' "! -name wp-config.php" 'Never drop an item from the approved set' 'never chained with `&&`' 'run_in_background' 'no <locale> package' 'Updates only wp-admin can see' 'admin-only' 'language plugin update --all'; do
+  'grep -vEc' 'pre_wp_mail' 'regression:compare' 'Live gateway keys stop a clone' 'explicit confirmation' 'maintenance window' 'Rollback' 'parent of an active child theme' 'outside the docroot' 'Invalid field: parent' 'Can the web server write' 'PCLZIP_ERR_BAD_FORMAT' 'Plugins bundled with a theme' "! -name wp-config.php" 'Never drop an item from the approved set' 'never chained with `&&`' 'run_in_background' 'no <locale> package' 'Updates only wp-admin can see' 'admin-only' 'language plugin update --all' 'never installs a missing pack' 'Language_Pack_Upgrader' 'wp_get_translation_updates()' 'pending=0' 'pending=unknown'; do
   grep -Fq -- "$s" "$c" || fail "$c lost: $s"
 done
+
+# The missing-pack install runs after the --all refreshes, not instead of them.
+r=$(grep -nF 'language plugin update --all' "$c" | sed -n 1p | cut -d: -f1 || true)
+i=$(grep -nF 'Language_Pack_Upgrader' "$c" | sed -n 1p | cut -d: -f1 || true)
+[ -n "$r" ] && [ -n "$i" ] && [ "$r" -lt "$i" ] || fail "missing-pack install must follow the language update --all step"
+! grep -Eq 'language plugin install [^`]*--force' "$c" || fail "$c recommends language plugin install --force, a flag WP-CLI does not have"
 
 # Step order: backup before update, clone check before report.
 b=$(grep -n '^## Step 2: Backup' "$c" | cut -d: -f1 || true)
