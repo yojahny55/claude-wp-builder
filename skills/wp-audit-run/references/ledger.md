@@ -73,6 +73,19 @@ leaves the entry as it was, reported as not re-measured. One audit re-read 8 URL
 finding about 106; 30 still had the defect. An old entry with no `population` closes only on a
 complete count with zero failing; a `page:` entry needs only its own page read clean.
 
+**A file is resolved by a run that read it.** `checks_executed` says a check ran, not where. An
+entry about a theme or plugin file closes only when a report that ran its check lists that path in
+`paths_covered`; an entry that names several files needs all of them. A report for the whole
+category with no `paths_covered` covers everything, and a shard with none covers no file. One audit
+read part of the plugins and closed the findings of all of them: 19 of 34 re-read by hand were still
+there. A path from the theme (`inc/hooks.php:12`) is looked up on disk, so render with the site
+root as the current directory or in `--site-root`. Entries about options, routes, pages and root files (`wp-config.php`) do not depend on paths.
+
+**A code that was reused closes nothing.** Old runs filed findings under codes no catalog had, and
+some of those codes now name another check. `bin/lib/check-since.json` holds the day each id entered
+its catalog; an entry whose `first_seen` is older is left as it was and printed as filed before the
+check existed. No audit can close it: re-read it by hand, then `--accept` or `--mark-fixed` it.
+
 **A partial fix closes a part.** Page-level counted findings are one entry per URL, so the URLs
 this run read clean become `resolved` and the others stay `still_failing` with their own
 `first_seen`. For a set with one entry (SEO-031, `site`), a lower count that is not zero stays
@@ -114,8 +127,9 @@ writes the ledger.
   `fixed_unverified` entry that fails again goes back to `still_failing` and loses
   `resolved_at`, `fixed_at` and `fix_evidence`.
 - Not found: `resolved`, with `resolved_at`, only when the run's `checks_executed` lists the
-  check (a counted check also needs its `measurements` row). Anything else stays as it was and
-  is printed as not measured. A run with no `checks_executed` resolves nothing but the counts.
+  check (a counted check also needs its `measurements` row, a theme or plugin file its path in
+  `paths_covered`) and the entry is not older than the check. Anything else stays as it was and
+  is printed with the reason. A run with no `checks_executed` resolves nothing but the counts.
 - `accepted` never moves.
 
 It prints one line per entry it moved or could not measure, and a total. Read the `resolved`
@@ -172,7 +186,8 @@ ones as "awaiting verification", not as open and not as done.
 
 `findings` is an **array of entries**, not an object keyed by identity; read it with
 `ledger["findings"]` and each entry's `check` and `resource`. Decision fields are added only
-when set: `count` (counted checks), `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`, `resolved_at`.
+when set: `count` (counted checks), `accepted_reason`, `accepted_at`, `previous_status`, `fix_evidence`, `fixed_at`, `resolved_at`, and `replaced_evidence`
+(what the entry said when a reused code took over the same resource).
 
 ### Where the ledger lives, and why not in the manifest
 

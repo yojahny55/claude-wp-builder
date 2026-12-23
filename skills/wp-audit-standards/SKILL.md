@@ -95,10 +95,10 @@ Where each status goes:
 - `PASS` and `N/A` are not rows. A `PASS` is still listed in `checks_executed`; an `N/A`
   is reported with its reason and left out of the denominator.
 
-Beside its checks, every agent returns `checks_executed`: the id of every check that ran,
-passes included (`/wp-audit` Step 6.8). The line format of the `/wp-audit` Step 6 dispatch
-prompt carries the same fields under other labels: `Owner` is `ownership`, `Method` is `fix`,
-`Fix: auto` is `auto_fixable: true`, `Root cause` is `root_cause`.
+Every agent also returns `checks_executed`, every id that ran, passes included (Step 6.8). One that
+reads source adds `paths_covered`, the theme and plugin directories it read: an old finding about a
+file outside them stays open. The Step 6 dispatch prompt's line format names the same fields: `Owner`
+is `ownership`, `Method` is `fix`, `Fix: auto` is `auto_fixable: true`, `Root cause` is `root_cause`.
 
 GEO's tables grade an ORA `required`-tier failure `ERROR`. The renderer knows three
 severities, so a GEO `ERROR` is written `CRITICAL` in a finding.
@@ -138,7 +138,7 @@ One finding of each status:
 {
   "category": "security",
   "tier": 2,
-  "checks_executed": ["SEC-001", "SEC-036"],
+  "checks_executed": ["SEC-001", "SEC-036"], "paths_covered": ["wp-content/themes/<slug>"],
   "findings": [
     { "check": "SEC-036", "status": "FAIL", "severity": "CRITICAL", "ownership": "setting",
       "resource": "wp_options.siteurl", "message": "Development host stored in siteurl",

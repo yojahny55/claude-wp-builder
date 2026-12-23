@@ -99,7 +99,7 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, basename, isAbsolute } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { normalizeEntry, normalizeReport, loadReports, countedAgain, NO_COUNT_REASON } from './lib/audit-schema.mjs';
+import { normalizeEntry, normalizeReport, loadReports, countedAgain, pathsRead, predatesCheck, NO_COUNT_REASON } from './lib/audit-schema.mjs';
 
 const OWNERSHIP = ['code', 'setting', 'content', 'manual'];
 const SEVERITY_ORDER = { CRITICAL: 0, WARNING: 1, INFO: 2 };
@@ -1140,7 +1140,9 @@ function fill(template, values) {
 // production-only checks a local run skips behind a "Resolved" count.
 // What this run says about an identity, shared by the report's comparison and by --reconcile
 // so the two can never disagree: `now` holds every identity found (a folded finding's
-// also_affects included), `measuredNow(entry)` says whether this run could have found `entry`.
+// also_affects included), `measuredNow(entry)` says whether this run could have found `entry`, and
+// `unseen(entry)` why not: `check`, `paths` (its file was not read) or `reused` (it was filed under
+// this code before the catalog gave the code to the present check).
 function presence(findings, scope = {}) {
   const skippedChecks = new Set((scope.unmeasured || []).map((entry) => entry.check));
   const coveredCategories = new Set((scope.categories || []).map((name) => String(name).toLowerCase()));
@@ -1148,7 +1150,15 @@ function presence(findings, scope = {}) {
   // Without this a sibling that outlives its parent reads as resolved-and-new.
   const now = withFolded(findings);
   const executed = Array.isArray(scope.executed) ? new Set(scope.executed) : null;
-  const measuredNow = (finding) => {
+  const read = (item) => pathsRead(item.resource, scope.coverage?.[item.check] ?? null, scope.siteRoot);
+  const unseen = (finding) => {
+    if (reusedCode(finding)) return 'reused';
+    if (!checkRan(finding)) return 'check';
+    // A closed finding takes the ones folded into it along, so their files count too.
+    if (!read(finding) || (finding.also_affects || []).some((a) => !now.has(matchId(a)) && !read(a))) return 'paths';
+    return null;
+  };
+  const checkRan = (finding) => {
     if (skippedChecks.has(finding.check)) return false;
     // --reconcile only: a run that lists the checks it executed measured nothing else.
     if (executed && !executed.has(finding.check)) return false;
@@ -1160,19 +1170,23 @@ function presence(findings, scope = {}) {
     if (coveredCategories.size && finding.category && !coveredCategories.has(String(finding.category).toLowerCase())) return false;
     return true;
   };
-  return { now, measuredNow };
+  return { now, unseen, measuredNow: (finding) => unseen(finding) === null };
 }
+
+// `seen` is the sidecar's name for it, `first_seen` the ledger's.
+const reusedCode = (finding) => predatesCheck(finding.check, finding.first_seen || finding.seen);
 
 const withFolded = (list) => new Set(list.flatMap((f) => [matchId(f), ...(f.also_affects || []).map((a) => matchId(a))]));
 
-function compare(findings, previous, scope = {}) {
-  if (!previous) return null;
+function compare(findings, previousRun, scope = {}) {
+  if (!previousRun) return null;
+  const previous = { ...previousRun, findings: previousRun.findings.map((f) => ({ ...f, seen: f.seen || previousRun.date })) };
   const { now, measuredNow } = presence(findings, scope);
   // A finding a human accepted may be left out of the run on purpose; that is not a fix.
   for (const id of scope.keep || []) now.add(id);
   const before = withFolded(previous.findings);
   // One entry per side under two spellings is one defect: it is carried, not resolved and new.
-  for (const [fresh, stale] of singleResourcePairs(previous.findings.filter((f) => f.status !== 'accepted'), findings)) { now.add(stale); before.add(fresh); }
+  for (const [fresh, stale] of singleResourcePairs(previous.findings.filter((f) => f.status !== 'accepted' && !reusedCode(f)), findings)) { now.add(stale); before.add(fresh); }
   // An agent words a resource its own way, so a defect a human accepted can sit in the previous
   // report under a name the ledger does not know. The agents leave accepted defects out of the
   // run, so its absence here is a decision, not a fix: one report called an accepted contrast
@@ -1779,6 +1793,10 @@ function aggregateAgents(run, agentPaths) {
   const extra = [];
   const vendorNotes = [];
   const measurements = Array.isArray(run.measurements) ? [...run.measurements] : [];
+  // check -> the paths its reports read, or null once a report that did not limit itself ran it.
+  // The run file's own `checks_executed` repeats the agents' ids, so it says nothing about paths
+  // for a check an agent reported.
+  const coverage = {};
   for (const path of agentPaths) {
     let reports;
     try {
@@ -1786,9 +1804,14 @@ function aggregateAgents(run, agentPaths) {
     } catch (error) {
       die(1, `cannot read agent reports at ${path}: ${error.message}`);
     }
-    for (const { label, report } of reports) {
+    for (const { label, report, shard } of reports) {
       const n = normalizeReport(report, label);
       problems.push(...n.problems);
+      if (shard && !n.paths && n.executed.length) console.error(`audit-report: warning: ${label} is one shard of its category and has no "paths_covered": it closes no finding about a theme or plugin file`);
+      const paths = n.paths ?? (shard ? [] : null);
+      for (const id of new Set([...n.executed, ...n.passes.map((p) => p.check), ...n.findings.map((f) => f.check)])) {
+        coverage[id] = paths && coverage[id] !== null ? [...(coverage[id] || []), ...paths] : null;
+      }
       n.executed.forEach((id) => executed.add(id));
       measurements.push(...n.measurements);
       n.passes.forEach((p) => executed.add(p.check));
@@ -1814,6 +1837,7 @@ function aggregateAgents(run, agentPaths) {
   }
   run.unmeasured = [...unmeasured.map((e) => (e && typeof e === 'object' ? normalizeEntry(e).entry : e)), ...extra.filter((e) => !answered(e))];
   if (executed.size) run.checks_executed = [...executed];
+  run.path_coverage = Object.fromEntries(Object.entries(coverage).filter(([, paths]) => paths));
   return problems;
 }
 
@@ -1832,8 +1856,14 @@ const toSidecarFinding = (finding) => ({
   also_affects: finding.also_affects && finding.also_affects.length ? finding.also_affects : null,
   ...(finding.count ? { count: finding.count } : {}),
   ...(finding.status ? { status: finding.status } : {}),
-  ...(finding.not_remeasured ? { not_remeasured: true } : {}),
+  ...(finding.not_remeasured ? { not_remeasured: true, seen: finding.seen } : {}),
 });
+
+const UNSEEN = {
+  check: () => 'not measured this run',
+  paths: () => 'its file is outside the paths this run covered',
+  reused: (entry) => `filed before the catalog had ${entry.check}, which now checks something else: re-read it by hand`,
+};
 
 // Moves the ledger by what a freshly measured run found, with the rules of ledger.md and the
 // classification the report's comparison already uses (presence()). Found: new, or
@@ -1841,7 +1871,7 @@ const toSidecarFinding = (finding) => ({
 // fields. Not found: resolved only when this run measured that check on that resource,
 // otherwise untouched. `accepted` is never moved. Prints one line per transition.
 function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
-  const { measuredNow } = presence(folded, scope);
+  const { unseen } = presence(folded, scope);
   const categories = new Map([...(previous?.findings || []), ...folded].map((f) => [matchId(f), f.category]));
   const at = nowIso();
   const byId = new Map(ledger.data.findings.map((entry) => [matchId(entry), entry]));
@@ -1858,7 +1888,7 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
   // when the run words its resource differently: the entry keeps its identity (and its
   // resource, so a `--accept check:resource` typed earlier still means what it did) and takes
   // this run's evidence. Otherwise the entry would resolve and the finding be added as new.
-  const openEntries = ledger.data.findings.filter((entry) => ['new', 'still_failing', 'fixed_unverified'].includes(entry.status));
+  const openEntries = ledger.data.findings.filter((entry) => ['new', 'still_failing', 'fixed_unverified'].includes(entry.status) && !reusedCode(entry));
   for (const [fresh, stale] of singleResourcePairs(openEntries, [...found.values()])) {
     if (!byId.has(stale) || byId.has(fresh)) continue;
     const f = found.get(fresh);
@@ -1881,6 +1911,11 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
     }
     if (entry.status === 'accepted') { tally.untouched += 1; continue; }
     const was = entry.status;
+    if (reusedCode(entry)) {
+      entry.replaced_evidence = entry.evidence || null;
+      entry.first_seen = at;
+      line('replaced', id, ` (filed before the catalog had ${entry.check}; the old evidence is kept in "replaced_evidence")`);
+    }
     entry.status = 'still_failing';
     entry.last_seen = at;
     entry.severity = f.severity || entry.severity;
@@ -1901,7 +1936,8 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
     // Nothing proves a check ran unless the run lists `checks_executed`; without it only a
     // counted check whose `measurements` row covers the entry may close.
     const ran = scope.executed ? true : (scope.measurements || []).some((m) => m.check === entry.check);
-    if (ran && measuredNow({ ...entry, category: entry.category || categories.get(id) })) {
+    const why = ran ? unseen({ ...entry, category: entry.category || categories.get(id) }) : 'check';
+    if (why === null) {
       entry.status = 'resolved';
       entry.resolved_at = at;
       entry.last_seen = entry.last_seen || at;
@@ -1910,7 +1946,7 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
       line('resolved', id, entry.fixed_at ? ' (the fix held)' : '');
     } else {
       tally.untouched += 1;
-      line('left as it was (not measured this run)', id, ` [${entry.status}]`);
+      line(`left as it was (${UNSEEN[why](entry)})`, id, ` [${entry.status}]`);
     }
   }
   say(`audit-report: reconcile total: ${tally.new} new, ${tally.still_failing} still failing, ${tally.reopened} reopened, ${tally.resolved} resolved, ${tally.untouched} untouched`);
@@ -1944,7 +1980,7 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
     unmeasured,
     tier3Unmeasured: tier3Unmeasured(run),
     notes: [...baseNotes, ...extraNotes],
-    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, keep: setAside.map(matchId),
+    comparison: compare(open, previous, { unmeasured, categories, measurements: run.measurements, coverage: run.path_coverage, siteRoot: opts.siteRoot, keep: setAside.map(matchId),
       acceptedChecks: new Set(ledger.data.findings.filter((e) => e.status === 'accepted').map((e) => e.check)),
       ledgerIds: new Set(ledger.data.findings.map(matchId)) }),
   };
@@ -1980,6 +2016,8 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
         notes: baseNotes,
         // What each counted check counted, so a re-render compares exactly as this run did.
         ...(run.measurements?.length ? { measurements: run.measurements } : {}),
+        // The paths each check read, when its agents had only part of the code; same reason.
+        ...(Object.keys(run.path_coverage || {}).length ? { path_coverage: run.path_coverage } : {}),
         unmeasured: model.unmeasured.map((entry) => ({ check: entry.check, reason: entry.reason || null })),
         // A previous finding this run did not measure stays in the baseline, flagged, so the
         // first run that does measure it can report it resolved instead of losing it.
@@ -1999,7 +2037,7 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
 
   // After the render, so the report splits by the decisions the run started with.
   if (opts.reconcile && fresh) {
-    reconcileLedger(ledger, folded, { unmeasured, categories, measurements: run.measurements, executed: run.checks_executed }, previous);
+    reconcileLedger(ledger, folded, { unmeasured, categories, measurements: run.measurements, executed: run.checks_executed, coverage: run.path_coverage, siteRoot: opts.siteRoot }, previous);
     ledger.data.ledger_version = ledger.data.ledger_version || 1;
     saveLedger(ledger);
     console.log(`audit-report: wrote ${resolve(ledger.path)}`);

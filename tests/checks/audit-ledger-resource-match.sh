@@ -30,7 +30,7 @@ cat >site/.wp-audit-findings.json <<'JSON'
 {"check":"SEC-036","resource":"site","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
 {"check":"SEC-037","resource":"a.btn","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
 {"check":"SEC-038","resource":"cdn.one.example","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"},
-{"check":"SEC-039","resource":"xmlrpc.enabled","status":"still_failing","severity":"INFO","first_seen":"2026-01-01T00:00:00Z"}]}
+{"check":"SEC-039","resource":"xmlrpc.enabled","status":"still_failing","severity":"INFO","first_seen":"2026-10-01T00:00:00Z"}]}
 JSON
 # What the previous audit's report held, so the report's own comparison is exercised too.
 cat >out-prev.json <<'JSON'

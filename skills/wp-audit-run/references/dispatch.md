@@ -171,6 +171,7 @@ its list is empty; `findings` holds FAIL rows only, one object per defect and re
 {
   "category": "<category>",
   "checks_executed": ["<every id you ran, passes included>"],
+  "paths_covered": ["<theme or plugin directory you read, from the site root>"],
   "findings": [
     { "check": "<CODE>", "status": "FAIL", "severity": "<CRITICAL|WARNING|INFO>",
       "ownership": "<code|setting|content|manual>", "resource": "<resource>",
@@ -183,6 +184,13 @@ its list is empty; `findings` holds FAIL rows only, one object per defect and re
   "not_applicable": [ { "check": "<CODE>", "reason": "<why it does not apply>" } ],
   "notes": ["<a note about the scan itself, such as what a vendor directory held>"]
 }
+`paths_covered` lists the theme and plugin directories (or files) you really read for every source
+check in `checks_executed`, as `wp-content/plugins/<slug>`. Leave out one you only sampled or never
+opened: an old finding there stays open, where listing it would close a defect nobody looked at. Drop
+the key only when your category reads no source.
+Write the `resource` of a code file from the site root too: `wp-content/themes/<slug>/inc/x.php:12`,
+never `inc/x.php:12`. The short form does not say which theme or plugin it is in, and the ledger
+then has to leave the entry open or guess.
 `measurements` holds one row per counted check you ran ("Counted checks" in
 skills/wp-audit-standards/SKILL.md) and is `[]` when your category has none. `total`, `measured` and
 `failing` are whole numbers, with failing <= measured <= total; a row in any other shape is refused.
@@ -215,7 +223,9 @@ category once per group instead of once per category:
 
 Every shard prompt names its own paths and says "your surface is exactly these paths; the
 checks that are not about source files (rendered output, options, headers) run in the
-`editable` shard only". Each shard returns its own `checks_executed`. Step 7 merges shards per
+`editable` shard only". Each shard returns its own `checks_executed` and its own `paths_covered`:
+a check that ran in one shard closes old findings only in the files that shard read, and a shard
+file with no `paths_covered` closes none. Step 7 merges shards per
 category: findings concatenate, `checks_executed` is the union, and Step 6.8's coverage is
 computed on the union, so a check that no shard executed is reported as never run. Keep the
 dispatch to at most 4 agents at a time. The rendered-surface categories (`seo`, `geo`,
