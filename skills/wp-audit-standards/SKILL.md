@@ -48,8 +48,8 @@ the agents measure against. Each domain's own check catalog lives in its agent, 
     `wp-audit-security`: SEC-046.
   - [references/sec-procedures-consent.md](references/sec-procedures-consent.md) —
     `wp-audit-security`: SEC-047 to SEC-049.
-  - [references/sec-procedures-mail-dns.md](references/sec-procedures-mail-dns.md) —
-    `wp-audit-security`: SEC-050.
+  - [references/sec-procedures-mail-dns.md](references/sec-procedures-mail-dns.md) — SEC-050.
+  - [references/sec-procedures-vendor-handlers.md](references/sec-procedures-vendor-handlers.md) — SEC-051.
   - [references/sec-procedures-vulnerability-feed.md](references/sec-procedures-vulnerability-feed.md) —
     `wp-audit-security`: SEC-041, SEC-042.
 

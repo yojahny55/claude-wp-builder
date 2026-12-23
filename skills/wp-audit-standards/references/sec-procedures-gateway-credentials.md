@@ -213,6 +213,12 @@ rest) even while its deactivation is not reported by Step 2.3 (a clone artifact)
 `enabled` flag nor the plugin being inactive silences it: only a row with no CRITICAL key
 holding a value is silent here.
 
+**Severity: `CRITICAL`, and `WARNING` on a local clone.** `CRITICAL` in the snippet's output is the
+class of the key, not the severity of the finding. When `Local clone: yes`, the row was read in a copy
+of the database, so the finding follows rule 2 of "Local clone — severity ceiling" (`/wp-audit` Step
+2.3): `WARNING`, with `confirm on prod`. The key may have been rotated or moved out of the database
+there since the copy was made.
+
 **Fix is manual, never automatic.** There is no safe automatic fix — the theme does not own
 `wp_options`, and clearing the key would break the live gateway on production. The remediation
 is procedural: rotate the key at the payment processor if this database was ever shared, backed

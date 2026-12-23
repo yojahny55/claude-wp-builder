@@ -11,14 +11,17 @@ so three assumptions made everywhere else are false here:
    - Findings in editable code follow the normal rules.
    - Read-only code produces findings only from checks that affect the running site: a known
      vulnerability (SEC-041 and the vendor feeds), an available update, an abandoned plugin
-     (SEC-042). Those are reported with `Fix: manual` and `Owner: manual`; their `Method` names
+     (SEC-042), a request handler that a visitor or any account can use on what is not theirs
+     (SEC-051). Those are reported with `Fix: manual` and `Owner: manual`; their `Method` names
      the way around the vendor file, never an edit to it: an override in the child theme, a
      filter from the site's own plugin, or a report to the vendor.
    - Pattern hits in `code_scope.read_only` (a deprecated function, a missing `ABSPATH` guard,
      `eval()`, `unserialize`, raw `$wpdb->query` counts, `posts_per_page => -1`, `RAND()`, a
      coding-standard code of any category) are not findings. Each plugin gets **one** `INFO`
      line in the report's `vendor_notes`, `vendor notes: <slug> — <n> pattern hits (<codes>)`, with
-     no fix and no weight in the headline or the totals. The same root cause reported under several codes is one hit.
+     no fix and no weight in the headline or the totals. The same root cause reported under several
+     codes is one hit. A handler SEC-051 reports is not one of these hits: who can call it and what
+     it does make it a defect of the running site, whoever wrote the file.
 
    - `code_scope.external` is the third category: the site's own plugins that are maintained in
      another repo and copied into the site by a script or a zip. They are audited like the other
