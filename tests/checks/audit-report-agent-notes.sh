@@ -40,21 +40,24 @@ done
 grep -Fq 'same cause: SEC-004 site' "$tmp"/en/*.md || fail "the English report lost the folded checks"
 
 # A re-render keeps the note in the sidecar and out of the document, and a paragraph added with
-# --notes survives the next one, once.
-echo 'Nota para el lector.' > "$tmp/extra.txt"
-for i in 1 2; do
+# --notes survives the next one. A corrected file replaces what the first one added.
+for text in 'Nota con errata.' 'Nota para el lector.'; do
+  echo "$text" > "$tmp/extra.txt"
   node "$r" --rerender --notes "$tmp/extra.txt" --lang es --format both --out "$tmp/es" --site-root "$tmp" --ledger "$tmp/none.json" > /dev/null || fail "--rerender --notes failed"
 done
 node "$r" --rerender --lang es --format both --out "$tmp/es" --site-root "$tmp" --ledger "$tmp/none.json" > /dev/null || fail "--rerender failed"
 grep -Fq '"agent_notes"' "$tmp/es/informe-2026-01-02.json" || fail "--rerender drops the agent's note from the sidecar"
 if grep -Fq 'the first command timed out' "$tmp"/es/*.md; then fail "--rerender prints the agent's note"; fi
 [ "$(grep -Fc 'Nota para el lector.' "$tmp/es/informe-2026-01-02.md")" = 1 ] || fail "a paragraph added with --notes is lost or repeated on the next --rerender"
+if grep -Fq 'Nota con errata.' "$tmp/es/informe-2026-01-02.md"; then fail "a corrected --notes file leaves the old paragraph in the report"; fi
 
 d=skills/wp-audit-run/references/dispatch.md
 need_token "$d" '"scope_notes": [' "$d does not ask the agents for scope_notes"
 for f in skills/wp-audit-standards/references/sec-procedures-mail-dns.md skills/wp-audit-standards/references/sec-procedures-consent.md agents/wp-audit-a11y.md bin/store-audit.mjs; do
   need_token "$f" 'scope_notes' "$f writes a caveat for the reader where the report does not print it"
 done
+need_token "$d" 'Report language:' "$d does not tell the agents the language of what the report prints"
+need_token agents/wp-audit-store.md 'Report language' "the store agent returns the tool's English notes to a report in another language"
 need_token "$d" '"vendor_notes": [' "$d does not ask the agents for vendor_notes"
 need_token "$d" 'never `notes`' "$d does not tell the agents that notes are not printed"
 need_token skills/wp-audit-run/references/deliverable.md '`agent_notes`' "deliverable.md does not say where the agents' notes go"

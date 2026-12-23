@@ -40,6 +40,7 @@ Project context:
 - Function prefix: <prefix>
 - Theme slug: <slug>
 - Languages: <languages>
+- Report language: <en|es, what `--report-lang` resolved to>. Write `scope_notes` in it.
 - Industry: <industry>
 - WP-CLI wrapper: <$WP or "not available">
 - Quiet WP-CLI: <`${CLAUDE_PLUGIN_ROOT}/bin/wp-quiet.sh $WP`, or "not needed">

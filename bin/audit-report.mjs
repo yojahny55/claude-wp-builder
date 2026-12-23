@@ -2023,6 +2023,7 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
         // What each counted check counted, so a re-render compares exactly as this run did.
         ...(run.measurements?.length ? { measurements: run.measurements } : {}),
         ...(Array.isArray(run.agent_notes) && run.agent_notes.length ? { agent_notes: run.agent_notes } : {}),
+        ...(!fresh && run.added_notes?.length ? { added_notes: run.added_notes } : {}),
         // The paths each check read, when its agents had only part of the code; same reason.
         ...(Object.keys(run.path_coverage || {}).length ? { path_coverage: run.path_coverage } : {}),
         unmeasured: model.unmeasured.map((entry) => ({ check: entry.check, reason: entry.reason || null })),
@@ -2111,12 +2112,12 @@ function rerender(opts, outDir) {
   const date = String(run.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) die(1, `audit-report: ${latest.path} has no valid "date"`);
   const stem = basename(latest.path, '.json');
-  // A note added here stays in the sidecar: the next --rerender would drop it otherwise.
-  const baseNotes = [...new Set([
-    ...normalizeNotes(run.notes, 'the sidecar'),
-    ...(opts.notes ? readNotesFile(opts.notes) : []),
-  ])];
+  const baseNotes = normalizeNotes(run.notes, 'the sidecar');
+  // Paragraphs added here stay in the sidecar, or the next --rerender would drop them. They have a
+  // key of their own, so a corrected --notes file replaces them instead of printing both versions.
+  if (opts.notes) run.added_notes = readNotesFile(opts.notes);
   const extraNotes = [
+    ...normalizeNotes(run.added_notes, 'the sidecar'),
     fill(STRINGS[opts.lang].rerendered, { today: new Date().toISOString().slice(0, 10), date }),
   ];
   const previous = findPrevious(outDir, latest.path);
