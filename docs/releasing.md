@@ -9,6 +9,21 @@ README badge — bump all of them together. Add a `changes/<slug>.<section>.md` 
 in `changes/README.md`) and never edit `CHANGELOG.md` in a PR; update `README.md` when adding a
 command.
 
+## Prepare the files
+
+On a clean `release/X.Y.Z` branch cut from an up-to-date `main`:
+
+```bash
+bash bin/release.sh X.Y.Z
+```
+
+It bumps the four version references, compiles `changes/` with `bin/changelog-release.sh`, runs
+`bin/doc-sync-check.sh` and prints the steps that are left. It refuses, before it writes
+anything, on another branch, a tree with changes, a version that is not later than the current
+one, a tag that exists, or no fragment. It does not commit, push, tag or publish, and it does
+not write `BACKLOG.md`: it only says whether the reconciliation is pending.
+`tests/checks/release-script.sh` runs it on a scratch copy.
+
 ## Branch, tag, publish
 
 A release is a `release/X.Y.Z` branch and PR (never a push to `main`); once it merges, tag the

@@ -16,7 +16,8 @@ Env setup, ffmpeg wrappers and gate scripts, invoked by commands: `wp-env-setup`
 (its `doctor` is the read-only half: why a local site does not open),
 `wp-cinematic-encode`, `composition-gate`, `doc-sync-check`, `geo-scan`,
 `tailwind-native-check`, `tailwind-rebuild`, `design-md-index`, `domains-import`,
-`store-kit-sync`, `changelog-release` (compiles `changes/*.md` at release), `audit-suite`
+`store-kit-sync`, `changelog-release` (compiles `changes/*.md` at release), `release` (bumps the four version
+references and runs it, on a `release/X.Y.Z` branch), `audit-suite`
 (scaffolds and runs the Playwright audit suite), `clone-preflight` (does the audited host
 serve the site's own internal URLs), `prod-gate` (serializes and paces every audit request
 to a production host; `--report` sums the commands it sent and refused) and `wp-quiet` (runs a WP-CLI command without the PHP diagnostics

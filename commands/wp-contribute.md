@@ -203,21 +203,23 @@ Refuse unless the working tree is clean, the branch is `main`, `main` is up to d
 1. Determine the bump from what merged since the last tag (`git log --oneline vX.Y.Z..HEAD`):
    a new command, agent or skill → minor; fixes and docs → patch; a changed contract that
    users' projects depend on → major. State the choice and why before applying it.
-2. Bump **all four** version references together: `.claude-plugin/plugin.json`,
-   `.claude-plugin/marketplace.json` (twice — `metadata.version` and the plugin entry), and the
-   README badge.
-3. Run `bash bin/changelog-release.sh X.Y.Z`: it compiles `changes/` into a
-   `## [X.Y.Z] - YYYY-MM-DD` block below `## [Unreleased]` and deletes the fragments, leaving
-   `[Unreleased]` empty — never rename it. **Read every merged PR since the last
-   tag** and add entries to the new block for any that landed without a fragment.
+2. Cut a `release/X.Y.Z` branch from the up-to-date `main` and run
+   `bash bin/release.sh X.Y.Z`. It bumps **all four** version references together
+   (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` twice, `metadata.version`
+   and the plugin entry, and the README badge) and runs `bin/changelog-release.sh`, which compiles
+   `changes/` into a `## [X.Y.Z] - YYYY-MM-DD` block below `## [Unreleased]` and deletes the
+   fragments, leaving `[Unreleased]` empty: never rename it. A refusal says why and changes
+   nothing: fix the cause, never bump by hand around it.
+3. **Read every merged PR since the last tag** and add entries to the new block for any that
+   landed without a fragment.
 4. **Reconcile `BACKLOG.md`** against what this release ships and set its
    `**Reconciled** on <Month D, YYYY>` line to today. `tests/checks/backlog-freshness.sh` fails
    as soon as the new release heading is dated after that line, so skipping this step cuts a
    release whose own suite is red.
 5. **Re-run Step 3.** The version and backlog checks can only go red after steps 2-4. A
    `FAILED:` line or a red doc-sync stops here: fix it and run Step 3 again until both pass.
-6. Commit the bump (`git commit -am "chore(release): vX.Y.Z"`) on a `release/X.Y.Z` branch cut
-   from an up-to-date `main`, push that branch over SSH and open the version PR (never push to `main` directly). There is no release workflow in
+6. Commit the bump (`git commit -am "chore(release): vX.Y.Z"`) on the `release/X.Y.Z` branch,
+   push that branch over SSH and open the version PR (never push to `main` directly). There is no release workflow in
    CI: merging the PR creates neither the tag nor the release.
 7. After the merge, from the merge commit on `main`, publish the tag and the release by hand:
 
