@@ -573,6 +573,10 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   - It stands down when another bridge runs (the paid Polylang for WooCommerce, or a plugin
     that names polylang and woocommerce in `Requires Plugins`), because two bridges take every
     sale twice from stock.
+- **The starter's mobile menu does not hold the focus inside a sticky header.** The trap acts when
+  the menu, its header or its drawer is `fixed` or `absolute`. A menu in the flow of a `sticky`
+  header pushes the page down at the top and covers it once the header is stuck, and the script
+  does not tell the two apart. A design with that menu gives the menu itself `position: absolute`.
 - **The editor palette carries colours, not fonts, and only in the Tailwind starter.** A classic
   theme can register font families for the editor only through `theme.json`, and on WordPress 7.2
   one holding nothing but `settings` removes `wp-block-group__inner-container` from every group

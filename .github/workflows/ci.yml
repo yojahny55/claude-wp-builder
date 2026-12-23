@@ -99,7 +99,7 @@ jobs:
           skip_here='tests/checks/motion-devices.sh tests/checks/wp-polylang-integration.sh tests/checks/wp-cf7-delivery.sh tests/checks/audit-resolve-links-integration.sh tests/checks/audit-ux-probe.sh tests/checks/visual-baselines.sh tests/checks/baseline-approval.sh tests/checks/wp-woo-setup-integration.sh tests/checks/legal-pages-integration.sh tests/checks/webp-on-upload-integration.sh tests/checks/theme-screenshot.sh tests/checks/section-diff.sh tests/checks/webp-migrate-integration.sh tests/checks/store-enquiry-integration.sh tests/checks/store-theme-integration.sh tests/checks/store-links-integration.sh tests/checks/product-seed-integration.sh tests/checks/woo-verify-integration.sh tests/checks/store-audit-integration.sh tests/checks/woo-launch-integration.sh tests/checks/wp-deploy-integration.sh tests/checks/store-polylang-integration.sh'
           # Owned by the browser job, and in a list of their own because autofix.yml reads
           # skip_here: it has no browser job, so there these still run their static half.
-          browser_owned='tests/checks/canary.sh tests/checks/style-diff.sh tests/checks/a11y-target-hit-test.sh tests/checks/demo-verify-breakpoint-gap.sh tests/checks/audit-decision-sheet.sh tests/checks/audit-suite-third-party.sh tests/checks/browser-tools-input.sh tests/checks/demo-verify-no-pages.sh tests/checks/demo-verify-no-motion.sh tests/checks/audit-consent-probe.sh tests/checks/demo-verify-baseline.sh'
+          browser_owned='tests/checks/canary.sh tests/checks/style-diff.sh tests/checks/a11y-target-hit-test.sh tests/checks/starter-menu-focus-trap.sh tests/checks/demo-verify-breakpoint-gap.sh tests/checks/audit-decision-sheet.sh tests/checks/audit-suite-third-party.sh tests/checks/browser-tools-input.sh tests/checks/demo-verify-no-pages.sh tests/checks/demo-verify-no-motion.sh tests/checks/audit-consent-probe.sh tests/checks/demo-verify-baseline.sh'
           bash tests/run.sh -j 4 --exclude "$skip_here $browser_owned"
 
   syntax:
@@ -449,6 +449,7 @@ jobs:
             tests/checks/canary.sh \
             tests/checks/style-diff.sh \
             tests/checks/a11y-target-hit-test.sh \
+            tests/checks/starter-menu-focus-trap.sh \
             tests/checks/demo-verify-breakpoint-gap.sh \
             tests/checks/audit-decision-sheet.sh \
             tests/checks/audit-suite-third-party.sh \
