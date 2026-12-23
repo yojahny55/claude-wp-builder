@@ -2,6 +2,171 @@
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-22
+
+### Added
+
+- **A clone audit names the server checks nobody has measured.** HTTP version (PERF-080), browser
+  cache of static files (PERF-081) and TTFB (PERF-082) are now checks of their own, measured only
+  against the confirmed public URL and reported `UNMEASURED` ("needs the public URL") without one.
+  They used to be a single "local server only" note, so a project audited only on its clone looked
+  finished while the public site ran on HTTP/1.1 with a first byte of several seconds.
+
+- **The performance audit finds images preloaded from JavaScript (PERF-079).** A script that runs
+  `new Image().src` on page load downloads photos that are in no `src` or `srcset`, so the lazy
+  loading and responsive image checks passed while one line was fetching 920 of the 1,440 KB of a
+  home page, desktop and phone versions both. The check reads what starts the preload and which
+  files it asks for, and confirms it in the browser when there is one.
+
+- **`/wp-audit` audits Yoast SEO.** With `stack.seo` = `yoast` the option and meta checks (SEO-020 to SEO-034, the stored-settings half of SEO-052 and SEO-057, PERF-060) run against Yoast's own options, post meta and tables instead of coming out `N/A (stack: yoast)`, under the same check codes so the ledger keeps its history; PERF-073 is explicitly `N/A (Yoast keeps no 404 log)`. The key map is `skills/wp-audit-seo-standards/references/yoast.md`. The new `wp-audit-yoast` agent configures an already-installed Yoast and records each fix in `replay.json`; it installs nothing and never offers Rank Math.
+
+- **Production is detected from the sync tool, and a clone-only re-audit answer stops being
+  reused once it exists.** A site whose IX WP EnvSync plugin knew production still had no
+  `environments` entry, so `/wp-audit` stored `clone_only: true` and offered it back after the
+  site went live. `adopt`, `refresh` and `drift` now read the plugin's `ixes_envs` option inside
+  the site's PHP (only name, url and a stated role leave it, never a token) and print the exact
+  `env-set` command for each environment the manifest lacks; `adopt --dry-run --json` lists them
+  as `environments_proposed` and `wp-config.mjs env-detect` prints just those. Nothing is
+  written without the operator. The re-audit reuse step invalidates a stored `clone_only: true`
+  (or null production URL) when `environments` holds a `prod` entry and offers its URL instead.
+
+- **`code_scope.external` for own plugins kept in another repo.** An adopted manifest could
+  only call a plugin editable or read-only, so an own plugin installed into the site by a
+  copy script or a zip was either edited in a copy the next install overwrites or treated as
+  vendor code. The optional third list takes a path or `{ path, repo, install }`; an old
+  manifest validates unchanged and a path in two lists is an error. Audits read the list with
+  the other two and report its findings as `Fix: manual`, `Owner: <repo>`, and the fix phase
+  never writes there. Detection cannot know it, so `wp-config.mjs code-scope <project>
+  external <path> [--repo=..] [--install=..]` records it (`--unset` drops it); `refresh` and
+  `adopt --replace` keep it.
+
+- **A security plugin kept off locally and active in production is recorded.** An adopted
+  manifest could not say it: `keep-inactive` left the plugin out of `stack`, so
+  `stack.security` stayed `none` and `/wp-audit` offered to install a second one. A known stack
+  plugin kept inactive now sets its `stack.<concern>` (when nothing else owns it) and lists the
+  concern in the new `stack_inactive_locally`; `refresh` and `adopt --replace` recompute it, and
+  the generated block shows `security=aios (inactive locally)`. The AIOS agent installs and
+  configures nothing then, and the security auditor marks its AIOS option checks `N/A (config
+  only: plugin inactive locally, measure on production)` instead of absent.
+
+- **`/wp-init` creates the project's working docs, and `/wp-context` no longer reads them.**
+  The generated `.claude/CLAUDE.md` gains a `## Project docs` section, and Step 7 creates
+  `docs/PENDIENTES.md` (status and open work), `docs/HISTORIAL.md` (dated log, current month,
+  earlier months in `docs/historial/AAAA-MM.md`) and `docs/DECISIONES.md` (decisions and their
+  reasons), with line limits. Before, sessions appended status and dated notes to
+  `.claude/CLAUDE.md`, which every agent reads first, until it reached hundreds of lines. Because
+  `docs/` is also the client-documents folder, `/wp-context` and `/wp-init` Step 8 now skip those
+  files: otherwise past notes would be read as scope.
+
+- **`bin/ux-probe.mjs --viewports` takes widths and sizes.** The probe measured at a fixed
+  390 / 768 / 1440, so a project targeting 360 on mobile (or 1366 on desktop) got numbers
+  for sizes nobody uses. `--viewports 360,1366` or `mobile=360x780,desktop=1366x768` now sets
+  them (a width is named by its class, so probes that filter on `mobile` or `desktop` still
+  match), the report records the sizes in `viewports`, a duplicate class is refused with the
+  fix, and the default is unchanged. `wp-audit-ux` passes the flag when the project declares
+  its own sizes.
+
+### Changed
+
+- **CI runs the browser half of eight more checks, and the WordPress checks in parallel.** Those
+  eight had no browser in CI, so their browser half was skipped on every pull request. They now run in the
+  `Browser devices` job, where a missing browser fails them. The WordPress fixture checks run in
+  three groups with a database each instead of one ten-minute series.
+
+- **The WordPress fixture tests against current releases.** WordPress 7.2, WooCommerce 11.4.1,
+  Polylang 3.9.3, SCF 6.9.13, Contact Form 7 6.2.6, Stripe 11.3.0 and Turnstile 1.45.3 replace the
+  older pins, so the integration checks run on what a new site installs today. The store profiles
+  declare WordPress 7.2 as tested, and `store-kit` and `store-polylang` declare WooCommerce 11.4.1.
+  Contact Form 7 6.2.6 needs PHP 8.3.
+
+### Fixed
+
+- **Agents directory read only for result files.** `bin/audit-coverage.mjs` and
+  `bin/audit-report.mjs --agents` read every `*.json` in the agents directory, so an
+  auxiliary file an agent left there (a target list, a duplicate report) failed the run with
+  "no recognisable category". They now read only `wp-audit-*.json`, name the skipped files on
+  stderr, and the dispatch contract sends measurements and other artefacts to
+  `agents/measurements/`.
+
+- **Same defect, different resource name no longer resolves and re-adds.** The report's
+  comparison and `--reconcile` keyed on the resource exactly as written, so `SEC-021` under
+  `site` one run and under a URL the next (or `SEO-052` under two different options) was
+  counted resolved and new at once (76 "resolved" on one real run, 71 after the normalisation and the site-scoped pairing). They now
+  compare a normalised resource (scheme, trailing slash, host case, the site's own URL equal
+  to `site`) and treat a site-scoped check (`site`, an option id) with one open entry and one finding as one defect, never pairing page-scoped resources or accepted entries: the entry
+  keeps its identity and resource and `--reconcile` prints `matched`. Checks with several
+  entries still match by identity.
+
+- **A bare request to the production host is refused, and the prompts say so.** One audit's
+  security agent sent a single `curl` straight to production, outside the gate that paces
+  every request for fail2ban and CrowdSec. `bin/prod-gate.sh --check-url <url>` now exits `6`
+  and sends nothing when the URL is the manifest's production host (an `environments` role
+  prod, `audit.last_answers.production_url`, `WP_AUDIT_PROD_HOST` or `--prod-host`) and the
+  call is not inside the gate, so `prod-gate.sh --check-url "$url" && curl "$url"` guards any
+  request that cannot be wrapped. `wp-audit-security`, the shared production rule and the
+  dispatch prompt forbid ungated requests, one-off checks included, with a negative example.
+  With no production host known it exits `1` instead of passing; `--allow-unknown` accepts that.
+
+- **The browser suite's first run no longer installs what is already there, measures with
+  placeholder selectors or times out blind on a slow host.** `bin/audit-suite.sh` uses `npm root -g`
+  when it holds every package of the template's `package.json` (no `npm ci`; the override keeps
+  precedence and incomplete globals are named). On the first run `bin/lib/detect-selectors.mjs`
+  reads the home page and fits `selectors.logoLink` (`a[rel=home]` in the header, or the header
+  link to the home URL) and `selectors.actionElements` (the site's button classes) in place of the
+  `example.com` placeholders, and refuses to run with exit 6, naming the keys, when it cannot
+  (`--allow-placeholder-selectors` runs anyway). Retries are 0 in `playwright.guard.config.js`
+  (`--retries <n>` restores them): a failing criterion is a finding, and the retry doubled the time
+  of every failing page. A home page slower than 1.5 s to first byte raises `--timeout` in
+  proportion (max 600 s), blocks third parties and sets `--settle 10` unless passed, and a timed-out
+  run prints the `--block-third-party --timeout <n> --settle <n>` flags to try.
+
+- **`bin/geo-scan.sh --start` polls for a scan the stream request outlived.** A slow
+  scan kept running on the server after the 85 s stream was cut, and the script reported
+  "did not complete" for a report that appeared a minute later. When the stream ends with
+  neither a completion nor an `error` event it now polls the report endpoint (pauses of 10,
+  20 and 30 s) for `GEO_SCAN_POLL_SECONDS` in total (default 240, `0` restores the old
+  behaviour), accepts only a report newer than a stale one it is refreshing, and gives up with
+  the same message plus the number of polls. Callers allow the command a 400000 ms timeout.
+
+- **The 24px hit test waits for stylesheets that arrive after `load`.** `bin/target-hit-test.mjs`
+  waited a fixed 300 ms, so on a page whose script adds a stylesheet later, a panel that sheet hides
+  was still covering the controls and they were reported as blocked. It now waits until no
+  stylesheet is in flight, for 5 seconds at most, and lists the page as unmeasured when one never
+  arrives.
+
+- **The shell scripts pass shellcheck 0.12.** It reports `cp -r` as implementation-defined, so the
+  lint check failed on machines with that version. The scripts use `cp -R`.
+
+- **STORE-003 and `/wp-woo-verify` no longer report an empty shop on a custom theme.** The
+  `shop` check counted WooCommerce's loop markup (`type-product` post classes), so a theme
+  printing its own product cards got a false CRITICAL "published, none on the shop page". It now
+  counts the links on the shop page whose href is the permalink of a published product
+  (WordPress supplies the permalink list, so a custom permalink base works; hrefs are compared
+  without scheme, host, query or trailing slash, one hit per product). Zero linked products still
+  fails; with no permalink list the old markup count runs, and the output says so.
+
+- **`/wp-update` no longer misses plugin updates that need the new core.** WordPress hides a
+  plugin version whose `Requires at least` is newer than the installed core, so the plugin list
+  showed `none`, the plugin pass ran, core moved afterwards, and wp-admin then offered an update
+  the run never saw. The preflight now asks the plugin directory for every plugin with no update
+  listed and shows the ones *waiting for core*; any core change in the run triggers a second
+  plugin and theme pass; what still waits, and the PHP each new version needs, goes in the report.
+
+- **`/wp-update` installs translation packs that were never installed.** Step 4 only ran
+  `wp language … update --all`, which refreshes packs already on disk and never installs a missing
+  one. A plugin whose site-locale pack was absent (or published after the plugin) stayed
+  untranslated while WP-CLI answered `Translations are up to date` and wp-admin → Updates still
+  listed it, so the run reported translations done when they were not. Step 4 now installs what
+  `wp_get_translation_updates()` returns through `Language_Pack_Upgrader`, the same path as the
+  wp-admin button, and reports `pending=0` (or the slugs left, or
+  `pending=unknown` when the update API did not answer).
+
+### Security
+
+- **Every GitHub Action is pinned to a commit SHA.** `autofix.yml` and `ocr-review.yml` still used
+  tags such as `@v4` in jobs that hold a write token or an API key, and a tag can be moved.
+  `tests/checks/autofix-guards.sh` now fails on a tag in any of the three workflows.
+
 ## [1.43.0] - 2026-12-16
 
 ### Added
