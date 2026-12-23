@@ -371,6 +371,8 @@ Print one block, then the rollback:
 
 ## Step 8: After the Push (staging, production)
 
+A site shipped with `/wp-deploy` already has this measurement: skip this step there.
+
 `/wp-update` verified the root it ran on. When the update then reaches staging or production by
 `git push` (or any other deploy), measure the live site around that push. Run this step once per
 environment, in rollout order, and only after Step 5 passed on the clone.

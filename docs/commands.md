@@ -45,6 +45,7 @@ it; manual runs are for re-runs/overrides) · **utility** (any time, any path).
 | [`/wp-backup`](#wp-backup) | utility | — | target WordPress root | verified backup folder with sha256 sums |
 | [`/wp-restore`](#wp-restore) | utility | — | backup folder | restored, verified site |
 | [`/wp-update`](#wp-update) | utility | — | target WordPress root | updated core/plugins/themes, dated backup, migrations, verification report |
+| [`/wp-deploy`](#wp-deploy) | utility | — | local site, an `environments` entry | target updated, before/after page table, deploy record |
 | [`/wp-robin`](#wp-robin) | utility | — | target WordPress root | Robin settings, queue rows, `.webp` files |
 | [`/wp-s3`](#wp-s3) | utility | — | bucket, region, media URL, credentials | `s3-config.php`, the `require` in `wp-config.php`, the endpoint mu-plugin |
 | [`/wp-s3-media`](#wp-s3-media) | utility | — | a configured WordPress root | `wp-content/uploads` moved, and verified |
@@ -815,6 +816,25 @@ a different `DB_NAME` or `siteurl` unless `--yes`, takes a `pre-restore` copy fi
 backup has them), imports, swaps uploads with the old directory kept until verification, then
 requires `option get siteurl`, the table count and the post count to equal the backup's, and on any failure prints the pre-restore copy and the command to go back. The command asks with `AskUserQuestion`
 before importing; `--dry-run` prints the plan and changes nothing.
+
+### `/wp-deploy`
+
+```
+/wp-deploy --to=staging                     # check, plan, measure, ask, push, measure again
+/wp-deploy --to=prod                        # the same; the target's host is typed to confirm
+/wp-deploy --to=prod --only=themes          # an EnvSync scope: files of the themes only
+/wp-deploy --to=prod --dry-run              # stops after the plan is checked; pushes nothing
+```
+
+Ships a local site to one entry of the manifest's `environments`, through EnvSync when its `sync`
+names it; without it, the operator ships the code and the command measures around that.
+`bin/deploy.mjs` refuses a plan that carries the clone's mail-capture plugin or its log, any
+database row from a site with anonymized customers, an indexing, coming-soon, maintenance,
+Turnstile or payment option, or a plugin turned off that nobody named. `bin/canary.mjs` snapshots
+the key pages before and after; a regression stops the run and offers `wp envsync rollback`, which
+is never automatic. Each run leaves a private folder under `~/.wp-deploys/` with the commit, the
+job id and both snapshots; a production deploy looks there for a staging one of the same commit.
+`--force` is used only on a fresh install, `--mirror` never. Never run from `/wp-yolo`.
 
 ### `/wp-update`
 

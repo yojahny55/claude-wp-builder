@@ -90,6 +90,13 @@ export const TOOLS = {
     2: 'usage, no browser, or an unsafe --date',
     3: 'page written but a card is incomplete',
   },
+  'deploy.mjs': {
+    0: 'ready, opened, pushed or closed',
+    1: 'blocked, refused, or the push failed',
+    2: 'could not measure: WP-CLI did not answer, or the plan is unreadable or of an unknown format',
+    3: 'crash',
+    64: 'usage',
+  },
   'demo-verify.mjs': {
     0: 'clean (also --probe ok and --help)',
     1: 'blocking findings, a page crashed, no pages, or usage',

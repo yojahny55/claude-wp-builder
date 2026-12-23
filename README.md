@@ -466,6 +466,7 @@ Full arguments, inputs and outputs per command: **[docs/commands.md](docs/comman
 | `/wp-webp upload on\|off\|status` / `migrate` | all | optional | New PNG and JPEG uploads converted to WebP before their sizes are made, above a PSNR floor; an existing PNG library migrated in place |
 | `/wp-seed [file]` | B | required for content | Pages, media, fields, menus from the demo |
 | `/wp-finalize` | all | recommended | Pre-delivery checklist |
+| `/wp-deploy [project-path] --to=<env> [--only=<scope>] [--dry-run]` | all | optional | Ship a local site to staging or production — clone marks, customers and payment settings kept out of the plan, key pages measured before and after, the host typed to confirm; needs EnvSync to push |
 | `/wp-demo-verify <path-or-url> [--positions N] [--no-motion]` | all | recommended | Scroll-walk a demo dir or live page, impeccable detector, screenshots per section and viewport, seven-line critique into demo/VERIFY.md |
 | `/wp-responsive-check <url>` | all | recommended | Alias, dispatches `/wp-demo-verify` (5-viewport layout check is now one part of what it walks) |
 | `/wp-audit [flags]` | all | optional | Security, SEO, a11y, performance, best practices, GEO |
@@ -605,7 +606,8 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `audit-suite.sh` | Scaffolds and runs the Tier 3 browser suite (`/wp-audit --suite`) |
 | `head-sweep.mjs` | The SEO audit's head sweep — title, description, duplicates and H1 of every sitemap URL as served, at most 4 requests in flight |
 | `link-sweep.mjs` | The audits' link sweep — at most 4 requests in flight, sampling, clone-origin and CDN-challenge rules built in |
-| `canary.mjs` | `/wp-update` Step 8: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
+| `canary.mjs` | `/wp-update` Step 8 and `/wp-deploy`: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
+| `deploy.mjs` | `/wp-deploy`'s gate and record: refuses a push that carries what a clone changed to protect production, applies only the plan it checked |
 | `h2-proxy.mjs` | HTTP/2 + TLS + brotli proxy (runtime self-signed cert, HTML cache) in front of a local HTTP site, so Lighthouse on a clone resembles production |
 | `contrast-propose.mjs` | Nearest compliant shade per failing colour pair, ratio before/after, affected texts and pages: the palette proposal for client approval |
 | `ux-probe.mjs` | The usability audit's page harness — one browser launch per run, built-in DOM probes, a 3-launch / 15-minute budget enforced in code |

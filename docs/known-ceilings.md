@@ -559,3 +559,14 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   - It stands down when another bridge runs (the paid Polylang for WooCommerce, or a plugin
     that names polylang and woocommerce in `Requires Plugins`), because two bridges take every
     sale twice from stock.
+- **`/wp-deploy` knows the settings it names, not every one a clone changes.** `bin/deploy.mjs`
+  refuses `blog_public`, coming soon, maintenance, Turnstile keys and any `woocommerce_*_settings`
+  option with an `enabled` key; another integration switched off on the clone by hand travels. The
+  plan's plugin and option lists are shown for that reason.
+- **Anonymized customers block every database row, not only theirs.** Telling which rows hold a
+  replaced name would need the catalog of `/wp-anonymize` on both sides, and a miss renames a
+  client's customers. Files still travel; content is redone on a fresh copy.
+- **The deploy gate reads EnvSync's plan, schema 1.** Another schema exits 2, never `ready`. The
+  suite uses made-up plans in that format; the real push between two stores was run by hand.
+- **Without EnvSync the gate sees this site, not what is shipped.** A `git push` or an upload is the
+  operator's, and so are the clone marks in it.
