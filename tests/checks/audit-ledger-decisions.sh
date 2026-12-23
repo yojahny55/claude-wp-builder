@@ -38,6 +38,11 @@ run --mark-fixed SEC-036 >/dev/null 2>&1 && fail "--mark-fixed without --evidenc
 before=$(cat .wp-audit-findings.json)
 run --accept A11Y-028,NOPE-1 --reason x >/dev/null 2>&1 && fail "an unknown id was accepted"
 [ "$before" = "$(cat .wp-audit-findings.json)" ] || fail "a refused --accept still wrote the ledger"
+# The refusal says where an id comes from: the report prints every one. It used to send the reader
+# to the machine-readable summary, which holds counts and no id.
+msg=$(run --accept NOPE-1 --reason x 2>&1) && fail "an unknown id was accepted"
+printf '%s' "$msg" | grep >/dev/null -Fc 'as the report prints it' || fail "the unknown-id error does not say the report prints the ids: $msg"
+! printf '%s' "$msg" | grep >/dev/null -Fc -- '--summary' || fail "the unknown-id error sends the reader to --summary, which lists no id: $msg"
 
 # accept by bare check hits every resource; the reason and date are stored
 run --accept A11Y-028 --reason "client declined small targets" >/dev/null

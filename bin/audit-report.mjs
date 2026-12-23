@@ -962,7 +962,7 @@ function selectEntries(ledger, values, outDir) {
       return ids.length ? `\n  ${check} has: ${ids.slice(0, 8).join(' | ')}${ids.length > 8 ? ` | ... (${ids.length - 8} more)` : ''}` : '';
     };
     die(1, `audit-report: not in the ledger (${ledger.path}) nor in the newest report: ${missing.join(', ')}\n`
-      + '  an id is `check:resource` as the ledger spells it, or a bare `check` for all its resources -- --summary --json lists them'
+      + '  an id is `check:resource` as the report prints it, or a bare `check` for all its resources'
       + [...new Set(missing.map(near))].join(''));
   }
   return picked;
