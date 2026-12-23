@@ -40,7 +40,15 @@
 >     hamburger hides**: on mobile the cart stays one tap away. The part renders nothing
 >     until it is installed and nothing in catalog mode, so the call is safe to write
 >     before the store exists
->   - Mobile hamburger toggle button with aria attributes
+>   - Mobile hamburger toggle button with aria attributes. On `tailwind`, `initMobileMenu` in
+>     the starter's `assets/js/src/index.js` already opens and closes the menu, closes it on
+>     Escape and keeps Tab inside it while it covers the page. It finds the two elements by
+>     class: put `menu-toggle` on the button and `mobile-menu` on the panel, beside the
+>     demo's own classes. Without both, the button does nothing. Print the panel closed, with
+>     `hidden`, the class that `setOpen` toggles. When the demo's panel opens with a class of
+>     its own (an `is-open` that slides it in), keep that markup, leave `hidden` out and
+>     change only the `classList.toggle` line of `setOpen`, to `toggle('is-open', open)`.
+>     Never write a second menu script, and never rewrite the rest of that function
 >   - Skip-to-content link for accessibility
 >   - The `<header>` keeps `id="masthead"`. When the demo header is sticky or fixed, in-page
 >     anchors must land below it: the tailwind starter's `index.js` writes the header's live
@@ -65,7 +73,7 @@
 > - `basic` → BEM class naming on output elements
 > - `tailwind` → keep the Tailwind utility classes already on the demo header you were
 >   handed, element for element. Never replace them with BEM names and never invent new
->   class names: `wp-tailwind` runs after you and renames only the groups its promotion
->   ladder promotes. See "File ownership" under "CSS agent routing" below.
+>   class names, except the two script hooks above (`menu-toggle`, `mobile-menu`):
+>   `wp-tailwind` runs after you and renames only the groups its promotion ladder promotes. See "File ownership" under "CSS agent routing" below.
 >
 > Make sure to match the visual layout from the demo as closely as possible.

@@ -98,7 +98,8 @@ in a Tailwind theme.
 >    do not rewrite them. The only thing you change is class names. Leave every
 >    `prefix_get_field()` call, every `esc_html()` / `esc_url()` / `esc_attr()`
 >    wrapper, every `wp_nav_menu()` argument and every PHP control structure exactly
->    as you found it.
+>    as you found it. `menu-toggle` and `mobile-menu` are not styling: the theme's script
+>    finds the menu by them, so they stay on their elements.
 > 2. Tailwind utility classes in the markup are the default. A nav expressible in
 >    utilities produces no CSS file at all, and the files come back unchanged.
 > 3. A utility group repeated 3+ times, or on 2+ pages, becomes a semantic class via
