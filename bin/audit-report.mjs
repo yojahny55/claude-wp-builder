@@ -1819,7 +1819,7 @@ function aggregateAgents(run, agentPaths) {
       measurements.push(...n.measurements);
       n.passes.forEach((p) => executed.add(p.check));
       n.findings.forEach((f) => { executed.add(f.check); findings.push(f); });
-      n.vendor_notes.forEach((note) => {
+      [...n.scope_notes, ...n.vendor_notes].forEach((note) => {
         const line = n.category ? `${n.category}: ${note}` : note;
         if (!vendorNotes.includes(line)) vendorNotes.push(line);
       });
@@ -1834,7 +1834,7 @@ function aggregateAgents(run, agentPaths) {
   if (measurements.length) run.measurements = measurements;
   // A check one shard listed without a count is answered by another shard that counted it.
   const answered = (entry) => entry.reason === NO_COUNT_REASON && executed.has(entry.check);
-  // Scan notes (what a vendor directory held) belong in "Scope and coverage", never in findings.
+  // Scan notes (a result's limit, what a vendor directory held) belong in "Scope and coverage", never in findings.
   if (vendorNotes.length) {
     const prior = run.notes === undefined || run.notes === null ? [] : Array.isArray(run.notes) ? run.notes : [run.notes];
     run.notes = [...prior, ...vendorNotes];
@@ -2022,8 +2022,8 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
         notes: baseNotes,
         // What each counted check counted, so a re-render compares exactly as this run did.
         ...(run.measurements?.length ? { measurements: run.measurements } : {}),
-        // The paths each check read, when its agents had only part of the code; same reason.
         ...(Array.isArray(run.agent_notes) && run.agent_notes.length ? { agent_notes: run.agent_notes } : {}),
+        // The paths each check read, when its agents had only part of the code; same reason.
         ...(Object.keys(run.path_coverage || {}).length ? { path_coverage: run.path_coverage } : {}),
         unmeasured: model.unmeasured.map((entry) => ({ check: entry.check, reason: entry.reason || null })),
         // A previous finding this run did not measure stays in the baseline, flagged, so the
@@ -2089,7 +2089,7 @@ function renderRun(opts) {
   const previous = findPrevious(outDir, sidecarPath);
   writeReport({ opts, outDir, stem: `informe-${date}`, date, run, folded, baseNotes: notes, extraNotes: [], previous, fresh: true });
   if (run.agent_notes) {
-    console.log(`audit-report: ${run.agent_notes.length} agent note(s), kept in the sidecar and not printed in the report. Write what the reader needs in the run's "notes", in the report's language:`);
+    console.log(`audit-report: ${run.agent_notes.length} agent note(s), kept in the sidecar and not printed in the report. Add what the reader needs with --rerender --notes <file>, in the report's language:`);
     run.agent_notes.forEach(({ from, note }) => console.log(`  ${from}: ${note}`));
   }
 }
@@ -2111,9 +2111,12 @@ function rerender(opts, outDir) {
   const date = String(run.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) die(1, `audit-report: ${latest.path} has no valid "date"`);
   const stem = basename(latest.path, '.json');
-  const baseNotes = normalizeNotes(run.notes, 'the sidecar');
-  const extraNotes = [
+  // A note added here stays in the sidecar: the next --rerender would drop it otherwise.
+  const baseNotes = [...new Set([
+    ...normalizeNotes(run.notes, 'the sidecar'),
     ...(opts.notes ? readNotesFile(opts.notes) : []),
+  ])];
+  const extraNotes = [
     fill(STRINGS[opts.lang].rerendered, { today: new Date().toISOString().slice(0, 10), date }),
   ];
   const previous = findPrevious(outDir, latest.path);

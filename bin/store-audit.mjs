@@ -65,7 +65,7 @@ const wrapper = manifest.wp_cli && typeof manifest.wp_cli.wrapper === 'string' &
 const block = manifest.store && typeof manifest.store === 'object' && ['catalog', 'store', 'full'].includes(manifest.store.tier) ? manifest.store : null;
 const engine = (manifest.environment && manifest.environment.engine) || 'native';
 
-const report = { category: 'store', checks_executed: [], findings: [], unmeasured: [], not_applicable: [], notes: [] };
+const report = { category: 'store', checks_executed: [], findings: [], unmeasured: [], not_applicable: [], scope_notes: [], notes: [] };
 
 // Where each failing check's fix lands, and who applies it. The audit never applies a store fix
 // itself: each is a command of this plugin, or the merchant's.
@@ -134,7 +134,7 @@ if (!tier) {
   const t = evalFile('tier');
   if (t.error) nothing(/not active/.test(t.error) ? `no WP-CLI answer from WooCommerce: ${t.error}` : `no WP-CLI answer: ${t.error}`);
   tier = t.tier;
-  report.notes.push(`no store block: audited as a ${tier === 'catalog' ? 'catalog (store-kit catalog mode is on)' : 'selling store'}`);
+  report.scope_notes.push(`no store block: audited as a ${tier === 'catalog' ? 'catalog (store-kit catalog mode is on)' : 'selling store'}`);
 }
 
 // --- STORE-001..004: woo-verify, from outside ------------------------------------------------------

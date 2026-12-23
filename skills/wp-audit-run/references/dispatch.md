@@ -182,6 +182,7 @@ its list is empty; `findings` holds FAIL rows only, one object per defect and re
   "measurements": [ { "check": "<a counted CODE>", "population": "<the set counted>", "total": 0, "measured": 0, "failing": 0, "missed": [] } ],
   "unmeasured": [ { "check": "<CODE>", "reason": "<what stopped it>" } ],
   "not_applicable": [ { "check": "<CODE>", "reason": "<why it does not apply>" } ],
+  "scope_notes": ["<a limit of a result that the reader of the report has to know, in the report's language>"],
   "vendor_notes": ["<what read-only code held, one line per plugin or theme>"],
   "notes": ["<a note for whoever runs the audit: how the scan went, what to check by hand>"]
 }
@@ -196,7 +197,9 @@ then has to leave the entry open or guess.
 skills/wp-audit-standards/SKILL.md) and is `[]` when your category has none. `total`, `measured` and
 `failing` are whole numbers, with failing <= measured <= total; a row in any other shape is refused.
 A note about the scan is never a row in `findings`: it has no catalog id and no defect. The report
-prints `vendor_notes` in its scope section, and never `notes`: those are for the operator.
+prints `scope_notes` and `vendor_notes` in its scope section, and never `notes`: those are for the
+operator. A result that holds only under a condition (measured on the copy, to confirm in production,
+a part that could not be read) goes in `scope_notes`.
 ```
 
 Use these `subagent_type` values:
