@@ -163,8 +163,9 @@ export function predatesCheck(check, seen) {
 
 // A path as `paths_covered` and a resource both spell it: relative to the site root, from
 // `wp-content/` on when it has one, with no trailing slash, wildcard or line number.
+const FILE_SUFFIX = /(\.(?:php|css|scss|js|mjs|jsx|ts|twig))[:#].*$/i; // `x.php:12`, `x.php:prefix_init`
 function sitePath(value, siteRoot) {
-  let path = String(value).trim().replace(/^(file|dir|path):/i, '').replace(/:[\d,-]+$/, '').replace(/(\/\*+)+$/, '');
+  let path = String(value).trim().replace(/^(file|dir|path):/i, '').replace(FILE_SUFFIX, '$1').replace(/:[\d,-]+$/, '').replace(/(\/\*+)+$/, '');
   const root = resolve(siteRoot || '.');
   if (path === root || path.startsWith(`${root}/`)) path = path.slice(root.length + 1);
   const content = path.search(/(^|\/)wp-content(\/|$)/);
@@ -190,18 +191,30 @@ export function pathsRead(resource, paths, siteRoot) {
   const declared = paths.map((path) => (/^\/(?!.*wp-content)/.test(path) && resolve(path) !== resolve(siteRoot || '.') ? null : sitePath(path, siteRoot)))
     .filter((path) => path !== null);
   const inside = (path) => declared.some((dir) => dir === '' || path === dir || path.startsWith(`${dir}/`));
-  const themes = declared.map((dir) => /^(?:.*\/)?themes\/[^/]+$/.exec(dir)?.[0]).filter(Boolean);
-  return codeFiles(resource, siteRoot).every((path) => {
-    if (inside(path)) return true;
-    if (CODE_TREE.test(path) || !themes.length) return false;
-    // `inc/hooks.php:12` does not say which theme. It counts as read when a declared theme has
-    // the file, or when no theme on disk has it any more.
-    if (themes.some((dir) => existsSync(join(siteRoot || '.', dir, path)))) return true;
-    return !themes.some((dir) => {
-      const parent = join(siteRoot || '.', dirname(dir));
-      return existsSync(parent) && readdirSync(parent).some((name) => existsSync(join(parent, name, path)));
-    });
-  });
+  return codeFiles(resource, siteRoot).every((path) => inside(path) || (!CODE_TREE.test(path) && themeFileRead(path, declared, siteRoot)));
+}
+
+// `inc/hooks.php:12` does not say which theme it is in, so the disk decides, and only with proof:
+// every theme of the declared family (child and parent) that has the file must be declared. A path
+// only a plugin has is that plugin's. One nobody has is a deleted theme file when its directory is
+// still in a declared theme. With no wp-content under `siteRoot` nothing is proved.
+function themeFileRead(path, declared, siteRoot) {
+  const content = join(siteRoot || '.', 'wp-content');
+  const list = (kind) => (existsSync(join(content, kind)) ? readdirSync(join(content, kind)) : []);
+  const has = (kind, name, file) => existsSync(join(content, kind, name, file));
+  const isDeclared = (kind, name) => declared.some((dir) => dir === '' || dir === 'wp-content' || dir === `wp-content/${kind}` || dir === `wp-content/${kind}/${name}`);
+  const parentOf = (name) => {
+    if (!has('themes', name, 'style.css')) return null;
+    return /^[ \t/*#@]*Template:[ \t]*(\S+)/mi.exec(readFileSync(join(content, 'themes', name, 'style.css'), 'utf8').slice(0, 8192))?.[1] ?? null;
+  };
+  const themes = list('themes');
+  const read = themes.filter((name) => isDeclared('themes', name));
+  const family = themes.filter((name) => read.includes(name) || read.includes(parentOf(name)) || read.some((one) => parentOf(one) === name));
+  const owners = family.filter((name) => has('themes', name, path));
+  if (owners.length) return owners.every((name) => read.includes(name));
+  const plugins = ['plugins', 'mu-plugins'].flatMap((kind) => list(kind).filter((name) => has(kind, name, path)).map((name) => [kind, name]));
+  if (plugins.length) return plugins.every(([kind, name]) => isDeclared(kind, name));
+  return read.some((name) => has('themes', name, dirname(path)));
 }
 
 function pick(obj, canonical) {

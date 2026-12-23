@@ -78,7 +78,8 @@ entry about a theme or plugin file closes only when a report that ran its check 
 `paths_covered`; an entry that names several files needs all of them. A report for the whole
 category with no `paths_covered` covers everything, and a shard with none covers no file. One audit
 read part of the plugins and closed the findings of all of them: 19 of 34 re-read by hand were still
-there. Entries about options, routes, pages and root files (`wp-config.php`) do not depend on paths.
+there. A path from the theme (`inc/hooks.php:12`) is looked up on disk, so render with the site
+root as the current directory or in `--site-root`. Entries about options, routes, pages and root files (`wp-config.php`) do not depend on paths.
 
 **A code that was reused closes nothing.** Old runs filed findings under codes no catalog had, and
 some of those codes now name another check. `bin/lib/check-since.json` holds the day each id entered

@@ -362,6 +362,8 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   **Coverage by path is what the agent says it read.** `paths_covered` is a declaration: nothing
   proves that every file under a listed directory was opened. A finding under a plugin that was
   uninstalled stays open, because no run can list a directory that is gone; `--mark-fixed` it.
+  In a sharded run, so does a finding measured on the page whose resource is a file of a plugin the
+  `editable` shard did not read: the paths limit every check of a report, not only the source ones.
   **`bin/lib/check-since.json` is a stored list on purpose**, unlike the catalogs: a date cannot be
   read from the catalog itself. `audit-ledger-coverage.sh` fails when an id is missing. It compares
   days, so a site audited with an older plugin after an id was added is not detected, and an

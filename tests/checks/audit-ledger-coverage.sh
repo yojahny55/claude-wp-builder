@@ -28,8 +28,9 @@ if (twice.length || bad.length) { console.log("check-since.json: repeated ids or
 ' "$root" || fail "bin/lib/check-since.json does not match the catalogs"
 
 cd "$tmp"
-mkdir -p site/wp-content/themes/{child,parent}/inc agents
-touch site/wp-content/themes/child/inc/mine.php site/wp-content/themes/parent/inc/theirs.php
+mkdir -p site/wp-content/themes/{child,parent}/inc site/wp-content/themes/stock site/wp-content/plugins/skipped/includes agents
+touch site/wp-content/themes/{child/inc/mine,parent/inc/theirs,child/both,parent/both,child/own,stock/own}.php site/wp-content/plugins/skipped/includes/p.php
+printf '/*\nTheme Name: Child\nTemplate: parent\n*/\n' >site/wp-content/themes/child/style.css
 st() { node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1]));const e=l.findings.find(e=>e.check+":"+e.resource==process.argv[2]);console.log(e?e.status:"absent")' "$1" "$2"; }
 expect() { local got; got=$(st "$1" "$2"); [ "$got" = "$3" ] || fail "$4 ($2 is $got, expected $3)"; }
 
@@ -42,6 +43,10 @@ cat >base.json <<'JSON'
 {"check":"SEC-003","resource":"inc/mine.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"inc/theirs.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"inc/deleted.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"includes/p.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"both.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"own.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"inc/theirs.php:prefix_init","status":"new","severity":"WARNING"},
 {"check":"SEC-007","resource":"wp-config.php:73","status":"new","severity":"WARNING"},
 {"check":"SEC-036","resource":"wp_options.siteurl","status":"new","severity":"WARNING"}]}
 JSON
@@ -61,9 +66,18 @@ expect l1.json 'SEC-003:/srv/www/site/wp-content/themes/child/functions.php:3' r
 expect l1.json 'SEC-003:inc/mine.php:3' resolved "a theme-relative file of a covered theme was not resolved"
 expect l1.json 'SEC-003:inc/theirs.php:3' new "a theme-relative file of an unread theme was closed"
 expect l1.json 'SEC-003:inc/deleted.php:3' resolved "a deleted theme file was not resolved"
+expect l1.json 'SEC-003:includes/p.php:3' new "a file only an unread plugin has was closed as a deleted theme file"
+expect l1.json 'SEC-003:both.php:3' new "a file the unread parent theme also has was closed"
+expect l1.json 'SEC-003:own.php:3' resolved "an unrelated theme on disk kept an entry open"
+expect l1.json 'SEC-003:inc/theirs.php:prefix_init' new "a file named with a function was not seen as a file"
 expect l1.json 'SEC-007:wp-config.php:73' resolved "a root file is not part of the declared code and must close"
 expect l1.json 'SEC-036:wp_options.siteurl' resolved "an option entry must not depend on paths"
 grep >/dev/null -c 'outside the paths' o1.log || fail "the log does not say why the entry stayed open"
+
+# With no WordPress under --site-root, nothing proves which theme a relative path is in.
+/bin/cp -f base.json l0.json; mkdir empty
+node "$R" --run meta.json --agents agents --out o0 --ledger l0.json --site-root empty --lang en --reconcile >/dev/null
+expect l0.json 'SEC-003:inc/mine.php:3' new "a relative path closed with no theme to look in"
 
 # The parent's run file repeats the union of the ids: it must not widen what the shards read.
 printf '{"site":"demo","date":"2026-12-01","categories":["security"],"checks_executed":["SEC-003","SEC-007","SEC-036"]}' >union.json
