@@ -25,7 +25,7 @@ require_tool node
 
 # --- the comparison ----------------------------------------------------------------------------
 node --input-type=module - <<'JS' || fail "$lib compares wrong (above)"
-import { baselineProblem, compareToBaseline, pageKey, pageKeys } from './bin/lib/findings-baseline.mjs';
+import { baselineProblem, compareToBaseline, forPrint, mergeBoxes, pageKey, pageKeys } from './bin/lib/findings-baseline.mjs';
 let bad = 0;
 const eq = (what, got, want) => { const [g, w] = [got, want].map((x) => JSON.stringify(x)); if (g !== w) { bad++; console.log(`${what}: got ${g}, want ${w}`); } };
 const run = { widths: '1440x900', positions: 6, motion: true, gaps: true };
@@ -34,7 +34,7 @@ const cmp = (a, b, extra) => { const c = compareToBaseline(rep(a), rep(b, 'http:
 const over = (...sel) => ({ kind: 'overflow', pass: 'normal', width: 390, section: 'hero', y: 10, culprits: sel.slice(0, 5).map((s) => ({ selector: s, right: 500 })), boxes: sel });
 const gap = (overflow, ...sel) => ({ ...over(...sel), kind: 'breakpoint-gap', width: 767, overflow });
 const dead = { kind: 'dead-scroll', pass: 'normal', width: 1440, section: 'hero', nth: 1, y: 40 };
-const clip = { kind: 'clipped-copy', pass: 'normal', width: 390, section: 'faq', text: 'Hello', element: 7 };
+const clip = { kind: 'clipped-copy', pass: 'normal', width: 390, section: 'faq', text: 'Hello', index: 7 };
 const cue = { kind: 'cue-never-peaks', pass: 'normal', width: 1440, text: 'Hi', max: 0.4 };
 
 eq('page key drops the origin', pageKey('http://127.0.0.1:4/x/?p=2'), '/x/?p=2');
@@ -47,8 +47,8 @@ eq('another width', cmp([dead], [{ ...dead, width: 390 }]), [1, 0, 1]);
 eq('reduced pass is its own', cmp([dead], [dead, { ...dead, pass: 'reduced' }]), [1, 1, 0]);
 eq('other clipped text', cmp([clip], [{ ...clip, text: 'Bye' }]), [1, 0, 1]);
 eq('old clipped text seen from an added section', cmp([clip], [clip, { ...clip, section: 'promo' }]), [0, 2, 0]);
-eq('its element moved', cmp([clip], [{ ...clip, element: 9 }]), [0, 1, 0]);
-eq('a second element with that text', cmp([clip], [clip, { ...clip, element: 9 }]), [1, 1, 0]);
+eq('its element moved', cmp([clip], [{ ...clip, index: 9 }]), [0, 1, 0]);
+eq('a second element with that text', cmp([clip], [clip, { ...clip, index: 9 }]), [1, 1, 0]);
 eq('a second cue with that text', cmp([cue], [cue, cue]), [1, 1, 0]);
 eq('fixed', cmp([dead, clip], [clip]), [0, 1, 1]);
 eq('one box of three fixed', cmp([over('a', 'b', 'c')], [over('a', 'c')]), [0, 1, 1]);
@@ -65,6 +65,9 @@ const pages = compareToBaseline(rep([dead], 'http://h/old'), rep([dead], 'http:/
 eq('new and missing page', [pages.fresh, pages.newPages, pages.missingPages], [1, ['/new'], ['/old']]);
 const marked = rep([dead, clip]); compareToBaseline(rep([dead]), marked);
 eq('known rows are marked', marked.pages[0].findings.map((f) => f.known ?? false), [true, false]);
+eq('boxes of two positions', mergeBoxes(['a', 'div', 'f'], ['a', 'div', 'div', 'g']), ['a', 'div', 'f', 'div', 'g']);
+eq('printed as before', JSON.stringify(clip, forPrint), '{"kind":"clipped-copy","pass":"normal","width":390,"section":"faq","text":"Hello"}');
+eq('an engine-delta keeps its element', JSON.stringify({ kind: 'engine-delta', element: 'h2.title' }, forPrint), '{"kind":"engine-delta","element":"h2.title"}');
 eq('usable', baselineProblem(rep([dead]), { ...run }), '');
 for (const [what, b] of [['not findings', {}], ['null', null], ['no run', { pages: [] }], ['other widths', { ...rep([]), run: { ...run, widths: '390x844' } }], ['other motion', { ...rep([]), run: { ...run, motion: false } }]]) if (!baselineProblem(b, run)) { bad++; console.log(`accepted: ${what}`); }
 process.exit(bad ? 1 : 0);

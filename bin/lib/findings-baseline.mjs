@@ -26,6 +26,15 @@ function numbered(names) {
   const seen = new Map();
   return names.map((name) => { seen.set(name, (seen.get(name) ?? 0) + 1); return nth(name, seen.get(name)); });
 }
+/** Both lists as one: each name as many times as the list that holds most of it. */
+export function mergeBoxes(a, b) {
+  const left = [...a];
+  const extra = b.filter((name) => { const i = left.indexOf(name); if (i === -1) return true; left.splice(i, 1); return false; });
+  return [...a, ...extra];
+}
+/** Printing a finding: what only tells findings apart stays in the file. */
+export const forPrint = (key, value) => (['boxes', 'nth', 'index', 'known'].includes(key) ? undefined : value);
+
 const headOf = (f) => `${f.kind} ${f.pass} ${f.width}px`;
 
 /** The blocking findings of a page, each with its keys: [{ finding, keys }]. */
@@ -36,14 +45,14 @@ export function pageKeys(findings) {
   const clipped = new Map();
   for (const f of rows) if (f.kind === 'clipped-copy') {
     const id = `${headOf(f)} "${f.text}"`;
-    clipped.set(id, [...new Set([...(clipped.get(id) ?? []), f.element])].sort((a, b) => a - b));
+    clipped.set(id, [...new Set([...(clipped.get(id) ?? []), f.index])].sort((a, b) => a - b));
   }
   const cues = new Map();
   return rows.map((f) => {
     const head = headOf(f);
     let parts;
     if (f.kind === 'no-engine' || f.kind === 'dead-scroll') parts = [nth(f.section, f.nth)];
-    else if (f.kind === 'clipped-copy') parts = [nth(`"${f.text}"`, clipped.get(`${head} "${f.text}"`).indexOf(f.element) + 1)];
+    else if (f.kind === 'clipped-copy') parts = [nth(`"${f.text}"`, clipped.get(`${head} "${f.text}"`).indexOf(f.index) + 1)];
     else if (f.kind === 'cue-never-peaks') {
       const id = `${head} "${f.text}"`;
       cues.set(id, (cues.get(id) ?? 0) + 1);

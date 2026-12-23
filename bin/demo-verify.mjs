@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { findBrowser } from './lib/browsers.mjs';
-import { baselineProblem, compareToBaseline } from './lib/findings-baseline.mjs';
+import { baselineProblem, compareToBaseline, forPrint, mergeBoxes } from './lib/findings-baseline.mjs';
 
 // Advisory kinds report what the harness could not see, not what the page got
 // wrong, so they are printed and written to findings.json but never raise the
@@ -818,7 +818,9 @@ async function gapPass(browser, url, outDir, unmeasured) {
   try {
     const probePage = await probeCtx.newPage();
     await probePage.goto(url, { waitUntil: 'load' });
-    edges = (await probePage.evaluate(gapEdges)).slice(0, GAP_MAX);
+    const all = await probePage.evaluate(gapEdges);
+    edges = all.slice(0, GAP_MAX);
+    unmeasured.push(...all.slice(GAP_MAX));
   } finally {
     await probeCtx.close();
   }
@@ -1158,9 +1160,10 @@ try {
               row.hint = 'a position:absolute box escapes the overflow of the box named in `escapes`: its containing block sits outside it -- give an ancestor inside that box position:relative';
             findings.push(row);
             overflowSeen.set(key, row);
-          } else if (frame.boxes.length > overflowSeen.get(key).boxes.length) {
-            // The same five stick out furthest, but further down more of them do.
-            overflowSeen.get(key).boxes = frame.boxes;
+          } else {
+            // The same five stick out furthest; the rest can differ from one position to the next.
+            const row = overflowSeen.get(key);
+            row.boxes = mergeBoxes(row.boxes, frame.boxes);
           }
         }
         // One element clipped at every scroll position is one defect, not one per
@@ -1170,7 +1173,7 @@ try {
           const key = pass + '|' + b.id + '|' + size.width + '|' + c.i;
           if (clippedSeen.has(key)) return;
           clippedSeen.add(key);
-          findings.push({ kind: 'clipped-copy', pass, width: size.width, section: b.id, text: c.text, element: c.i });
+          findings.push({ kind: 'clipped-copy', pass, width: size.width, section: b.id, text: c.text, index: c.i });
         });
         if (previous !== null && frame.signature === previous) stalls++;
         else stalls = 0;
@@ -1371,7 +1374,7 @@ try {
     for (const p of report.pages)
       for (const f of p.findings)
         console.log(
-          'FINDING ' + f.kind + (ADVISORY.has(f.kind) ? ' [advisory]' : f.known ? ' [known]' : '') + ' ' + basename(p.url) + ' ' + JSON.stringify(f)
+          'FINDING ' + f.kind + (ADVISORY.has(f.kind) ? ' [advisory]' : f.known ? ' [known]' : '') + ' ' + basename(p.url) + ' ' + JSON.stringify(f, forPrint)
         );
     console.log(
       blocking === 0
