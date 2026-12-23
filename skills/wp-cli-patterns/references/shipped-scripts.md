@@ -12,6 +12,7 @@ how to read what it prints. How to run each one, and what its exit code means, i
 - `find-redeclared-functions.php` — one global function, two sources (SEC-043)
 - `find-missing-media-files.php` — attachments whose file is gone (WP-060/061/062)
 - `resolve-link-targets.php` — internal links the database can answer
+- `list-mail-senders.php` — the address each message is really sent from (SEC-050)
 
 ---
 
@@ -125,3 +126,20 @@ Each line it prints is `href TAB page TAB group`. The group is what
 taxonomy's base, `type:<post_type>` for a URL that matched a post, empty otherwise (the sweep
 then falls back to the first path segment). Links on other hosts, fragments and non-http
 schemes pass through unchanged.
+
+## `list-mail-senders.php` — the address each message is really sent from (SEC-050)
+
+The sender written in a form, or in the store's settings, is often not the one the message carries.
+An SMTP plugin replaces it, and each one decides by its own rules, so the script applies them:
+
+- **WP Mail SMTP and Easy WP SMTP.** With "force" on, every message leaves with the plugin's address,
+  except the ones Easy WP SMTP excludes. With it off, only WordPress's own default address is
+  replaced. The `WPMS_*` and `EASY_WP_SMTP_*` constants win over the stored settings.
+- **FluentSMTP.** An address mapped to a connection is kept. Any other leaves through the default
+  connection, as that connection's sender, unless it allows other senders. A message with no `From`
+  starts from that sender. The plugin decides after the `wp_mail_from` filter, so the filter alone
+  never shows it.
+
+A copy usually has the SMTP plugin off. `senders` is then what the copy sends, and the plugin's list
+in `with` is what production sends. Which one an audit reads is in
+`${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-mail-dns.md`.

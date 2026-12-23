@@ -16,42 +16,42 @@ because the domain publishes no SPF or DMARC record. The site's code and options
 the answer is in the public DNS of the sending domain.
 
 **List the real senders.** The domain to check is the one in the `From` address, which is often
-not the site's host. An SMTP plugin can force one address for everything through `wp_mail_from`,
-so each address goes through that filter. This reads and writes nothing:
+not the site's host, and often not the address written in the form: an SMTP plugin can replace it.
+This applies each plugin's own rules (what it forces, what it excludes, its constants, FluentSMTP's
+connections). It reads the site and writes nothing:
 
 ```bash
-$WP eval '
-$real = static function ( $sender ) {
-	$sender = str_replace( "[_site_admin_email]", get_option( "admin_email" ), (string) $sender );
-	$email  = preg_match( "/<([^<>]*)>\s*$/", $sender, $m ) ? $m[1] : trim( $sender );
-	return apply_filters( "wp_mail_from", $email );
-};
-$host = preg_replace( "/^www\./", "", (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-$out  = array( "core" => $real( "wordpress@" . $host ) );
-foreach ( get_posts( array( "post_type" => "wpcf7_contact_form", "numberposts" => -1, "post_status" => "any" ) ) as $f ) {
-	foreach ( array( "_mail", "_mail_2" ) as $k ) {
-		$mail = get_post_meta( $f->ID, $k, true );
-		if ( ! is_array( $mail ) || ( "_mail_2" === $k && empty( $mail["active"] ) ) ) {
-			continue;
-		}
-		$out[ "cf7:" . $f->ID . $k ] = $real( isset( $mail["sender"] ) ? $mail["sender"] : "" );
-	}
-}
-if ( class_exists( "WooCommerce" ) ) {
-	$out["woocommerce"] = $real( get_option( "woocommerce_email_from_address" ) );
-}
-echo wp_json_encode( $out );'
+$WP eval-file ${CLAUDE_PLUGIN_ROOT}/skills/wp-cli-patterns/scripts/list-mail-senders.php
 ```
 
-Another form plugin keeps its sender in its own settings: read it there and add it. Then sort the
-addresses before you run anything:
+`senders` is what this site sends from now. `with` is the same list as each SMTP plugin that has
+settings in the database would leave it, by plugin slug. `active` names the SMTP plugins that are on.
+Another form or SMTP plugin keeps its sender in its own settings: read it there and add it.
+
+**Choose the list to sort.** Take the first line that applies:
+
+- Every plugin of `with` is in `active`, or `with` is empty: sort `senders`.
+- A plugin of `with` is off only because this is a copy (`Clone-suppressed plugins` in your prompt):
+  sort its list in `with` instead of `senders`. That is what production sends.
+- It is off on production itself, or `Clone-suppressed plugins` is there without it: its settings are
+  a leftover. Sort `senders`, and say so in the notes.
+- Nothing says why it is off (a copy, and the prompt has no `Clone-suppressed plugins` line): sort
+  both lists, and say in the notes which plugin has to be checked in production.
+
+Then sort the addresses before you run anything:
 
 | Sender | What to do |
 |---|---|
 | on the site's domain, or on another domain the business owns | probe that domain, once per domain |
 | on a free-mail domain (`gmail.com`, `outlook.com`...) or on a domain the business does not own | do not probe it: its records are the provider's, and they are what makes receivers refuse the message. For a form, SEC-050 `FAIL`; for `woocommerce`, STORE-008 already reports it, so do not repeat it |
 | a mail tag the visitor fills in (`[your-email]`) | the same as a domain the business does not own |
-| on the development domain of a clone | `UNMEASURED` ("needs the production sending domain"), unless the confirmed public URL names the domain: `core` is `wordpress@` that host, so probe it |
+| on the development domain of a clone | if the confirmed public URL names the domain, `core` is `wordpress@` that host: probe it. If not, see below |
+
+**A sender on the development domain gets no row of its own when another domain was measured.** SEC-050
+goes in one place only: with a `PASS` or a `FAIL` from a real domain, name the local sender in the
+report's `notes` ("`core` sends from the copy's domain here; check it in production"). SEC-050 is
+`UNMEASURED` ("needs the production sending domain") only when no sender gave a `PASS` or a `FAIL`. A
+form on a free-mail domain, or on one the business does not own, is a `FAIL` and counts as one.
 
 **Run the probe,** once per domain:
 
@@ -76,6 +76,7 @@ uses the domain. One finding per domain.
 | Result | Meaning |
 |---|---|
 | `spf` fail | no SPF record, more than one (receivers treat it as an error), or `+all`, which authorises every server |
+| `spf` with `redirect=` | the policy is the other domain's record, and the tool reads it: the result, a missing record included, is that record's |
 | `dmarc` fail | no record on the domain or on a parent, more than one, or no valid `p=` |
 | `dmarc` pass with `p=none` | a valid first step that only monitors: say so in the notes, never as a finding |
 | `dkim` unmeasured | the selector is not known. It does not fail the check: name it in the notes |

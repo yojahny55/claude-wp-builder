@@ -31,6 +31,12 @@ grep -Fq '| No route matched | PASS |' "$ref" || fail "$ref lost the PASS row"
 grep -Fq 'bin/prod-gate.sh' "$ref" || fail "$ref probes production without the gate"
 grep -Fq '**unauthenticated**' "$ref" || fail "$ref probe is not stated as unauthenticated"
 
+# Core validates parameters before the permission callback, so a 400 says nothing about access.
+need='`400`, `3xx` and `5xx` are inconclusive'
+grep -Fq "$need" "$ref" || fail "$ref counts a 400 as past authentication"
+grep -Fq 'before it calls' "$ref" || fail "$ref lost why a 400 proves nothing"
+grep -E '`400`.*(reachable|handler itself)' "$ref" && fail "$ref still reads a 400 as reachable"
+
 # Fix text: the known switches, per-environment DB options, the secret, and the editable scope.
 for s in wpmedia_mcp_oauth_server_enabled mcp_adapter_create_default_server elementor_mcp_enabled; do
   grep -Fq "$s" "$ref" || fail "$ref fix text lost $s"

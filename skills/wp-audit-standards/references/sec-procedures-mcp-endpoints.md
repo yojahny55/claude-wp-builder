@@ -95,9 +95,13 @@ curl -sS -o /dev/null -w '%{http_code}\n' --max-time 15 -A "Mozilla/5.0" \
 - Requests to a production host go through `bin/prod-gate.sh`, exactly as the agent's Rules say.
   When the gate exits `4`, the probe is `UNMEASURED` for that host; the static inventory
   still counts. A local site is not gated.
-- `2xx` is **reachable**. `400`, `405` and `422` come from the handler itself, so they are
-  reachable too (the request got past authentication). `401` or `403` is gated. `404` means the
-  route is not served. `3xx` and `5xx` are inconclusive: `UNMEASURED` with the status line.
+- `2xx` is **reachable**. `405` and `422` come from the handler itself, so they are reachable too
+  (the request got past authentication). `401` or `403` is gated. `404` means the route is not
+  served. `400`, `3xx` and `5xx` are inconclusive: `UNMEASURED` with the status line.
+- **A `400` proves nothing about access.** WordPress validates a route's parameters before it calls
+  the permission callback, so a gated route that has a required parameter answers `400` to
+  everybody. Do not add the parameter to get past it: that runs the endpoint. The permission
+  callback in the inventory decides instead (`anon: true` is open; `caps` says who enters).
   A `403`/challenge page from a WAF is not the site's answer: record it as gated-by-edge, not as a pass.
 - Probe the host the audit measures (production when confirmed in `/wp-audit` Step 2.3,
   otherwise the local URL), and say which one in the evidence line.
@@ -107,7 +111,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' --max-time 15 -A "Mozilla/5.0" \
 | Finding | Severity |
 |---|---|
 | No route matched | PASS |
-| Any route answered `2xx` to an anonymous request, or whose permission callback is open | WARNING |
+| Any route an anonymous request reached (`2xx`, `405` or `422`), or whose permission callback is open | WARNING |
 | Any route whose lowest required capability is `read` (subscriber level), even when anonymous requests are refused | WARNING |
 | Present, anonymous requests refused, every capability is admin-level (`manage_options` and similar) | INFO |
 | Present, capability unknown and the probe was `UNMEASURED` | INFO, with the probe command as the `UNVERIFIED` line |

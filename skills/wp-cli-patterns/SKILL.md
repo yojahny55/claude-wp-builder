@@ -243,6 +243,15 @@ a bad invocation, an unreadable input or an unwritable output. How an audit uses
 "Link and page sweeps against a site" in `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/SKILL.md`, the one place
 that rule is written down.
 
+### `list-mail-senders.php` — the address each message is really sent from (SEC-050)
+
+```bash
+$WP eval-file "$S/list-mail-senders.php"
+```
+
+Read-only. Prints one JSON object: `senders` (now), `with` (as each configured SMTP plugin would
+leave them, for a copy that has it off) and `active`. It judges nothing, so it exits 0.
+
 ## Match Records by Slug, Never by ID
 
 A script that runs on one install and then on another cannot match by post ID. IDs are
