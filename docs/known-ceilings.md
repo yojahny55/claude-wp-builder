@@ -319,6 +319,12 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   your own widen it. It reads HTTP redirects only: a meta refresh or a JavaScript redirect
   answers `200`. The chain stops at five hops, and at a host the sweep may not request, and
   is then flagged `unfinished`. Whether the final page is the right one is not judged.
+- **`prod-gate.sh --report` counts commands, not requests.** One wrapped link sweep, Lighthouse
+  or Playwright run is one command and many requests, and the gate sees only the command. It is
+  no proof of the traffic a server received: a request sent outside the gate is not in it, and
+  neither is a record that could not be written, because a failed write must not stop the audit.
+  It covers the whole life of the gate dir, so two audits that share one are added together. An
+  empty record on a host that was paced is reported as "sent, but not recorded", never as zero.
 - **The manifest reconciliation measures, but only what WP-CLI can reach.** `/wp-audit`
   Step 2.5 re-measures plugins, PHP version, web server and Tier 3 availability on every
   run instead of trusting the manifest. Without Tier 2 it can measure none of them, and

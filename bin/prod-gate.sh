@@ -33,14 +33,30 @@
 #   - The wrapped command inherits WP_AUDIT_GATE_HELD=<host>. A script that must never reach
 #     a production host ungated (bin/audit-suite.sh) re-runs itself through the gate when the
 #     variable does not name its host, and proceeds without a second lock when it does.
+#   - Each command it handles leaves a record in <state-dir>/<host>.log, which --report sums:
+#     what the audit sent to the host, what was refused, and the time spent waiting and pacing.
 #
 # Usage:
 #   prod-gate.sh [--dir <state-dir>] [--delay <s>] [--wait <s>] [--prod] <url-or-host> -- <command> [args...]
 #   prod-gate.sh [--dir <state-dir>] --mark-blocked <url-or-host> "<reason>"
 #   prod-gate.sh [--dir <state-dir>] --status <url-or-host>
+#   prod-gate.sh [--dir <state-dir>] --report [<url-or-host>]
 #   prod-gate.sh [--site-root <dir>] [--prod-host <url-or-host>] --check-url <url>
 # State dir: --dir, else $WP_AUDIT_GATE_DIR, else ${TMPDIR:-/tmp}/wp-audit-gate. All the
 # agents of one run must share it; /wp-audit passes it in every dispatch prompt.
+#
+# --report sends nothing and writes nothing. Without a host it covers every host of the state
+# dir, over the whole life of that dir. It counts commands, not requests: one link-sweep or one
+# Playwright run is one command and many requests, which the gate cannot see. The log is
+# tab-separated: UTC time, result, lock wait, pause, run (seconds), exit code, program.
+#   started                       written just before the command runs, so that a command whose
+#                                 gate is killed (a tool timeout) is still counted as sent
+#   sent                          the same command returned: its run time and exit code
+#   refused-blocked, refused-busy nothing was sent (exit 4, exit 5)
+#   marked                        --mark-blocked was called
+# It holds the program's name and never an argument, since those carry cookies, keys and
+# tokens. A record that cannot be written changes nothing: not the command, its output, nor
+# the exit code. A development host leaves no record.
 #
 # --check-url sends nothing. It answers one question, "may this URL be requested bare?", and is
 # the guard for any request that is not wrapped: `prod-gate.sh --check-url "$url" && curl "$url"`.
@@ -59,6 +75,7 @@
 #   6 = --check-url only: the URL is the production host and the call is not inside the gate
 #   4 = the host is marked blocked; nothing was sent (stderr says why)
 #   5 = another command held the host longer than --wait; nothing was sent
+#   1 also = --report found no state dir, or a log it cannot read (the other hosts are printed)
 #   1 = usage error, or the lock cannot be created in the state dir (stderr: cannot create lock)
 # Where flock is missing (macOS) the lock is a symlink to the holder's pid, with a
 # race-safe takeover of a dead holder's lock (see below).
@@ -79,6 +96,7 @@ while [ $# -gt 0 ]; do
     --prod) force_prod=1; shift ;;
     --mark-blocked) mode=mark; shift ;;
     --status) mode=status; shift ;;
+    --report) mode=report; shift ;;
     --check-url) mode=check; shift ;;
     --allow-unknown) allow_unknown=1; shift ;;
     --site-root) need "$@"; site_root="$2"; shift 2 ;;
@@ -141,6 +159,66 @@ NODE
   exit 0
 fi
 
+# --report: no lock, nothing sent, and the state dir is not created.
+if [ "$mode" = report ]; then
+  [ $# -le 1 ] || { echo "usage: prod-gate.sh [--dir d] --report [<url-or-host>]" >&2; exit 1; }
+  [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ] || { echo "prod-gate: no readable gate dir at $dir" >&2; exit 1; }
+  if [ $# -eq 1 ]; then
+    # shellcheck source=lib/host-key.sh
+    . "$(dirname "$0")/lib/host-key.sh"
+    keys="$(host_key "$1")"
+    [ -n "$keys" ] || { echo "cannot read a host from: $1" >&2; exit 1; }
+    keys="$(printf '%s' "$keys" | tr -c 'a-z0-9.-' '_')"
+  else
+    # A host with a stamp and no log was sent to, so it is listed too.
+    keys="$(for f in "$dir"/*.log "$dir"/*.blocked "$dir"/*.last; do
+      [ -e "$f" ] || continue
+      f="${f##*/}"; printf '%s\n' "${f%.*}"
+    done | sort -u)"
+  fi
+  echo "Production gate report"
+  [ -n "$keys" ] || echo "no commands recorded"
+  report_rc=0
+  # A key holds only a-z, 0-9, dot, dash and underscore, so it splits safely.
+  for key in $keys; do
+    printf '\n%s\n' "$key"
+    log="$dir/$key.log"
+    # The stamp proves that a command ran, so a log with no `started` row lost it: say so, not 0.
+    stamped=0; [ ! -e "$dir/$key.last" ] || stamped=1
+    if [ -f "$log" ] && [ -r "$log" ]; then
+      LC_ALL=C awk -F'\t' -v stamped="$stamped" '
+        $2 ~ /^(started|sent|refused-blocked|refused-busy|marked)$/ {
+          n[$2]++; lock += $3; pause += $4; run += $5
+          if (first == "") first = $1
+          last = $1
+        }
+        END {
+          lost = stamped && !n["started"]
+          if (first == "") { print (lost ? "  commands were sent, but not recorded" : "  no commands recorded"); exit }
+          printf "  from %s to %s\n", first, last
+          if (lost) printf "  commands were sent, but not recorded"
+          else printf "  commands sent: %d", n["started"]
+          if (n["started"] > n["sent"]) printf " (%d of them not finished: still running, or its gate was killed)", n["started"] - n["sent"]
+          printf "\n  refused, host blocked: %d\n  refused, host busy: %d\n", n["refused-blocked"], n["refused-busy"]
+          printf "  seconds: waiting for the lock %.1f, pacing %.1f, running %.1f\n", lock, pause, run
+        }' "$log" || report_rc=1
+    elif [ -e "$log" ]; then
+      echo "  its log cannot be read: $log"; report_rc=1
+    elif [ "$stamped" -eq 1 ]; then
+      echo "  commands were sent, but not recorded"
+    else
+      echo "  no commands recorded"
+    fi
+    if [ -f "$dir/$key.blocked" ]; then
+      since="" reason=""
+      read -r since reason < "$dir/$key.blocked"
+      printf '  BLOCKED since %s: %s\n' "$since" "$reason"
+    fi
+  done
+  printf '\nThese are commands, not requests: one link sweep or browser run sends many.\n'
+  exit "$report_rc"
+fi
+
 target="${1:-}"
 [ -n "$target" ] || { echo "usage: prod-gate.sh [--dir d] [--delay s] <host> -- <command...>" >&2; exit 1; }
 shift
@@ -161,10 +239,18 @@ host_is_local "$host" && local_host=1
 [ "$force_prod" -eq 1 ] && local_host=0
 mkdir -p "$dir" || { echo "cannot create $dir" >&2; exit 1; }
 key="$(printf '%s' "$host" | tr -c 'a-z0-9.-' '_')"
-blocked="$dir/$key.blocked" stamp="$dir/$key.last" lock="$dir/$key.lock"
+blocked="$dir/$key.blocked" stamp="$dir/$key.last" lock="$dir/$key.lock" log="$dir/$key.log"
 # Write the blocked flag whole: --mark-blocked runs without the lock, so a reader must never
 # see a truncated file. mv within one directory is atomic.
 set_blocked() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$1" > "$blocked.$$" && mv -f "$blocked.$$" "$blocked"; }
+
+# record <result> <lock-wait> <pause> <run> <exit> <program>: one line for --report. Appended in
+# one short write, so agents that log at once do not mix lines. Its failure is silent on purpose.
+record() {
+  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$@" >> "$log"; } 2>/dev/null || true
+}
+# elapsed <from> <to>: seconds, never negative (the clock may step back).
+elapsed() { LC_ALL=C awk -v a="$1" -v b="$2" 'BEGIN { d = b - a; printf "%.3f\n", (d > 0 ? d : 0) }'; }
 
 case "$mode" in
   status)
@@ -173,6 +259,7 @@ case "$mode" in
   mark)
     reason="${1:-blocked}"
     set_blocked "$reason"
+    [ "$local_host" -eq 1 ] || record marked - - - - -
     echo "marked $host blocked: $reason" >&2; exit 0 ;;
 esac
 
@@ -181,6 +268,44 @@ esac
 
 # A development host keeps its old behaviour: no lock, no delay.
 if [ "$local_host" -eq 1 ]; then exec "$@"; fi
+
+# The command is curl when it is the program run, directly or through any nesting of
+# `timeout`/`env`; an argument that merely ends in /curl (a URL, a path) does not count.
+# Those two are the only wrappers the audit's callers use. Any other wrapper (nice, nohup)
+# or an env option this loop does not know hides curl: its block signals are then missed,
+# so callers send curl bare or through timeout/env.
+is_curl=0 i=1
+while [ "$i" -le $# ]; do
+  case "${!i}" in
+    timeout|gtimeout|*/timeout|*/gtimeout)
+      i=$((i + 1))
+      while [ "$i" -le $# ]; do
+        case "${!i}" in
+          -s|-k|--signal|--kill-after) i=$((i + 2)) ;;  # options that take a separate value
+          -*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
+      done
+      i=$((i + 1)) ;;  # the duration
+    env|*/env)
+      i=$((i + 1))
+      while [ "$i" -le $# ]; do
+        case "${!i}" in
+          -u|-C|-S|--unset|--chdir|--split-string) i=$((i + 2)) ;;  # options that take a separate value
+          -*|*=*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
+      done ;;
+    curl|*/curl) is_curl=1; break ;;
+    *) break ;;
+  esac
+done
+# The name for the log. Only a word that resolves to a program is copied: a whole command passed
+# as one string, or a VAR=value typed as the command, may hold a secret.
+program=unknown
+if [ "$is_curl" -eq 1 ]; then program=curl
+elif command -v -- "$1" >/dev/null 2>&1; then program="$(printf '%s' "${1##*/}" | tr '[:cntrl:]' '_')"
+fi
 
 # Serialize with flock where it exists. macOS ships none (and its mv has no -T), so there the
 # lock is a symlink, `$lock.l` -> owner pid: `ln -s` creates it atomically with the pid already
@@ -194,9 +319,11 @@ if [ "$local_host" -eq 1 ]; then exec "$@"; fi
 # both find dead takeover holders in the same instant can, in theory, each believe it holds the
 # mutex, and then one of them can remove a live lock another waiter took in between. Both
 # need dead takeover holders in the same instant; the gate accepts it as it accepts pid reuse.
+t_ask="$(now)" paused=0
 if command -v flock >/dev/null 2>&1; then
   exec 9>"$lock"
   if ! flock -w "$wait_max" 9; then
+    record refused-busy "$(elapsed "$t_ask" "$(now)")" - - 5 "$program"
     echo "prod-gate: $host busy for more than ${wait_max}s (another agent's command). Nothing sent; call again later." >&2
     exit 5
   fi
@@ -229,6 +356,7 @@ else
       fi
     fi
     if [ "$waited" -ge "$wait_max" ]; then
+      record refused-busy "$(elapsed "$t_ask" "$(now)")" - - 5 "$program"
       echo "prod-gate: $host busy for more than ${wait_max}s (another agent's command). Nothing sent; call again later." >&2
       exit 5
     fi
@@ -237,7 +365,9 @@ else
   # Release only a lock that is still ours.
   trap '[ "$(readlink "$lockl" 2>/dev/null || true)" = "$$" ] && rm -f "$lockl"; true' EXIT
 fi
+lock_wait="$(elapsed "$t_ask" "$(now)")"
 if [ -f "$blocked" ]; then
+  record refused-blocked "$lock_wait" - - 4 "$program"
   echo "BLOCKED: $host -- $(cat "$blocked"). Nothing sent; report this check UNMEASURED." >&2
   exit 4
 fi
@@ -248,48 +378,22 @@ if [ -f "$stamp" ]; then
   wait_s="$(awk -v l="$last" -v d="$delay" -v n="$(now)" 'BEGIN { w = l + d - n; printf "%.6f\n", (w > 0 ? w : 0) }')"
   # An interrupted sleep would send the command early, so a failed sleep sends nothing.
   sleep "$wait_s" || { echo "prod-gate: pacing sleep interrupted. Nothing sent; call again." >&2; exit 1; }
+  paused="$wait_s"
   # --mark-blocked does not take the lock, so a ban recorded during the sleep must stop this send.
   if [ -f "$blocked" ]; then
+    record refused-blocked "$lock_wait" "$paused" - 4 "$program"
     echo "BLOCKED: $host -- $(cat "$blocked"). Nothing sent; report this check UNMEASURED." >&2
     exit 4
   fi
 fi
+record started "$lock_wait" "$paused" - - "$program"
+t_run="$(now)"
 # The child must not inherit fd 9: a process it leaves behind (a browser, `cmd &`) would
 # otherwise hold the host's lock after the command returns.
 WP_AUDIT_GATE_HELD="$host" "$@" 9>&-
 rc=$?
 now > "$stamp"
-# The command is curl when it is the program run, directly or through any nesting of
-# `timeout`/`env`; an argument that merely ends in /curl (a URL, a path) does not count.
-# Those two are the only wrappers the audit's callers use. Any other wrapper (nice, nohup)
-# or an env option this loop does not know hides curl: its block signals are then missed,
-# so callers send curl bare or through timeout/env.
-is_curl=0 i=1
-while [ "$i" -le $# ]; do
-  case "${!i}" in
-    timeout|gtimeout|*/timeout|*/gtimeout)
-      i=$((i + 1))
-      while [ "$i" -le $# ]; do
-        case "${!i}" in
-          -s|-k|--signal|--kill-after) i=$((i + 2)) ;;  # options that take a separate value
-          -*) i=$((i + 1)) ;;
-          *) break ;;
-        esac
-      done
-      i=$((i + 1)) ;;  # the duration
-    env|*/env)
-      i=$((i + 1))
-      while [ "$i" -le $# ]; do
-        case "${!i}" in
-          -u|-C|-S|--unset|--chdir|--split-string) i=$((i + 2)) ;;  # options that take a separate value
-          -*|*=*) i=$((i + 1)) ;;
-          *) break ;;
-        esac
-      done ;;
-    curl|*/curl) is_curl=1; break ;;
-    *) break ;;
-  esac
-done
+record sent - - "$(elapsed "$t_run" "$(now)")" "$rc" "$program"
 if [ "$is_curl" -eq 1 ]; then
   timeouts="$dir/$key.timeouts"
   case "$rc" in
