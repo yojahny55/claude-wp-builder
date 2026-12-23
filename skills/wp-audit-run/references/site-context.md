@@ -242,6 +242,7 @@ server, the network or real traffic shapes needs production.
 | rendered head, schema graph, heading order, alt text, DOM structure | server rules (`.htaccess` vs nginx), redirects, TLS, HTTP version |
 | theme source, `$WP` options, postmeta, plugin list, file permissions | CDN and page-cache behaviour, compression |
 | trackers, cookies and the consent notice before a choice (SEC-047 to SEC-049), unless the plugin that loads them is clone-suppressed | the same three checks when it is |
+| the addresses the site sends from, read with `$WP`, and the public DNS of their domain (SEC-050): no request reaches the site | SEC-050 when the clone's senders are on the development domain |
 | link targets resolved through `resolve-link-targets.php` | real analytics, Search Console, field data (CrUX) |
 
 **Timing and transfer-size metrics measured on the clone inherit the clone's serving layer.** A

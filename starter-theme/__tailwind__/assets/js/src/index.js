@@ -111,6 +111,62 @@ const initMobileMenu = () => {
       menuToggle.focus();
     }
   });
+
+  // Tab and Shift+Tab go round the button and the links of an open menu that covers the
+  // page: without this, Tab leaves the menu for content the visitor cannot see. A menu in
+  // the page flow only pushes the content down, everything stays visible, and it traps
+  // nothing. The button is part of the round because it is what closes the menu.
+  const focusable = 'a[href], button, input, select, textarea, summary, [tabindex]';
+  // Not offsetParent: it is null on a visible element with position: fixed. The content of a
+  // closed <details> has a box and is `visible`, and still takes no focus.
+  const canFocus = (el) =>
+    el.tabIndex >= 0 &&
+    !el.matches(':disabled') &&
+    !el.closest('[inert], details:not([open]) > :not(summary:first-of-type)') &&
+    el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility === 'visible';
+
+  // The menu is a layer by itself or because its header or drawer is one. The search stops at
+  // a box that also holds the page content: that one is a page wrapper, not a layer over it.
+  const coversPage = () => {
+    for (let el = mobileMenu; el && el !== document.body && !el.querySelector('main'); el = el.parentElement) {
+      if (['fixed', 'absolute'].includes(getComputedStyle(el).position)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    if (menuToggle.getAttribute('aria-expanded') !== 'true' || !canFocus(menuToggle)) {
+      return; // closed, or left open while the window grew to the desktop bar
+    }
+    if (!coversPage()) {
+      return;
+    }
+    // Read on every Tab: a submenu can open or close while the menu stays open.
+    const links = Array.from(mobileMenu.querySelectorAll(focusable)).filter((el) => el !== menuToggle && canFocus(el));
+    if (!links.length) {
+      return;
+    }
+    const round = [menuToggle, ...links];
+    const at = round.indexOf(document.activeElement);
+    const next = event.shiftKey ? at - 1 : at + 1;
+    // Between two links the browser moves the focus itself. The button is handled here
+    // whichever way, because the menu need not follow it in the document.
+    if (at > 0 && next > 0 && next < round.length) {
+      return;
+    }
+    event.preventDefault();
+    if (at === -1) {
+      round[event.shiftKey ? round.length - 1 : 1].focus();
+      return;
+    }
+    round[(next + round.length) % round.length].focus();
+  });
 };
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initMobileMenu);
