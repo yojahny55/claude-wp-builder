@@ -13,12 +13,10 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on December 22, 2026 against `main` at v1.44.0. Every open and partial
-item was checked against what 1.44.0 shipped. None changes state: the release adds Yoast
-SEO to the audit, external code and environments to the manifest, and the project's
-working docs to `/wp-init`; it makes `/wp-update` find the plugin updates and translation
-packs it missed, and moves the WordPress fixture to current releases; none of that opens
-or closes an item. Still partial: the craft-family item,
+**Reconciled** on December 22, 2026 against `main` at v1.45.0. Every open and partial
+item was checked against what 1.45.0 shipped. None changes state: the release adds one
+thing, three security-audit checks for trackers, cookies and the consent notice, and that
+opens or closes no item. Still partial: the craft-family item,
 which waits for the next real craft demo. No item is open. The full pass against
 the command, agent or script that would own each item was last made at v1.31.0. An item
 claiming to be open while the behavior ships reads as a project that does not know what it
