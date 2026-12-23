@@ -123,9 +123,9 @@ It also accepts three report shapes that agents drifted into in a real run:
 - A report with no `category` key takes it from its file name, `agents/wp-audit-<x>.json`.
   Write the key anyway: a shard file named another way has no other source.
 - A scan note in `findings` (`check: "VENDOR"` with no status, or a non-catalog id with
-  `status: "INFO"`) is moved to the report's notes and never counted as a finding. A
+  `status: "INFO"`) is moved to the notes and never counted as a finding. A
   `VENDOR` row marked `FAIL` claims a defect with no id, and is refused. A note about the scan goes
-  in the top-level `notes` (or `vendor_notes`) array. A catalog id with `status: "INFO"`
+  in the top-level `notes` array, or in `vendor_notes`, which the report prints. A catalog id with `status: "INFO"`
   stays refused: that is a finding whose status was confused with its severity.
 
 It refuses, with exit `1`, a finding that has no check id, an id that is not in any catalog, or

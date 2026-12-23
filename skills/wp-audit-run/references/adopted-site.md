@@ -17,8 +17,8 @@ so three assumptions made everywhere else are false here:
    - Pattern hits in `code_scope.read_only` (a deprecated function, a missing `ABSPATH` guard,
      `eval()`, `unserialize`, raw `$wpdb->query` counts, `posts_per_page => -1`, `RAND()`, a
      coding-standard code of any category) are not findings. Each plugin gets **one** `INFO`
-     line, `vendor notes: <slug> — <n> pattern hits (<codes>)`, with no fix and no weight in the
-     headline or the totals. The same root cause reported under several codes is one hit.
+     line in the report's `vendor_notes`, `vendor notes: <slug> — <n> pattern hits (<codes>)`, with
+     no fix and no weight in the headline or the totals. The same root cause reported under several codes is one hit.
 
    - `code_scope.external` is the third category: the site's own plugins that are maintained in
      another repo and copied into the site by a script or a zip. They are audited like the other
