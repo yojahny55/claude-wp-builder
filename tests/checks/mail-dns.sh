@@ -16,15 +16,17 @@ need_token "$sec" '| SEC-050 |' "SEC-050 is not tabulated in $sec, so no run exe
 need_token "$sec" 'references/sec-procedures-mail-dns.md' "$sec does not send SEC-050 to its procedure"
 need_token skills/wp-audit-run/references/dispatch.md 'SEC-050' "the dispatch does not name SEC-050 as an owned surface"
 need_token "$ref" 'bin/mail-dns.mjs' "$ref does not run the probe"
-need_token "$ref" 'wp_mail_from' "$ref lists senders without the filter an SMTP plugin forces them through"
-for s in wp_mail_smtp easy_wp_smtp fluentmail-settings 'A `forced:` address replaces the others'; do
-  need_token "$ref" "$s" "$ref does not read the sender a switched-off SMTP plugin forces: $s"
-done
+need_token "$ref" 'scripts/list-mail-senders.php' "$ref does not list the senders with the script that applies the SMTP plugins' rules"
+need_token "$ref" 'sort its list in `with` instead of `senders`' "$ref does not read what a switched-off SMTP plugin sends in production"
+need_token "$ref" 'only when no sender gave a `PASS` or a `FAIL`' "$ref lets SEC-050 be UNMEASURED beside a sender that failed"
 need_token "$ref" 'gets no row of its own when another domain was measured' "$ref does not say where the local sender goes beside a real result"
 need_token "$ref" 'STORE-008 already reports it' "$ref lets SEC-050 repeat the store's sender finding"
 need_token "$ref" 'It is not a missing record' "$ref lets a failed lookup read as a missing record"
 need_token "$ref" 'Never change a DNS' "$ref lost the rule that DNS is never changed"
 need_token "$ref" '`Fix: manual`' "$ref lost Fix: manual"
+
+require_tool php
+php tests/checks/lib/mail-senders-behavior.php || fail "list-mail-senders.php names the wrong sender (above)"
 
 require_tool node
 node --input-type=module - <<'JS' || fail "the SPF, DMARC and DKIM rules (above)"

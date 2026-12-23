@@ -16,57 +16,27 @@ because the domain publishes no SPF or DMARC record. The site's code and options
 the answer is in the public DNS of the sending domain.
 
 **List the real senders.** The domain to check is the one in the `From` address, which is often
-not the site's host. An SMTP plugin can force one address for everything through `wp_mail_from`,
-so each address goes through that filter. This reads and writes nothing:
+not the site's host, and often not the address written in the form: an SMTP plugin can replace it.
+This applies each plugin's own rules (what it forces, what it excludes, its constants, FluentSMTP's
+connections). It reads the site and writes nothing:
 
 ```bash
-$WP eval '
-$real = static function ( $sender ) {
-	$sender = str_replace( "[_site_admin_email]", get_option( "admin_email" ), (string) $sender );
-	$email  = preg_match( "/<([^<>]*)>\s*$/", $sender, $m ) ? $m[1] : trim( $sender );
-	return apply_filters( "wp_mail_from", $email );
-};
-$host = preg_replace( "/^www\./", "", (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-$out  = array( "core" => $real( "wordpress@" . $host ) );
-foreach ( get_posts( array( "post_type" => "wpcf7_contact_form", "numberposts" => -1, "post_status" => "any" ) ) as $f ) {
-	foreach ( array( "_mail", "_mail_2" ) as $k ) {
-		$mail = get_post_meta( $f->ID, $k, true );
-		if ( ! is_array( $mail ) || ( "_mail_2" === $k && empty( $mail["active"] ) ) ) {
-			continue;
-		}
-		$out[ "cf7:" . $f->ID . $k ] = $real( isset( $mail["sender"] ) ? $mail["sender"] : "" );
-	}
-}
-if ( class_exists( "WooCommerce" ) ) {
-	$out["woocommerce"] = $real( get_option( "woocommerce_email_from_address" ) );
-}
-// The address an SMTP plugin forces, read from its settings: a copy often has the plugin off.
-foreach ( array( "wp_mail_smtp", "easy_wp_smtp" ) as $name ) {
-	$o = get_option( $name );
-	if ( ! empty( $o["mail"]["from_email"] ) && ! empty( $o["mail"]["from_email_force"] ) ) {
-		$out[ "forced:" . $name ] = $o["mail"]["from_email"];
-	}
-}
-$o = get_option( "fluentmail-settings" );
-foreach ( isset( $o["connections"] ) ? (array) $o["connections"] : array() as $id => $c ) {
-	$s = isset( $c["provider_settings"] ) ? $c["provider_settings"] : array();
-	if ( ! empty( $s["sender_email"] ) && ( ! isset( $s["force_from_email"] ) || "no" !== $s["force_from_email"] ) ) {
-		$out[ "forced:fluent-smtp:" . $id ] = $s["sender_email"];
-	}
-}
-$out["smtp_active"] = array_values( preg_grep( "/smtp/", (array) get_option( "active_plugins" ) ) );
-echo wp_json_encode( $out );'
+$WP eval-file ${CLAUDE_PLUGIN_ROOT}/skills/wp-cli-patterns/scripts/list-mail-senders.php
 ```
 
+`senders` is what this site sends from now. `with` is the same list as each SMTP plugin that has
+settings in the database would leave it, by plugin slug. `active` names the SMTP plugins that are on.
 Another form or SMTP plugin keeps its sender in its own settings: read it there and add it.
 
-**A `forced:` address replaces the others.** The filter shows it only while its plugin is active, and
-FluentSMTP applies it later, outside the filter. So when the plugin of a `forced:` entry is in
-`smtp_active`, or is off only because this is a copy (`Clone-suppressed plugins` in your prompt), that
-address is the sender of every message and the only one to sort below. With several FluentSMTP
-connections, keep every one that is in use. When the plugin is neither, the setting is a leftover:
-ignore it and say so in the notes. When nothing says why the plugin is off, sort both the forced
-address and the others, and say in the notes which plugin has to be checked in production.
+**Choose the list to sort.** Take the first line that applies:
+
+- Every plugin of `with` is in `active`, or `with` is empty: sort `senders`.
+- A plugin of `with` is off only because this is a copy (`Clone-suppressed plugins` in your prompt):
+  sort its list in `with` instead of `senders`. That is what production sends.
+- It is off on production itself, or `Clone-suppressed plugins` is there without it: its settings are
+  a leftover. Sort `senders`, and say so in the notes.
+- Nothing says why it is off (a copy, and the prompt has no `Clone-suppressed plugins` line): sort
+  both lists, and say in the notes which plugin has to be checked in production.
 
 Then sort the addresses before you run anything:
 
@@ -79,8 +49,9 @@ Then sort the addresses before you run anything:
 
 **A sender on the development domain gets no row of its own when another domain was measured.** SEC-050
 goes in one place only: with a `PASS` or a `FAIL` from a real domain, name the local sender in the
-report's `notes` ("`core` sends from the copy's domain here; check it in production"). Only when no
-real domain could be probed is SEC-050 `UNMEASURED` ("needs the production sending domain").
+report's `notes` ("`core` sends from the copy's domain here; check it in production"). SEC-050 is
+`UNMEASURED` ("needs the production sending domain") only when no sender gave a `PASS` or a `FAIL`. A
+form on a free-mail domain, or on one the business does not own, is a `FAIL` and counts as one.
 
 **Run the probe,** once per domain:
 
