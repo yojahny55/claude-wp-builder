@@ -86,11 +86,21 @@ await page.evaluate(() => { document.querySelector('details').open = true; });
 await page.focus('#more');
 eq('a <details> opened later', await walk([T, T]), 'folded one');
 
+// Focusable, and in no list of selectors: what follows it must stay within reach.
+for (const [what, extra] of [
+  ['an editable block', '<div id="extra" contenteditable>x</div>'],
+  ['a scrolling box', '<div id="extra" style="height:40px;overflow:auto"><p style="height:200px">x</p></div>'],
+]) {
+  await both(`${what} between two controls`, one + extra + two, ['one', 'extra', 'two', 'one'], ['two', 'extra', 'one', 'two']);
+}
+
 const heading = '<h2 id="title" tabindex="-1">title</h2>';
 await open(heading + one + two, 'title');
 eq('a heading focused on open, Tab', await walk([T]), 'one');
 await open(heading + one + two, 'title');
 eq('a heading focused on open, Shift+Tab', await walk([S]), 'two');
+await open(one + two, 'overlay');
+eq('the overlay itself, Tab', await walk([T]), 'one');
 await open(one + two, 'overlay');
 eq('the overlay itself, Shift+Tab', await walk([S]), 'two');
 

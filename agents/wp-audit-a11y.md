@@ -394,14 +394,19 @@ document.addEventListener('keydown', (e) => {
   const first = items[0];
   const last = items[items.length - 1];
 
-  // Not in the list: the page behind, the overlay itself, or a heading focused on open.
-  if (!items.includes(document.activeElement)) {
+  // The focus can also be on something the list does not hold: a heading focused on open, a
+  // video, a scrolling box. The browser moves on from there while a listed control follows.
+  const active = document.activeElement;
+  const ahead = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const leaving = !items.includes(active) && !items.some((el) => active.compareDocumentPosition(el) & ahead);
+
+  if (!overlay.contains(active) || leaving) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
-  } else if (e.shiftKey && document.activeElement === first) {
+  } else if (e.shiftKey && active === first) {
     e.preventDefault();
     last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
+  } else if (!e.shiftKey && active === last) {
     e.preventDefault();
     first.focus();
   }

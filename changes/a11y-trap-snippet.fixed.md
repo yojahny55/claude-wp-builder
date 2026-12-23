@@ -3,4 +3,4 @@
   `null` on a visible `position: fixed` control, so such a control was left out of the round, and
   it is set on a `visibility: hidden` link and on what a closed `<details>` holds, so the trap
   waited on a last control that never takes the focus. The example now uses the same test as the
-  starter theme's mobile menu, and Shift+Tab from a heading focused on open stays inside too.
+  starter theme's mobile menu, and Shift+Tab from a heading focused on open stays inside.
