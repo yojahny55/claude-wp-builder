@@ -157,7 +157,8 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/image-gen.mjs" plan --demo demo/
 
 When the user has named a budget for images, add `--max-usd <n>`. The number is kept in the plan
 file, so a later `plan` keeps it and `run` refuses to start over it; either one exits 2 with
-nothing billed. Never raise it yourself: show the estimate and ask.
+nothing billed. Slots with no `prompt` or `use` yet only print a note, since a client file may
+still fill them. Never raise the number yourself: show the estimate and ask.
 
 It fills in `gaps[]` — one per image slot, each with the aspect and size read
 off that composition's own `<img>` tag — and `unused_assets[]`.

@@ -99,6 +99,20 @@ function readCap(plan) {
   }
   return cap;
 }
+// What generating these gaps would cost: { decided, open, plates }. Priced here for `plan` and
+// `run` alike, never read from est_cost, because the provider, a size or a hand-added gap may
+// have changed since. A cached plate is free, and gaps with one hash are one plate. A gap with
+// neither prompt nor client file yet is `open`: it may still end up free.
+function price(gaps, imgDir, vendor, model) {
+  const plates = new Map();
+  let open = 0;
+  for (const g of gaps) {
+    if (g.use) continue;
+    if (!g.prompt) open += estCost(vendor, g.size);
+    else if (!isCached(imgDir, g, model)) plates.set(plateHash(g.prompt_sent, g.aspect, model, g.size), estCost(vendor, g.size));
+  }
+  return { decided: [...plates.values()].reduce((n, c) => n + c, 0), open, plates: plates.size + gaps.filter((g) => !g.use && !g.prompt).length };
+}
 function refuseOverCap(total, cap) {
   if (cap === null || total <= cap + 1e-9) return;
   warn(`Over the cap: ~$${total.toFixed(3)} estimated, $${cap} allowed (max_usd). Nothing generated, nothing billed.`);
@@ -240,9 +254,9 @@ function cmdPlan(demo, maxUsd) {
   plan.unused_assets = (plan.assets_on_disk || []).filter((a) => !claimed.has(a.path));
   writePlan(demo, plan);
 
-  const billable = gaps.filter((g) => !g.use && !g.cached);
-  const total = billable.reduce((n, g) => n + g.est_cost, 0);
-  say(`Image plan - ${billable.length} plate(s) to generate, ~$${total.toFixed(2)} (${plan.provider})`);
+  const cost = price(gaps, imgDir, vendor, model);
+  const total = cost.decided + cost.open;
+  say(`Image plan - ${cost.plates} plate(s) to generate, ~$${total.toFixed(2)} (${plan.provider})`);
   for (const g of gaps) {
     const state = g.use ? `use ${g.use}` : g.cached ? 'cached' : g.prompt ? 'generate' : 'NEEDS PROMPT';
     say(`  ${g.page}  ${g.section}  ${g.slot}  ${g.aspect}  ${g.size}  ${state}`);
@@ -251,8 +265,10 @@ function cmdPlan(demo, maxUsd) {
     say(`  unused docs/ assets: ${plan.unused_assets.map((a) => a.path).join(', ')}`);
   }
   say('Costs are estimates, not a bill.');
-  if (cap !== null) say(`Cap: $${cap} (max_usd)`);
-  refuseOverCap(total, cap);
+  if (cap === null) return;
+  say(`Cap: $${cap} (max_usd)`);
+  refuseOverCap(cost.decided, cap);
+  if (total > cap + 1e-9) say('  over it if every slot marked NEEDS PROMPT is generated: give some of them a client file ("use")');
 }
 
 async function cmdRun(demo) {
@@ -315,11 +331,7 @@ async function cmdRun(demo) {
     seen.set(basename(g.use), src);
   }
 
-  // Priced again here, not read from est_cost: the provider, a size or a hand-added gap may have
-  // changed since plan. Two gaps with one hash are one plate, generated once.
-  const toBill = new Map(gaps.filter((g) => g.prompt && !isCached(imgDir, g, model))
-    .map((g) => [plateHash(g.prompt_sent, g.aspect, model, g.size), estCost(vendor, g.size)]));
-  refuseOverCap([...toBill.values()].reduce((n, c) => n + c, 0), cap);
+  refuseOverCap(price(gaps, imgDir, vendor, model).decided, cap);
 
   const needsKey = gaps.some((g) => g.prompt && !isCached(imgDir, g, model));
   const envVar = ENV_VAR[vendor];
