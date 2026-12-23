@@ -69,10 +69,9 @@ server {
     ssl_certificate /nonexistent/neighbour.crt;
     fastcgi_pass unix:/nonexistent/neighbour.sock;
 }
-server { listen 80;# attached comment
-server_name site.local.com; return 301 https://\$server_name\$request_uri; }
+server { listen 80; server_name site.local.com; return 301 https://\$server_name\$request_uri; }
 server {
-    listen 443 ssl;
+    listen 443 ssl;# attached comment
     server_name www.site.local.com
         site.local.com;
     ssl_certificate $W/pem/$1.crt;
@@ -157,7 +156,7 @@ state vhost unmeasured "no configuration"; state certificate skip "no configurat
 
 # Wildcard names: they serve the domain, a block naming it exactly wins, another suffix is no match.
 wild() { printf 'server {\n listen 443 ssl;\n server_name %s;\n ssl_certificate %s;\n ssl_certificate_key %s;\n}\n' "$1" "$2" "$W/pem/good.key"; }
-for name in '*.local.com' '.local.com'; do
+for name in '*.local.com' '.local.com' '.site.local.com'; do
   wild "$name" "$W/pem/good.crt" > "$V"; doctor 0 "wildcard $name" "$D"; state certificate ok "wildcard $name"
 done
 { wild '*.local.com' /nonexistent/wild.crt; nginx_vhost good "unix:$W/fpm.sock"; } > "$V"
