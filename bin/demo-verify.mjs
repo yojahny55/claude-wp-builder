@@ -10,6 +10,9 @@
  * --baseline <findings.json>: an earlier walk of the same pages. Only a blocking finding that
  * is not in it exits 1; the known ones are still printed and counted, never called clean.
  *
+ * --pages <glob>[,<glob>]: of a directory, walk only the pages whose file name matches. The
+ * output always says how many of the directory's pages that was: it is not a pass for the rest.
+ *
  * Exit codes: 0 clean, 1 findings, 2 no usable browser (distinct on purpose, so
  * the caller can fall back to MCP screenshot tools rather than reporting a failure),
  * 3 the walk itself crashed (not a findings report).
@@ -43,7 +46,7 @@ const TLS = { ignoreHTTPSErrors: true };
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
   console.log(
-    'usage: demo-verify.mjs [file-or-dir-or-url] [--out DIR] [--positions N] [--widths 1440x900,390x844] [--no-firefox] [--no-gaps] [--no-motion] [--baseline findings.json]\n' +
+    'usage: demo-verify.mjs [file-or-dir-or-url] [--out DIR] [--positions N] [--widths 1440x900,390x844] [--no-firefox] [--no-gaps] [--no-motion] [--pages GLOB] [--baseline findings.json]\n' +
     '       demo-verify.mjs --probe     exit 0 if playwright-core and a Chrome are usable, else 2'
   );
   process.exit(0);
@@ -67,7 +70,7 @@ const noMotionHinted = new Set();
 // The target is the first argument that is neither a flag nor a flag's value.
 // Testing args[0] alone silently dropped the target in
 // `demo-verify.mjs --positions 6 other.html` and verified the default instead.
-const VALUE_FLAGS = new Set(['--out', '--positions', '--widths', '--baseline']);
+const VALUE_FLAGS = new Set(['--out', '--positions', '--widths', '--baseline', '--pages']);
 const positional = () => {
   for (let i = 0; i < args.length; i++) {
     if (VALUE_FLAGS.has(args[i])) {
@@ -97,7 +100,7 @@ const usageFail = (msg) => {
   console.error('demo-verify: ' + msg);
   process.exit(1);
 };
-for (const f of ['--widths', '--out', '--baseline']) {
+for (const f of ['--widths', '--out', '--baseline', '--pages']) {
   const i = args.indexOf(f);
   if (i !== -1 && (i === args.length - 1 || args[i + 1].startsWith('--'))) usageFail(f + ' needs a value');
 }
@@ -112,9 +115,24 @@ const targetIsUrl = /^https?:\/\//.test(target);
 const targetIsDir = !targetIsUrl && existsSync(target) && statSync(target).isDirectory();
 // A directory walks every page in it. Interior pages are where a craft build
 // is emptiest, and verifying only index.html let that ship.
-const pages = targetIsDir
+const allPages = targetIsDir
   ? readdirSync(target).filter((f) => f.endsWith('.html')).sort().map((f) => join(target, f))
   : [target];
+// `*` and `?` over the file name, with or without its .html. A glob that matches nothing is a
+// typo, and walking the others without it would pass a page nobody looked at.
+const pagesGlob = PROBE ? null : opt('--pages', null);
+let pages = allPages;
+if (pagesGlob !== null) {
+  if (!targetIsDir) usageFail('--pages chooses among the pages of a directory, and the target is ' + target);
+  const wanted = new Set();
+  for (const glob of pagesGlob.split(',').map((s) => s.trim())) {
+    const re = new RegExp('^' + glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+    const hits = allPages.filter((p) => re.test(basename(p)) || re.test(basename(p, '.html')));
+    if (!hits.length) usageFail('--pages "' + glob + '" matches none of: ' + allPages.map((p) => basename(p)).join(', '));
+    for (const p of hits) wanted.add(p);
+  }
+  pages = allPages.filter((p) => wanted.has(p));
+}
 // Nothing to walk is a usage error, not a clean pass. A directory with no .html
 // and a mistyped file path both used to reach the summary as "no machine
 // findings on 0 page(s)" and exit 0, which a caller reads as verified. Exit 1,
@@ -133,7 +151,7 @@ const outDir = resolve(
   opt('--out', targetIsUrl ? '.verify' : join(targetIsDir ? resolve(target) : dirname(resolve(target)), '.verify'))
 );
 
-const run = { widths: widths.map((w) => w.width + 'x' + w.height).join(','), positions, motion: !NO_MOTION, gaps: !args.includes('--no-gaps') };
+const run = { widths: widths.map((w) => w.width + 'x' + w.height).join(','), positions, motion: !NO_MOTION, gaps: !args.includes('--no-gaps'), ...(pagesGlob === null ? {} : { pages: pagesGlob }) };
 // Read before the walk: by default the walk writes to demo/.verify/findings.json, the file a
 // caller is likeliest to name. Refused when it is that very file, because each run would then
 // take in the defects of the one before it and report nothing new, ever.
@@ -941,7 +959,7 @@ try {
     const leaf = statSync(abs).isDirectory() ? 'index.html' : basename(abs);
     pageUrl = `http://127.0.0.1:${http.port}/${leaf}`;
   }
-  const pageOut = pages.length > 1 ? join(outDir, basename(pageTarget, '.html')) : outDir;
+  const pageOut = allPages.length > 1 ? join(outDir, basename(pageTarget, '.html')) : outDir;
   const sections = [];
   let staticChecked = false;
   // One list of dead selectors per width walked, intersected after the loop.
@@ -1383,6 +1401,7 @@ try {
             (advisory ? ' and ' + advisory + ' advisory' : '') + '. Sheets under ' + outDir
     );
   }
+  if (pages.length < allPages.length) console.log('demo-verify: --pages walked ' + pages.length + ' of the ' + allPages.length + ' pages in ' + target + '; the others were not checked');
   if (against) {
     for (const x of against.fixed) console.log('FIXED ' + x.page + ' ' + x.key);
     for (const x of against.newPages) console.log('demo-verify: ' + x + ' is not in the baseline, so everything on it counts as new');
