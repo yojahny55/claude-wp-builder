@@ -13,10 +13,10 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on December 23, 2026 against `main` at v1.49.1. Every open and partial
-item was checked against what 1.49.1 shipped. None changes state: the release only fixes,
-in the audit (its findings ledger, its report, the focus-trap example, SEC-040, SEC-046,
-SEC-050 and the new SEC-051) and in the menu classes of a generated Tailwind header, and
+**Reconciled** on December 23, 2026 against `main` at v1.49.2. Every open and partial
+item was checked against what 1.49.2 shipped. None changes state: the release only fixes,
+all in the audit (how SEC-040 reads the payment gateways, the name a page has in the
+findings ledger, and the merge of the suite's copy of a defect with the agent's), and
 no fix opens or closes an item. Still partial: the craft-family item, which waits for the
 next real craft demo. No item is open. The full pass against the command,
 agent or script that would own each item was last made at v1.31.0. An item claiming to
