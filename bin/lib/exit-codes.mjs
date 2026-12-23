@@ -128,6 +128,13 @@ export const TOOLS = {
     2: 'usage',
     4: 'blocked by the host, --stop-on-block stopped it',
   },
+  'mail-dns.mjs': {
+    0: 'no failure (DKIM without --selector is listed as unmeasured; --help)',
+    1: 'at least one failure: SPF, DMARC, or DKIM when --selector was given',
+    2: 'could not measure: nothing failed and a lookup got no answer, or a development domain',
+    3: 'crash',
+    64: 'usage',
+  },
   'section-diff.mjs': {
     0: 'every viewport within the pixel and size tolerances',
     1: 'a viewport over a tolerance',
