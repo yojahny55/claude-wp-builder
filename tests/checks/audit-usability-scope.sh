@@ -127,7 +127,7 @@ if grep -qE '^\| UX-045 ' "$k"; then
 fi
 
 # Every catalog row names an owner, or the report's last column ships blank for these.
-missing=$(awk -F'|' '/^\| UX-[0-9]+ /{ o=$(NF-1); gsub(/ /,"",o); if (o !~ /^(code|setting|content|manual)$/) print $2 }' "$k")
+missing=$(awk -F'|' '/^\| UX-[0-9]+(@[0-9]+)? /{ o=$(NF-1); gsub(/ /,"",o); if (o !~ /^(code|setting|content|manual)$/) print $2 }' "$k")
 [ -z "$missing" ] || fail "$k has catalog rows with no valid owner:
 $missing"
 

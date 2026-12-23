@@ -46,7 +46,7 @@ for (const f of fs.readdirSync(lib)) {
 if (emitted.size < 10) fail(`found only ${emitted.size} criteria the suite emits -- the R(...) pattern no longer matches its helpers`);
 
 const rows = fs.readFileSync(process.argv[2], 'utf8').split('\n')
-  .map((l) => l.match(/^\| UX-(\d{3}) \|.*\| *(code|setting|content|manual) *\|\s*$/))
+  .map((l) => l.match(/^\| UX-(\d{3})(?:@\d+)? \|.*\| *(code|setting|content|manual) *\|\s*$/))
   .filter(Boolean);
 if (rows.length < 30) fail(`read only ${rows.length} catalog rows with an owner`);
 

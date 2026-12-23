@@ -89,7 +89,7 @@ case "$flatc" in
   *'`UX-*` in `agents/wp-audit-ux.md`'*) fail "$c still reads the UX catalog from the agent, which names a fraction of it" ;;
 esac
 case "$flatc" in
-  *'`UX-*` is every **table row** of `skills/wp-audit-ux-standards/SKILL.md` — a line starting `| UX-NNN |`'*) ;;
+  *'`UX-*` is every **table row** of `skills/wp-audit-ux-standards/SKILL.md` — a line starting `| UX-NNN |`, or `| UX-NNN@N |` when'*) ;;
   *) fail "$c does not read the UX catalog from the skill's table rows" ;;
 esac
 case "$flatc" in
@@ -97,14 +97,14 @@ case "$flatc" in
   *) fail "$c Step 6.8 computes usability coverage against something other than the skill's table rows" ;;
 esac
 all_rows=$(grep -cE '^\|[[:space:]]*UX-[0-9]' "$ux" || true)
-pat_rows=$(grep -cE '^\| UX-[0-9]{3} \|' "$ux" || true)
+pat_rows=$(grep -cE '^\| UX-[0-9]{3}(@[0-9]+)? \|' "$ux" || true)
 [ "$all_rows" -gt 0 ] || fail "$ux has no UX table rows"
 [ "$all_rows" -eq "$pat_rows" ] \
-  || fail "$ux has $all_rows UX table rows but only $pat_rows match '| UX-NNN |', so the catalog read would drop some"
-dupes=$(grep -oE '^\| UX-[0-9]{3} \|' "$ux" | sort | uniq -d)
+  || fail "$ux has $all_rows UX table rows but only $pat_rows match '| UX-NNN |' or '| UX-NNN@N |', so the catalog read would drop some"
+dupes=$(grep -oE '^\| UX-[0-9]{3}(@[0-9]+)? \|' "$ux" | sed 's/@[0-9]*//' | sort | uniq -d)
 [ -z "$dupes" ] || fail "$ux tabulates the same criterion twice: $dupes"
 for id in $(grep -oE '\bUX-[0-9]{3}\b' agents/wp-audit-ux.md | sort -u); do
-  grep -qE "^\| $id \|" "$ux" || fail "agents/wp-audit-ux.md reports $id, which is not a row of the catalog in $ux"
+  grep -qE "^\| $id(@[0-9]+)? \|" "$ux" || fail "agents/wp-audit-ux.md reports $id, which is not a row of the catalog in $ux"
 done
 
 # --- check revisions ----------------------------------------------------------------------
