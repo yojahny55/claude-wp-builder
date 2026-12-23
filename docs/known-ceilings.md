@@ -573,6 +573,12 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   - It stands down when another bridge runs (the paid Polylang for WooCommerce, or a plugin
     that names polylang and woocommerce in `Requires Plugins`), because two bridges take every
     sale twice from stock.
+- **The editor palette carries colours, not fonts, and only in the Tailwind starter.** A classic
+  theme can register font families for the editor only through `theme.json`, and on WordPress 7.2
+  one holding nothing but `settings` removes `wp-block-group__inner-container` from every group
+  block. A site built before `inc/editor-palette.php` existed does not get it. The palette's
+  classes do reach the front end: text that already carried `has-primary-color` with no rule
+  behind it takes the colour.
 - **`/wp-deploy` knows the settings it names, not every one a clone changes.** `bin/deploy.mjs`
   refuses `blog_public`, coming soon, maintenance, Turnstile keys and any `woocommerce_*_settings`
   option with an `enabled` key; another integration switched off on the clone by hand travels. The
@@ -584,9 +590,3 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   suite uses made-up plans in that format; the real push between two stores was run by hand.
 - **Without EnvSync the gate sees this site, not what is shipped.** A `git push` or an upload is the
   operator's, and so are the clone marks in it.
-- **The editor palette carries colours, not fonts, and only in the Tailwind starter.** A classic
-  theme can register font families for the editor only through `theme.json`, and on WordPress 7.2
-  one holding nothing but `settings` removes `wp-block-group__inner-container` from every group
-  block. A site built before `inc/editor-palette.php` existed does not get it. The palette's
-  classes do reach the front end: text that already carried `has-primary-color` with no rule
-  behind it takes the colour.
