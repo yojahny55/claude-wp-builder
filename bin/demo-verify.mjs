@@ -1387,6 +1387,7 @@ try {
     for (const x of against.fixed) console.log('FIXED ' + x.page + ' ' + x.key);
     for (const x of against.newPages) console.log('demo-verify: ' + x + ' is not in the baseline, so everything on it counts as new');
     for (const x of against.missingPages) console.log('demo-verify: ' + x + ' is in the baseline and was not walked');
+    if (against.unseen) console.log('demo-verify: ' + against.unseen + ' of the new finding(s) are where the baseline did not measure (a page that crashed, or a breakpoint gap it skipped), so they may be old');
     console.log('demo-verify: against ' + baselineFile + ': ' + against.fresh + ' new blocking finding(s), ' + against.known + ' known and still there, ' + against.fixed.length + ' fixed');
   }
   exitCode = blocking === 0 ? 0 : 1;

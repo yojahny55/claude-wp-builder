@@ -74,15 +74,21 @@ export function baselineProblem(base, run) {
   return off.length ? `it was walked with ${off.map((k) => `${k} ${JSON.stringify(base.run[k])}, not ${JSON.stringify(run[k])}`).join('; ')}` : '';
 }
 
+/** A page the walk did not finish, and a gap it did not measure. */
+const crashed = (page) => page.findings.some((f) => f.kind === 'page-crashed');
+const gapMissed = (page, f) => f.kind === 'breakpoint-gap' && (page.gapsUnmeasured === true || (page.gapsUnmeasured ?? []).includes(f.width));
+
 /**
  * Marks every known blocking finding of `report` with `known: true` and returns
- * { fresh, known, fixed: [{page, key}], newPages, missingPages }.
+ * { fresh, unseen, known, fixed: [{page, key}], newPages, missingPages }.
  * A crash is never known. What this walk did not measure is not fixed either: everything on a
  * page that crashed, and the gaps in `page.gapsUnmeasured` (`true` for all, or their widths).
+ * The same blind spots in the baseline cannot prove a finding old: it stays in `fresh`, which
+ * blocks, and `unseen` counts it so the output can say why.
  */
 export function compareToBaseline(base, report) {
   const before = new Map(base.pages.map((p) => [pageKey(p.url), p]));
-  const out = { fresh: 0, known: 0, fixed: [], newPages: [], missingPages: [] };
+  const out = { fresh: 0, unseen: 0, known: 0, fixed: [], newPages: [], missingPages: [] };
   const seen = new Set();
   for (const page of report.pages) {
     const name = pageKey(page.url);
@@ -93,13 +99,15 @@ export function compareToBaseline(base, report) {
     const now = pageKeys(page.findings);
     const is = new Set(now.flatMap((r) => r.keys));
     for (const { finding, keys } of now) {
-      if (finding.kind !== 'page-crashed' && keys.every((k) => was.has(k))) { finding.known = true; out.known++; } else out.fresh++;
+      if (finding.kind !== 'page-crashed' && keys.every((k) => was.has(k))) { finding.known = true; out.known++; continue; }
+      out.fresh++;
+      const earlier = before.get(name);
+      if (earlier && finding.kind !== 'page-crashed' && (crashed(earlier) || gapMissed(earlier, finding))) out.unseen++;
     }
-    if (page.findings.some((f) => f.kind === 'page-crashed')) continue;
-    const gaps = page.gapsUnmeasured ?? [];
+    if (crashed(page)) continue;
     const fixed = new Set();
     for (const { finding, keys } of old) {
-      if (finding.kind === 'breakpoint-gap' && (gaps === true || gaps.includes(finding.width))) continue;
+      if (gapMissed(page, finding)) continue;
       for (const k of keys) if (!is.has(k)) fixed.add(k);
     }
     for (const key of fixed) out.fixed.push({ page: name, key });

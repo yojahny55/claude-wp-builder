@@ -39,7 +39,9 @@ file exits 1. Pass it only when the user asks to see what a change broke. Walk f
 this walk is about to write. Findings are matched by page path, kind, width and section, text or
 box, not by position, so the earlier walk may come from another host. The second section or box
 of one name is `name [2]`, so adding a sibling before an old defect can make it read as new: look
-at the sheet before calling it one. Known findings are printed
+at the sheet before calling it one. When the output says that some of
+the new findings are where the baseline did not measure, they may be old too: say so, and take the
+baseline again from the earlier version if the difference matters. Known findings are printed
 with `[known]` and counted: report them as defects still there, never as a clean run. Nothing
 updates the baseline. Never pass it for a page `/wp-demo` or `/wp-yolo` built, nor from
 `/wp-finalize`: a new build has no old defects, and the flag would only hide its own.

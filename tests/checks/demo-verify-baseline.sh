@@ -61,6 +61,9 @@ eq('gaps not measured are not fixed', [cmp([gap(false, 'x')], [], { gapsUnmeasur
 eq('advisory rows never count', cmp([], [{ kind: 'unobserved', pass: 'normal', width: 1440, section: 'x', advisory: true }]), [0, 0, 0]);
 const crash = { kind: 'page-crashed', pass: 'normal', width: 0, error: 'x' };
 eq('a crash is never known, and fixes nothing', cmp([dead, crash], [crash]), [1, 0, 0]);
+const unseen = (old, now, extra) => { const b = rep(old); Object.assign(b.pages[0], extra); const c = compareToBaseline(b, rep(now)); return [c.fresh, c.unseen]; };
+eq('a gap the baseline did not measure blocks, and says so', [unseen([], [gap(false, 'x')], { gapsUnmeasured: [767] }), unseen([], [gap(false, 'x')], { gapsUnmeasured: true }), unseen([], [gap(false, 'x')], { gapsUnmeasured: [991] })], [[1, 1], [1, 1], [1, 0]]);
+eq('a page that crashed in the baseline', [unseen([crash], [dead]), unseen([crash], [crash])], [[1, 1], [1, 0]]);
 const pages = compareToBaseline(rep([dead], 'http://h/old'), rep([dead], 'http://h/new'));
 eq('new and missing page', [pages.fresh, pages.newPages, pages.missingPages], [1, ['/new'], ['/old']]);
 const marked = rep([dead, clip]); compareToBaseline(rep([dead]), marked);
