@@ -740,4 +740,35 @@ node --input-type=module -e '
   if (!threw || left.length) throw new Error("threw=" + threw + " left=" + left);
 ' "$PWD" "$rb/blk" || fail "a failed plate write must remove its temp file"
 
+# The ceiling (`plan --max-usd`). No key anywhere: past the cap check, `run` stops with 3, so
+# 2 means "refused by the cap" and 3 "within it" without a request ever being possible.
+cap="$tmp/cap"; mkdir -p "$cap/assets/img"
+printf '%s' '{"provider":"google/m","sections":[{"page":"index","section":"features","composition":"feature-zigzag"}],"assets_on_disk":[]}' > "$cap/.image-plan.json"
+capped() { # capped <want-exit> <what> <args...>
+  local want=$1 what=$2 rc=0; shift 2
+  out=$(env -u GEMINI_API_KEY -u OPENAI_API_KEY node "$g" "$@" --demo "$cap" 2>&1) || rc=$?
+  [ "$rc" = "$want" ] || fail "$what: exit $rc, want $want: $out"
+}
+setplan() { node -e 'const fs=require("fs"),f=process.argv[1],p=JSON.parse(fs.readFileSync(f));eval(process.argv[2]);fs.writeFileSync(f,JSON.stringify(p))' "$cap/.image-plan.json" "$1"; }
+capped 0 'two 2K plates under the ceiling' plan --max-usd 0.21
+capped 2 'two 2K plates over it' plan --max-usd 0.20
+case "$out" in *'0.202 estimated, $0.2 allowed'*) ;; *) fail "the refusal does not give both figures: $out" ;; esac
+capped 2 'a later plan without the flag keeps the ceiling' plan
+setplan 'p.gaps.forEach((g,i)=>{g.prompt="shot "+i})'
+capped 2 'run enforces the number plan was given' run
+[ -z "$(ls -A "$cap/assets/img")" ] || fail "a refused run wrote an image"
+setplan 'p.gaps.forEach((g)=>{g.est_cost=0})'
+capped 2 'run prices the plates itself' run
+setplan 'p.gaps.forEach((g)=>{g.prompt="same shot";g.prompt_sent=""})'
+capped 3 'two gaps with one prompt are one plate' run
+setplan 'p.gaps[0].prompt="another";p.gaps[1].prompt="";p.gaps[1].use="docs/a.jpg"'
+capped 3 'a client file costs nothing' run
+capped 0 'a higher ceiling replaces the old one' plan --max-usd 5
+setplan 'p.max_usd="5"'
+capped 2 'a ceiling that is not a number' run
+for bad in -1 1e3 '$1' '' abc; do capped 2 "--max-usd '$bad'" plan --max-usd "$bad"; done
+capped 2 'a mistyped flag is refused, not ignored' plan --max-us 1
+capped 2 'run takes no ceiling of its own' run --max-usd 1
+grep >/dev/null -c -F -- '--max-usd' skills/wp-demo-run/references/craft-composition.md || fail "the craft step does not offer --max-usd"
+
 echo PASS

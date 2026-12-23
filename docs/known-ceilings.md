@@ -280,7 +280,9 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   come from third-party trackers — and OpenAI bills tokens rather than images,
   so its per-image number is an approximation by construction. The plan
   output prints the total as `~$0.10`, followed by its own line, "Costs are
-  estimates, not a bill." — never a number presented as a bill.
+  estimates, not a bill." — never a number presented as a bill. `plan --max-usd` compares
+  against the same estimates, so it stops a plan that is too big; it is not a limit on what the
+  provider charges. A hard limit has to be set in the provider's own console.
 - **Aspect fidelity is provider-dependent.** Google fills all three of the
   library's crops — 4:5, 3:2, 4:3 — exactly. OpenAI offers only three fixed
   sizes, so every one of those crops lands inexact and is cropped by

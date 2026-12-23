@@ -155,6 +155,10 @@ Then run the planner, which makes no network call and needs no key:
 node "${CLAUDE_PLUGIN_ROOT}/bin/image-gen.mjs" plan --demo demo/
 ```
 
+When the user has named a budget for images, add `--max-usd <n>`. The number is kept in the plan
+file, so a later `plan` keeps it and `run` refuses to start over it; either one exits 2 with
+nothing billed. Never raise it yourself: show the estimate and ask.
+
 It fills in `gaps[]` — one per image slot, each with the aspect and size read
 off that composition's own `<img>` tag — and `unused_assets[]`.
 
@@ -209,7 +213,8 @@ Exit 2 before any request means the plan was refused: a gap with both or
 neither of `prompt`/`use`, **or a `prompt_sent` that no longer matches the
 one the plan showed** — `demo/DESIGN.md` or `demo/BRIEF.md ## World` was
 edited after the yes, so the text that would be billed is one nobody
-approved. Re-run `plan`, show the new table, ask again.
+approved. Re-run `plan`, show the new table, ask again. An estimate over the plan's `max_usd`
+is refused the same way.
 
 Exit 4 means some slots failed while others succeeded. Plates already
 generated are kept and will not be re-billed on the next run.
