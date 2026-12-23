@@ -57,6 +57,8 @@ load-bearing gates rather than helpers:
 - `ux-probe.mjs` — the usability audit's page harness: one browser launch per run, built-in DOM
   probes, site probes from a module, and the 3-launch / 15-minute / 2-attempt budget enforced
   through a state file.
+- `focus-probe.mjs` — the accessibility audit's focus check (A11Y-075): focuses every visible form
+  field and reports the ones that show more than one ring, wrappers and pseudo-elements included.
 - `consent-probe.mjs` — the security audit's first-visit probe (SEC-047 to SEC-049): trackers,
   cookies and storage before the visitor answers the cookie notice, and whether the notice can be
   refused. Records and stops tracker requests, presses nothing, and refuses a public host outside

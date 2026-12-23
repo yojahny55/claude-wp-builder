@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>focus-probe fixture</title>
+<style>
+  input, textarea { display: block; border: 0; outline: 0; width: 200px; height: 30px; }
+  form { margin: 40px; width: 260px; position: relative; padding: 20px; }
+
+  /* BAD: the box is drawn by a decorative sibling, and a later global rule that ties on
+     specificity turns the field's own outline back on. */
+  .panel { position: absolute; inset: 0; z-index: -1; border-radius: 20px; }
+  .sbox:focus-within .panel { box-shadow: 0 0 0 3px green; }
+  .leak:focus-visible { outline: 2px solid green; outline-offset: 3px; }
+
+  /* BAD: a border colour change plus an outline away from it, on one element. */
+  .bordered { border: 1px solid #999; }
+  .bordered:focus { border-color: navy; outline: 2px solid navy; outline-offset: 3px; }
+
+  /* BAD: the second ring is on a pseudo-element of the box. */
+  .pseudo::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .pseudo:focus-within::after { box-shadow: 0 0 0 2px navy; }
+
+  /* GOOD: one ring, on the box, animated. */
+  .wrapped .panel { transition: box-shadow .4s; }
+
+  /* GOOD: a border with a ring glued to it is one line; two tones are one ring. */
+  .glued { border: 1px solid #999; }
+  .glued:focus { border-color: navy; box-shadow: 0 0 0 4px rgb(0 0 128 / .3); }
+  .twotone:focus { box-shadow: 0 0 0 2px #fff, 0 0 0 4px navy; }
+
+  /* GOOD: what the visitor does not see is not an indicator. */
+  .ghost:focus { outline: 2px solid transparent; outline-offset: 4px; box-shadow: 0 0 0 2px navy; }
+  .lift:focus-within { box-shadow: 0 6px 12px rgb(0 0 0 / .4); }
+  .lift input:focus { outline: 2px solid navy; }
+  .cut { overflow: hidden; border-radius: 20px; padding: 0; }
+  .cut:focus-within { box-shadow: 0 0 0 2px navy; }
+  .cut input { width: 100%; }
+  .cut input:focus { outline: 2px solid navy; outline-offset: 2px; }
+
+  /* A field with a black ring: rgb(0, 0, 0) is not transparent. */
+  .black:focus-within { box-shadow: 0 0 0 2px rgb(0, 0, 0); }
+  .black input:focus { outline: 2px solid rgb(0, 0, 0); }
+</style>
+</head>
+<body>
+<form class="sbox"><span class="panel"></span><textarea id="stacked" class="leak"></textarea></form>
+<form><input id="bordered" class="bordered"></form>
+<form class="pseudo"><input id="pseudo" class="leak"></form>
+<form class="black"><input id="black"></form>
+<form class="sbox wrapped"><span class="panel"></span><textarea id="wrapped"></textarea></form>
+<form><input id="glued" class="glued"></form>
+<form><input id="twotone" class="twotone"></form>
+<form><input id="ghost" class="ghost"></form>
+<form class="lift"><input id="lift"></form>
+<form class="cut"><input id="cut"></form>
+<form><input id="none"></form>
+<div inert><input id="inert"></div>
+<div hidden><input id="closed"></div>
+<input id="off" disabled>
+</body>
+</html>

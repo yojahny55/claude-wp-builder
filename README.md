@@ -613,6 +613,7 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `editor-palette.mjs` | Writes the `@theme` colours to `inc/editor-palette.php`, the palette the block editor offers; `--check` fails when it is out of date |
 | `contrast-propose.mjs` | Nearest compliant shade per failing colour pair, ratio before/after, affected texts and pages: the palette proposal for client approval |
 | `ux-probe.mjs` | The usability audit's page harness — one browser launch per run, built-in DOM probes, a 3-launch / 15-minute budget enforced in code |
+| `focus-probe.mjs` | The accessibility audit's focus check — focuses every visible form field and lists the rings that appear on it, on the boxes around it and on their siblings; two is a finding |
 | `style-diff.mjs` | Before/after visual regression by computed style — per-element snapshots at desktop and mobile, a diff with pixel tolerance, and a two-baseline noise filter for carousels and animations |
 | `decision-sheet.mjs` | The page that asks for `design_impact` approvals — before/after pictures at desktop and mobile, measured values, choice buttons and a copy-answers box; `--parse` reads the pasted answers back as JSON |
 | `geo-scan.sh` | Live is-agentic report for `--geo`; `--start` scans a host that has no report yet |
