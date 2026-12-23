@@ -69,7 +69,8 @@ server {
     ssl_certificate /nonexistent/neighbour.crt;
     fastcgi_pass unix:/nonexistent/neighbour.sock;
 }
-server { listen 80; server_name site.local.com; return 301 https://\$server_name\$request_uri; }
+server { listen 80;# attached comment
+server_name site.local.com; return 301 https://\$server_name\$request_uri; }
 server {
     listen 443 ssl;
     server_name www.site.local.com
@@ -132,6 +133,10 @@ if [ "$(id -u)" != 0 ]; then
   "$cp_real" "$W/pem/good.key" "$W/locked/k.key"; "$REAL_CHMOD" 000 "$W/locked"
   nginx_vhost good "unix:$W/fpm.sock" | sed "s#ssl_certificate_key $W/pem/good.key#ssl_certificate_key $W/locked/k.key#" > "$V"
   doctor 2 "key in an unreadable directory" "$D"; state certificate-key unmeasured "unreadable directory"
+  # The same key behind a readable symlink: the target decides.
+  "$(PATH="$STUB_ORIG_PATH" command -v ln)" -s locked/k.key "$W/link.key"
+  nginx_vhost good "unix:$W/fpm.sock" | sed "s#ssl_certificate_key $W/pem/good.key#ssl_certificate_key $W/link.key#" > "$V"
+  doctor 2 "symlink into an unreadable directory" "$D"; state certificate-key unmeasured "symlink into an unreadable directory"
   nginx_vhost good "unix:$W/fpm.sock" > "$V"; "$REAL_CHMOD" 000 "$E/nginx/nginx.conf"
   doctor 2 "unreadable nginx.conf" "$D" --web-server=nginx
   state vhost ok "unreadable nginx.conf"; state vhost-enabled unmeasured "unreadable nginx.conf"
@@ -145,6 +150,20 @@ nginx_vhost missing "php_upstream" > "$V"; doctor 1 "fail plus unmeasured" "$D";
 "$STUB_REAL_RM" -f "$V"; nginx_vhost good "unix:$W/fpm.sock" > "$E/nginx/sites-available/site"
 doctor 1 "vhost not enabled" "$D"; state vhost ok "not enabled"; state vhost-enabled fail "not enabled"
 "$STUB_REAL_RM" -f "$E/nginx/sites-available/site"
+
+# With no vhost to read, no certificate was named: nothing to fail.
+doctor 2 "no configuration at all" "$D" --web-server=caddy
+state vhost unmeasured "no configuration"; state certificate skip "no configuration"; state certificate-key skip "no configuration"
+
+# Wildcard names: they serve the domain, a block naming it exactly wins, another suffix is no match.
+wild() { printf 'server {\n listen 443 ssl;\n server_name %s;\n ssl_certificate %s;\n ssl_certificate_key %s;\n}\n' "$1" "$2" "$W/pem/good.key"; }
+for name in '*.local.com' '.local.com'; do
+  wild "$name" "$W/pem/good.crt" > "$V"; doctor 0 "wildcard $name" "$D"; state certificate ok "wildcard $name"
+done
+{ wild '*.local.com' /nonexistent/wild.crt; nginx_vhost good "unix:$W/fpm.sock"; } > "$V"
+doctor 0 "exact name after a broken wildcard" "$D"; state certificate ok "exact name wins"
+wild '*.other.com' "$W/pem/good.crt" > "$V"; doctor 1 "another suffix" "$D"; state vhost fail "another suffix"
+"$STUB_REAL_RM" -f "$V"
 
 # hosts: any position in a loopback line counts; a comment, another address and a longer name do not.
 doctor 1 "no vhost at all" "$D"; state vhost fail "no vhost"; state hosts ok "no vhost"

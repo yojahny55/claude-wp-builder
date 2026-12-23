@@ -695,10 +695,18 @@ cmd_native_remove() {
 DOCTOR_ETC="${WP_ENV_DOCTOR_ETC:-/etc}"
 SEP=$'\037'
 
-# Prints "exists", "missing" or "unknown" (a parent directory cannot be entered).
+# Prints "exists", "missing" or "unknown" (a parent directory cannot be entered). A symlink is
+# judged by its target, which may sit in a directory this user cannot enter.
 path_state() {
-    local dir="$1"
-    if [[ -e "$1" ]]; then echo "exists"; return; fi
+    local path="$1" dir target hop
+    if [[ -e "$path" ]]; then echo "exists"; return; fi
+    for hop in 1 2 3 4 5 6 7 8; do
+        [[ -L "$path" ]] || break
+        target=$(readlink -- "$path") || break
+        [[ "$target" == /* ]] || target="$(dirname -- "$path")/$target"
+        path="$target"
+    done
+    dir="$path"
     while [[ "$dir" != "/" && "$dir" != "." ]]; do
         dir=$(dirname -- "$dir")
         if [[ -d "$dir" ]]; then
@@ -831,12 +839,12 @@ doctor_blocks() {
             else if (w[i] == "include") inc = 1
         }
         function nginx(line,   q) {
-            sub(/(^|[ \t])#.*/, "", line)
             gsub(/\$\{[^}]*\}/, "$v", line)
-            while (match(line, /"[^"]*[;{}][^"]*"/)) {   # braces and semicolons inside quotes are text
-                q = substr(line, RSTART, RLENGTH); gsub(/[;{}]/, "_", q)
+            while (match(line, /"[^"]*[;{}#][^"]*"/)) {   # these characters are text inside quotes
+                q = substr(line, RSTART, RLENGTH); gsub(/[;{}#]/, "_", q)
                 line = substr(line, 1, RSTART - 1) q substr(line, RSTART + RLENGTH)
             }
+            if (match(line, /(^|[ \t;{}])#/)) line = substr(line, 1, RSTART + RLENGTH - 2)
             buf = buf " " line
             while (match(buf, /[;{}]/)) {
                 q = substr(buf, RSTART, 1); line = substr(buf, 1, RSTART - 1); buf = substr(buf, RSTART + 1)
@@ -1053,12 +1061,11 @@ cmd_doctor() {
            esac;;
     esac
 
-    # The certificate that matters is the one the vhost names. With no vhost to read, look where
-    # ssl-generate writes.
-    if [[ -n "$DR_CERT" || -z "$DR_FILE" ]]; then
-        local cert="${DR_CERT:-$DOCTOR_ETC/ssl/certs/$domain.crt}" key="$DR_KEY"
-        [[ -z "$DR_CERT" ]] && key="$DOCTOR_ETC/ssl/private/$domain.key"
-        [[ "$cert" == /* || -z "$DR_CERT" ]] || cert="$DR_ROOT/$cert"
+    # The certificate that matters is the one the vhost names. With no vhost to read there is
+    # nothing to hold a missing file against, so the paths ssl-generate writes are not guessed at.
+    if [[ -n "$DR_CERT" ]]; then
+        local cert="$DR_CERT" key="$DR_KEY"
+        [[ "$cert" == /* ]] || cert="$DR_ROOT/$cert"
         [[ -z "$key" || "$key" == /* ]] || key="$DR_ROOT/$key"
         if [[ "$cert" == *'$'* ]]; then
             doctor_result certificate unmeasured "the vhost builds the path from a variable: $cert"
@@ -1068,6 +1075,9 @@ cmd_doctor() {
         if [[ -z "$key" ]]; then doctor_result certificate-key skip "the vhost names no separate key file"
         elif [[ "$key" == *'$'* ]]; then doctor_result certificate-key unmeasured "the vhost builds the path from a variable: $key"
         else doctor_key "$key"; fi
+    elif [[ -z "$DR_FILE" ]]; then
+        doctor_result certificate skip "there is no vhost to read its path from"
+        doctor_result certificate-key skip "there is no vhost to read its path from"
     elif [[ "$DR_TLS" == 1 ]]; then
         doctor_result certificate unmeasured "the vhost uses TLS but its certificate is named in another file"
         doctor_result certificate-key unmeasured "the vhost uses TLS but its key is named in another file"
