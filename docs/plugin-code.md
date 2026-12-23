@@ -43,6 +43,9 @@ load-bearing gates rather than helpers:
 - `canary.mjs` — post-deploy check behind `/wp-update` Step 8: snapshots a live site's key
   pages (status, console errors, failed same-site requests, landmarks) before a push and
   compares them after.
+- `deploy.mjs` — `/wp-deploy`'s gate and record. `check` reads the site through WP-CLI and an
+  EnvSync plan, and refuses clone marks, anonymized customers and indexing, launch or payment
+  settings; `open`, `push` and `close` keep `~/.wp-deploys/<slug>-<UTC>-<env>/deploy.json`.
 - `h2-proxy.mjs` — HTTP/2 + brotli proxy in front of a local site for Lighthouse runs.
 - `contrast-propose.mjs` — palette proposal for failing contrast pairs.
 - `ux-probe.mjs` — the usability audit's page harness: one browser launch per run, built-in DOM

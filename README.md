@@ -484,6 +484,7 @@ Full arguments, inputs and outputs per command: **[docs/commands.md](docs/comman
 | `/wp-backup [wp-root] [--uploads] [--label] [--out]` | utility | — | Verified backup outside the project: database dump checked for its completion footer, optional uploads archive, sha256 sums in `backup.json`, folders 700 / files 600 |
 | `/wp-restore <backup-dir> [wp-root] [--dry-run] [--yes]` | utility | — | Restore a `/wp-backup` folder: checksums first, DB name check, automatic pre-restore copy, site URL verified after |
 | `/wp-update [wp-root] [--plugins] [--exclude] [--core-only]` | utility | — | Update core, plugins and themes behind a backup outside the docroot, run the migrations, report licence-blocked premium plugins as skipped, verify, and print the rollback |
+| `/wp-deploy [project-path] --to=<env> [--only=<scope>] [--dry-run]` | all | optional | Ship a local site to staging or production — clone marks, customers and payment settings kept out of the plan, key pages measured before and after, the host typed to confirm; needs EnvSync to push |
 | `/wp-robin [wp-root]` | utility | — | Runner for the `wp-robin` skill — install and configure Robin Image Optimizer, unstick the bulk queue, generate missing `.webp` |
 | `/wp-s3 [wp-root] [--revert]` | utility | — | Runner for the `wp-s3` skill — install and configure S3 Uploads so WordPress writes its media to S3, or take the site back off it |
 | `/wp-s3-media <upload\|download> [wp-root]` | utility | — | Runner for the `wp-s3` skill — move `wp-content/uploads` between the site and its bucket, with a transfer that verifies itself |
@@ -605,7 +606,8 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `audit-suite.sh` | Scaffolds and runs the Tier 3 browser suite (`/wp-audit --suite`) |
 | `head-sweep.mjs` | The SEO audit's head sweep — title, description, duplicates and H1 of every sitemap URL as served, at most 4 requests in flight |
 | `link-sweep.mjs` | The audits' link sweep — at most 4 requests in flight, sampling, clone-origin and CDN-challenge rules built in |
-| `canary.mjs` | `/wp-update` Step 8: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
+| `canary.mjs` | `/wp-update` Step 8 and `/wp-deploy`: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
+| `deploy.mjs` | `/wp-deploy`'s gate and record: refuses a push that carries what a clone changed to protect production, applies only the plan it checked |
 | `h2-proxy.mjs` | HTTP/2 + TLS + brotli proxy (runtime self-signed cert, HTML cache) in front of a local HTTP site, so Lighthouse on a clone resembles production |
 | `contrast-propose.mjs` | Nearest compliant shade per failing colour pair, ratio before/after, affected texts and pages: the palette proposal for client approval |
 | `ux-probe.mjs` | The usability audit's page harness — one browser launch per run, built-in DOM probes, a 3-launch / 15-minute budget enforced in code |
