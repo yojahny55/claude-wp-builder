@@ -913,9 +913,10 @@ function selectEntries(ledger, values, outDir) {
   // What a token names, without changing anything: ledger entries, else sidecar findings.
   const lookup = (token) => {
     // The report prints today's spelling and an older ledger may hold another, or both: a
-    // decision typed under one reaches every entry of that resource that is still open.
+    // decision typed under one reaches every entry of that resource that is still open. Not for
+    // a run with a comma: a site-level criterion reads any page as `site`, the next ids included.
     const cut = token.indexOf(':');
-    const wanted = cut > 0 ? matchId({ check: token.slice(0, cut), resource: token.slice(cut + 1) }) : null;
+    const wanted = cut > 0 && !token.includes(',') ? matchId({ check: token.slice(0, cut), resource: token.slice(cut + 1) }) : null;
     let entries = ledger.data.findings.filter((entry) => identity(entry) === token
       || (wanted && entry.status !== 'resolved' && matchId(entry) === wanted));
     if (!entries.length) entries = ledger.data.findings.filter((entry) => entry.check === token);

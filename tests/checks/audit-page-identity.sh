@@ -100,6 +100,19 @@ is UX-006:page:home accepted
 is UX-006:page:/ absent
 is UX-014:page:shop/x resolved
 
+# --- a comma list that starts with a site-level criterion keeps every id ---
+# Any page of such a criterion reads as `site`, so the whole list once passed for its first id.
+/bin/cp -f ledger.json before.json
+if node "$R" --accept 'UX-038:page:/shop/x/,UX-009:page:/typo/' --reason r --ledger ledger.json --out out >/dev/null 2>typo.txt; then
+  fail "a wrong second id in a list was dropped without an error"
+fi
+grep -Fq 'UX-009:page:/typo/' typo.txt || fail "the error does not name the wrong id: $(cat typo.txt)"
+cmp -s ledger.json before.json || fail "a list with a wrong id still changed the ledger"
+node "$R" --accept 'UX-038:page:/shop/x/,UX-009:page:/shop/x/' --reason r --ledger ledger.json --out out >/dev/null \
+  || fail "--accept refused a list of two known ids"
+is UX-038:'page:8 paginas' accepted
+is UX-009:page:shop/x/ accepted
+
 # --- the site-level list is the suite's own ---
 node --input-type=module -e '
 import { createRequire } from "node:module";
