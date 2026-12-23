@@ -241,3 +241,16 @@ signal is present (`.wp-create.json` `project.source: restore` or a `migration` 
 operator naming a recent platform/URL-structure change) and name the two losses above. It is never
 auto-fixed — the redirect map and the review migration are decisions for the team doing the
 move, not something an audit can generate from the running site.
+
+The reminder can name how to verify the map once it is live. With the old URLs one per line in a
+file, rewritten to the host that serves the redirects:
+
+```bash
+node ${CLAUDE_PLUGIN_ROOT}/bin/link-sweep.mjs --site "<production-url>" --urls old-urls.txt \
+  --full --report-redirects --delay-ms 1000 --stop-on-block --budget <seconds> > redirects.json
+```
+
+A correct entry has one hop, no flags and the equivalent page as `final`. The tool flags chains,
+loops, `https` to `http` hops, temporary redirects and dead targets. It does not flag a map that
+sends everything to the home page: read `final` for that. `--budget` needs over one second per
+URL, and an old URL that answers `404` is `broken` in `results`, not in `redirects`.

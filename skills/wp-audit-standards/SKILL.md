@@ -346,7 +346,8 @@ archives once held MariaDB at ~18 cores and load 18, slowing every site on the b
 4. **Report what was not requested as `UNMEASURED`, with the count.** Links sampled out, over
    budget, challenged or clone-origin come back `unmeasured` with the reason; none of them is
    a pass. `resolved.json` lists what the database answered, with the pages carrying each
-   link — those are resolved, not unmeasured.
+   link — those are resolved, not unmeasured. After a migration or a domain change, add
+   `--report-redirects`: every hop of each redirect, flagged (header of the tool), at no extra request.
 
 This protects a local machine. A production host is paced by *Production sits behind a WAF*
 below.
