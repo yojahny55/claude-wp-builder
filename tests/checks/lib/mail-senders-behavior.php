@@ -79,6 +79,10 @@ $cases = array(
 		array( 'forms' => $forms + array( 9 => $form( $core ) ), 'options' => $fluent( array( 'force_from_email' => 'no' ) ) ),
 		array( 'with.fluent-smtp.cf7:8_mail' => 'gone@shop.com', 'with.fluent-smtp.cf7:9_mail' => $core, 'with.fluent-smtp.core' => 'two@shop.com' ),
 	),
+	'FluentSMTP, not forced, and a filter in the theme' => array(
+		array( 'filter' => 'theme@shop.com', 'options' => $fluent( array( 'force_from_email' => 'no' ) ) ),
+		array( 'with.fluent-smtp.core' => 'theme@shop.com' ),
+	),
 	'FluentSMTP, a provider that always forces' => array(
 		array( 'forms' => $forms, 'options' => $fluent( array( 'force_from_email' => 'no', 'provider' => 'mailgun' ) ) ),
 		array( 'with.fluent-smtp.cf7:8_mail' => 'two@shop.com' ),

@@ -137,8 +137,8 @@ An SMTP plugin replaces it, and each one decides by its own rules, so the script
   replaced. The `WPMS_*` and `EASY_WP_SMTP_*` constants win over the stored settings.
 - **FluentSMTP.** An address mapped to a connection is kept. Any other leaves through the default
   connection, as that connection's sender, unless it allows other senders. A message with no `From`
-  always gets that sender. The plugin does this outside the `wp_mail_from` filter, so the filter
-  alone never shows it.
+  starts from that sender. The plugin decides after the `wp_mail_from` filter, so the filter alone
+  never shows it.
 
 A copy usually has the SMTP plugin off. `senders` is then what the copy sends, and the plugin's list
 in `with` is what production sends. Which one an audit reads is in
