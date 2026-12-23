@@ -13,10 +13,10 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on December 22, 2026 against `main` at v1.46.0. Every open and partial
-item was checked against what 1.46.0 shipped. None changes state: the release adds two
-things, `/wp-deploy` and `/wp-demo-verify --baseline`, and neither opens or closes an
-item. Still partial: the craft-family item,
+**Reconciled** on December 23, 2026 against `main` at v1.47.0. Every open and partial
+item was checked against what 1.47.0 shipped. None changes state: the release adds three
+things, `wp-config.mjs doctor`, `image-gen.mjs plan --max-usd` and `/wp-demo-verify --pages`,
+and none opens or closes an item. Still partial: the craft-family item,
 which waits for the next real craft demo. No item is open. The full pass against
 the command, agent or script that would own each item was last made at v1.31.0. An item
 claiming to be open while the behavior ships reads as a project that does not know what it

@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-12-23
+
+### Added
+
+- **`/wp-demo-verify --pages <glob>` walks only some pages of a directory.** Looking again at one
+  fixed page meant walking the whole demo, or passing the file alone and getting its output in
+  another folder. A glob that matches nothing is refused, and the output says how many of the
+  pages were walked, so a partial walk does not read as a pass. The build gates never use it.
+
+- **`image-gen.mjs plan --max-usd <n>` sets a ceiling on generated images.** The number is kept in
+  the plan file: `plan` and `run` both exit 2 before any request when the estimate is over it.
+  Unknown flags are now refused, so a mistyped ceiling cannot be ignored. The figures are
+  estimates; a hard limit belongs in the provider's console.
+
+- **`wp-config.mjs doctor <project>` runs every manifest check in one call.** The manifest, the
+  generated block of `.claude/CLAUDE.md`, drift against the site, tool state git would commit and
+  locks a killed writer left were four commands and a directory listing, and `validate` stopped at
+  the first problem. `doctor` reports them all, writes nothing, and names the fix for each row.
+
+### Fixed
+
+- **`wp-config.mjs` reads a `plugins.installed` that lists objects.** With `{ "slug": …,
+  "version": … }` entries, `drift` reported every plugin as both missing and inactive and printed
+  `[object Object]`, `remove-plugin` found nothing to remove, and `keep-inactive` listed the
+  plugin twice.
+
+- **`wp-config.mjs gitignore-check` no longer calls an unreadable repository "not a git work
+  tree".** When git refused to answer (a tree owned by another user, a broken `.git`) it exited 0,
+  so files with secrets went unreported. It now exits 1 and says why.
+
 ## [1.46.0] - 2026-12-22
 
 ### Added
