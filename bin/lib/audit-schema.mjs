@@ -162,7 +162,8 @@ export function predatesCheck(check, seen) {
 }
 
 // A path as `paths_covered` and a resource both spell it: relative to the site root, from
-// `wp-content/` on when it has one, with no trailing slash, wildcard or line number.
+// `wp-content/` on when it has one or starts just below it (`plugins/<slug>/x.php`), with no
+// trailing slash, wildcard or line number.
 const FILE_SUFFIX = /(\.(?:php|css|scss|js|mjs|jsx|ts|twig))[:#].*$/i; // `x.php:12`, `x.php:prefix_init`
 function sitePath(value, siteRoot) {
   let path = String(value).trim().replace(/^(file|dir|path):/i, '').replace(FILE_SUFFIX, '$1').replace(/:[\d,-]+$/, '').replace(/(\/\*+)+$/, '');
@@ -170,7 +171,7 @@ function sitePath(value, siteRoot) {
   if (path === root || path.startsWith(`${root}/`)) path = path.slice(root.length + 1);
   const content = path.search(/(^|\/)wp-content(\/|$)/);
   if (content > -1) path = path.slice(content).replace(/^\//, '');
-  return path.replace(/^\.(\/|$)/, '').replace(/\/+$/, '');
+  return path.replace(/^\.(\/|$)/, '').replace(/^(plugins|mu-plugins|themes)(?=\/|$)/, 'wp-content/$1').replace(/\/+$/, '');
 }
 
 // The theme and plugin files a resource names. Root files (`wp-config.php`), uploads, options,
@@ -197,8 +198,10 @@ export function pathsRead(resource, paths, siteRoot) {
 // `inc/hooks.php:12` does not say which theme it is in, so the disk decides, and only with proof:
 // every theme of the declared family (child and parent) that has the file must be declared. A path
 // only a theme outside the family has was not read, and one only a plugin has is that plugin's, a
-// loose file (`plugins/hello.php`) included. One nobody has is a deleted theme file when its
-// directory is still in a declared theme. With no wp-content under `siteRoot` nothing is proved.
+// loose file (`plugins/hello.php`) included. One may also start at the plugin or theme folder
+// (`<slug>/includes/x.php`), and then that folder decides. One nobody has is a deleted theme file
+// when its directory is still in a declared theme. With no wp-content under `siteRoot` nothing is
+// proved.
 function themeFileRead(path, declared, siteRoot) {
   const content = join(siteRoot || '.', 'wp-content');
   const list = (kind) => (existsSync(join(content, kind)) ? readdirSync(join(content, kind)) : []);
@@ -214,8 +217,10 @@ function themeFileRead(path, declared, siteRoot) {
   const owners = family.filter((name) => has('themes', name, path));
   if (owners.length) return owners.every((name) => read.includes(name));
   if (themes.some((name) => has('themes', name, path))) return false;
-  const plugins = ['plugins', 'mu-plugins'].flatMap((kind) => list(kind).filter((name) => name === path || has(kind, name, path)).map((name) => [kind, name]));
-  if (plugins.length) return plugins.every(([kind, name]) => isDeclared(kind, name));
+  const slug = path.split('/')[0];
+  const holders = ['plugins', 'mu-plugins', 'themes'].flatMap((kind) => list(kind)
+    .filter((name) => has(kind, name, path) || (name === slug && existsSync(join(content, kind, path)))).map((name) => [kind, name]));
+  if (holders.length) return holders.every(([kind, name]) => isDeclared(kind, name));
   return read.some((name) => has('themes', name, dirname(path)));
 }
 
@@ -409,7 +414,8 @@ export function normalizeReport(report, label = 'report') {
 
 // A directory of agent reports (*.json) or a single file; a file may hold one report or an
 // array of them (shards of one category). Returns [{ label, report, shard }]; `shard` is true for
-// a file named `wp-audit-<agent>-<shard>.json`, whose agent was given part of the code.
+// a file named `wp-audit-<agent>-<shard>.json`, whose agent was given part of the code, and for
+// each report of a category that its file holds more than once.
 // In a directory only the agents' result files count: `wp-audit-<agent>.json`, or
 // `wp-audit-<agent>-<shard>.json`. Agents also leave auxiliary JSON beside them (an
 // accessibility target list, a second copy of a report, measurement dumps); reading those as
@@ -439,11 +445,15 @@ export function loadReports(path) {
     const fromName = canonicalCategory(basename(file, '.json'));
     const named = (r) => (fromName && r && typeof r === 'object' && !Array.isArray(r) && r.category === undefined && r.agent === undefined ? { category: fromName, ...r } : r);
     const shard = !fromName && Object.keys(CATALOGS).concat(Object.keys(CATEGORY_ALIASES)).some((name) => basename(file).startsWith(`wp-audit-${name}-`));
-    if (Array.isArray(data)) data.forEach((r, i) => out.push({ label: `${file}[${i}]`, report: named(r), shard }));
+    const push = (entries) => {
+      const categories = entries.map(({ report }) => canonicalCategory(report?.category ?? report?.agent));
+      entries.forEach((entry, i) => out.push({ ...entry, shard: shard || categories.filter((one) => one === categories[i]).length > 1 }));
+    };
+    if (Array.isArray(data)) push(data.map((r, i) => ({ label: `${file}[${i}]`, report: named(r) })));
     else if (data && typeof data === 'object' && !Array.isArray(data.findings) && !data.checks_executed && typeof data === 'object' && Object.values(data).every((v) => v && typeof v === 'object')) {
       // { security: {...}, seo: {...} }
-      for (const [key, value] of Object.entries(data)) out.push({ label: `${file}#${key}`, report: { category: key, ...value }, shard });
-    } else out.push({ label: file, report: named(data), shard });
+      push(Object.entries(data).map(([key, value]) => ({ label: `${file}#${key}`, report: { category: key, ...value } })));
+    } else push([{ label: file, report: named(data) }]);
   }
   return out;
 }

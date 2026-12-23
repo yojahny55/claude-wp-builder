@@ -31,7 +31,7 @@ if (twice.length || bad.length) { console.log("check-since.json: repeated ids or
 cd "$tmp"
 mkdir -p site/wp-content/themes/{child,parent}/inc site/wp-content/themes/stock site/wp-content/plugins/skipped/includes agents
 touch site/wp-content/themes/{child/inc/mine,parent/inc/theirs,child/both,parent/both,child/own,stock/own}.php site/wp-content/plugins/skipped/includes/p.php
-mkdir site/wp-content/mu-plugins
+mkdir -p site/wp-content/mu-plugins site/wp-content/plugins/read/lib; touch site/wp-content/plugins/read/lib/r.php
 touch site/wp-content/themes/stock/old.php site/wp-content/mu-plugins/loader.php site/wp-content/plugins/{hello,seen}.php
 printf '/*\nTheme Name: Child\nTemplate: parent\n*/\n' >site/wp-content/themes/child/style.css
 st() { node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1]));const e=l.findings.find(e=>e.check+":"+e.resource==process.argv[2]);console.log(e?e.status:"absent")' "$1" "$2"; }
@@ -52,6 +52,12 @@ cat >base.json <<'JSON'
 {"check":"SEC-003","resource":"old.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"loader.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"hello.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"plugins/read/a.php:4","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"plugins/skipped/a.php:4","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"read/lib/r.php:4","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"skipped/includes/p.php:4","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"child/own.php:4","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"parent/both.php:4","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"seen.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"inc/theirs.php:prefix_init","status":"new","severity":"WARNING"},
 {"check":"SEC-007","resource":"wp-config.php:73","status":"new","severity":"WARNING"},
@@ -80,6 +86,12 @@ expect l1.json 'SEC-003:old.php:3' new "a file only an undeclared theme has was 
 expect l1.json 'SEC-003:loader.php:3' new "a loose must-use plugin nobody read was closed as a deleted theme file"
 expect l1.json 'SEC-003:hello.php:3' new "a loose plugin file nobody read was closed as a deleted theme file"
 expect l1.json 'SEC-003:seen.php:3' resolved "a loose plugin file that was read did not close"
+expect l1.json 'SEC-003:plugins/read/a.php:4' resolved "a path written from wp-content was not matched"
+expect l1.json 'SEC-003:plugins/skipped/a.php:4' new "a path written from wp-content closed with its plugin unread"
+expect l1.json 'SEC-003:read/lib/r.php:4' resolved "a path that starts at the plugin folder was not matched"
+expect l1.json 'SEC-003:skipped/includes/p.php:4' new "a path that starts at the plugin folder closed with its plugin unread"
+expect l1.json 'SEC-003:child/own.php:4' resolved "a path that starts at the theme folder was not matched"
+expect l1.json 'SEC-003:parent/both.php:4' new "a path that starts at the theme folder closed with its theme unread"
 expect l1.json 'SEC-003:inc/theirs.php:prefix_init' new "a file named with a function was not seen as a file"
 expect l1.json 'SEC-007:wp-config.php:73' resolved "a root file is not part of the declared code and must close"
 expect l1.json 'SEC-036:wp_options.siteurl' resolved "an option entry must not depend on paths"
@@ -100,6 +112,13 @@ printf '{"category":"security","checks_executed":["SEC-003"],"findings":[]}' >ag
 /bin/cp -f base.json l3.json; run o3 l3.json
 expect l3.json 'SEC-003:wp-content/plugins/read/a.php:10' still_failing "a shard with no paths_covered closed a file"
 grep >/dev/null -c 'wp-audit-security-vendor.json.*paths_covered' o3.log || fail "no warning for a shard without paths_covered"
+# Shards may also come as an array in one file; reports of different categories there are whole ones.
+/bin/rm -f agents/*; printf '[{"checks_executed":["SEC-003"],"paths_covered":["wp-content/themes/child"],"findings":[]},{"checks_executed":["SEC-003"],"findings":[]}]' >agents/wp-audit-security.json
+/bin/cp -f base.json l3b.json; run o3b l3b.json
+expect l3b.json 'SEC-003:wp-content/plugins/read-not/a.php:10' still_failing "a shard in an array with no paths_covered closed a file"
+printf '[{"category":"security","checks_executed":["SEC-003"],"findings":[]},{"category":"seo","checks_executed":["SEO-001"],"findings":[]}]' >agents/wp-audit-security.json
+/bin/cp -f base.json l3c.json; run o3c l3c.json
+expect l3c.json 'SEC-003:wp-content/plugins/read-not/a.php:10' resolved "whole reports of two categories in one file were taken for shards"
 /bin/rm -f agents/*; printf '{"category":"security","checks_executed":["SEC-003"],"findings":[]}' >agents/wp-audit-security.json
 /bin/cp -f base.json l4.json; run o4 l4.json
 expect l4.json 'SEC-003:wp-content/plugins/read-not/a.php:10' resolved "a whole-category report no longer resolves"
