@@ -284,7 +284,7 @@ cmd_php_list() {
 ##############################################################################
 # ssl-generate — Generate a local SSL cert (requires sudo)
 #
-# With mkcert installed and its CA already created, the certificate is signed by
+# With mkcert installed and its CA trusted by the system, the certificate is signed by
 # that CA, so the browser trusts it. Otherwise openssl signs it itself, and the
 # browser warns. mkcert is never installed and `mkcert -install` is never run:
 # that writes to the system and browser trust stores, which is the user's call.
@@ -303,7 +303,7 @@ as_invoking_user() {
 # Issues the certificate with mkcert into the given cert and key paths. Returns 1, having said
 # why when it is worth saying, if mkcert cannot be used; the caller then falls back to openssl.
 ssl_issue_mkcert() {
-    local domain="$1" cert="$2" key="$3" caroot tmp issued=false
+    local domain="$1" cert="$2" key="$3" caroot tmp said issued=false
     command -v mkcert &>/dev/null || return 1
     caroot=$(as_invoking_user mkcert -CAROOT 2>/dev/null) || caroot=""
     if [[ -z "$caroot" ]] || ! as_invoking_user test -f "$caroot/rootCA.pem"; then
@@ -312,9 +312,14 @@ ssl_issue_mkcert() {
     fi
 
     tmp=$(as_invoking_user mktemp -d) || return 1
+    # mkcert creates a CA the first time it issues anything, so a CA that exists is not yet one
+    # the system trusts. It says so while issuing; such a certificate is no better than openssl's.
+    said=$(as_invoking_user mkcert -cert-file "$tmp/cert.pem" -key-file "$tmp/key.pem" "$domain" 2>&1) || said="failed"
     # The files belong to the user, so the user reads them and root only writes: root opening a
     # path in a directory someone else controls could be pointed at any file.
-    if as_invoking_user mkcert -cert-file "$tmp/cert.pem" -key-file "$tmp/key.pem" "$domain" >/dev/null 2>&1 \
+    if [[ "$said" == *"not installed in the system trust store"* ]]; then
+        print_warning "The mkcert CA is not trusted by this system; using openssl. Run 'mkcert -install' yourself to change that."
+    elif [[ "$said" != "failed" ]] \
         && as_invoking_user test -s "$tmp/cert.pem" && as_invoking_user test -s "$tmp/key.pem" \
         && sudo install -m 600 /dev/null "$key" \
         && as_invoking_user cat "$tmp/key.pem" | sudo tee "$key" >/dev/null \

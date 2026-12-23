@@ -57,8 +57,8 @@ certificate expires in less than 30 days), `skip` (the vhost names no such thing
 `unmeasured` (not readable without root, which is not a failure). It exits `1` on any `fail`,
 `2` when nothing failed but something is `unmeasured`, and `0` otherwise.
 
-**`mkcert` is used, never set up.** With `mkcert` on `PATH` and its CA created, the browser trusts
-the site; without either, the certificate is self-signed and the browser warns. Do not install
+**`mkcert` is used, never set up.** With `mkcert` on `PATH` and its CA trusted by the system, the
+browser trusts the site; otherwise the certificate is self-signed and the browser warns. Do not install
 `mkcert` or run `mkcert -install`: it writes to the system and browser trust stores. When the user
 asks why the browser warns, name that command and let them run it, then run `ssl-generate` again.
 

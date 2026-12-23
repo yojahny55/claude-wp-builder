@@ -35,6 +35,7 @@ echo "mkcert as ${AS:-self}: $*" >> "$LOG"
 case "$1" in
   -CAROOT) echo "$W/ca-${AS:-${CA_OF:-alice}}" ;;
   -cert-file) [ -z "${MKCERT_FAILS:-}" ] || { echo partial > "$2"; echo "boom"; exit 1; }
+              [ -z "${UNTRUSTED:-}" ] || echo "Note: the local CA is not installed in the system trust store." >&2
               echo "noise on stdout"; echo "cert for $5 by ${AS:-self}" > "$2"; echo "key for $5" > "$4" ;;
 esac
 SH
@@ -54,9 +55,15 @@ generate() { # expected issuer, description; the environment is set by the calle
   else [ "$(grep -c 'sudo openssl' "$LOG")" = 0 ] || fail "$2: openssl ran as well"; fi
 }
 
-# This machine may have a real mkcert: hide it by looking only where the stand-ins are.
-sys=$(printf '%s' "$PATH" | tr ':' '\n' | while IFS= read -r d; do [ -x "$d/mkcert" ] || printf '%s:' "$d"; done)
-PATH="${sys%:}"
+# This machine may have a real mkcert next to the system tools: PATH holds the stand-ins and links
+# to the tools the script and this check use, nothing else.
+mkdir "$W/sys"
+for t in bash sh env awk sed grep tr cat rm mv ls mkdir chmod mktemp dirname uname test python3 systemctl; do
+  real=$(command -v "$t" || true); [ "${real#/}" != "$real" ] || real=$(type -P "$t" || true)
+  [ -z "$real" ] || ln -s "$real" "$W/sys/$t"
+done
+# shellcheck disable=SC2123 # replacing the search path is the point
+PATH="$W/sys"
 generate openssl "no mkcert"
 
 mv "$W/bin/mkcert.off" "$W/bin/mkcert"
@@ -79,6 +86,7 @@ FAKE_UID=0 SUDO_USER=root CA_OF=root generate openssl "root with no caller and n
 
 # Unusable mkcert: openssl, with no half-written pair counted as success.
 MKCERT_FAILS=1 generate openssl "mkcert fails"
+UNTRUSTED=1 generate openssl "a CA nobody installed"
 TEE_FAILS=1 generate openssl "the certificate cannot be installed"
 
 for f in skills/wp-environments/SKILL.md commands/wp-create.md; do
