@@ -114,7 +114,8 @@ After a successful run, if the target is a git work tree, run
 `node ${CLAUDE_PLUGIN_ROOT}/bin/wp-config.mjs gitignore-check <wp-root>` (it reads
 `TOOL_STATE_PATHS`, which includes Robin's runtime cache and test state under
 `wp-content/plugins/robin-image-optimizer/`). Exit `4` means git would commit them: quote the
-exact `missing:` rules in the report so the operator can add them. Do not edit `.gitignore`
+exact `missing:` rules in the report so the operator can add them. Exit `1` means git could not be
+asked: quote its line in the report. Do not edit `.gitignore`
 unless the operator says yes.
 
 ## Step 4: Report

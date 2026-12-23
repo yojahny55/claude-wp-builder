@@ -887,7 +887,7 @@ function cmdRequireOrigin(projectPath, flags) {
 
 // Which TOOL_STATE_PATHS would git commit? Prints one `missing:` line per unignored entry.
 // Exit 0 nothing missing (or the root is not in a git work tree), 4 entries missing,
-// 1 the root does not exist. Never edits .gitignore: the caller asks first.
+// 1 the root does not exist, or git cannot read the repository. Never edits .gitignore: the caller asks first.
 function cmdGitignoreCheck(projectPath) {
   const root = resolve(projectPath);
   if (!existsSync(root)) { warn(`no such directory: ${root}`); process.exit(1); }
@@ -980,12 +980,15 @@ function cmdDoctor(projectPath) {
   }
 
   if (!usable) say('skip  context    needs a valid manifest');
-  else if (!existsSync(claudeMdPath(root))) row(0, 'context', 'no .claude/CLAUDE.md, so no generated block to compare');
   else {
-    let text = null;
-    try { text = readFileSync(claudeMdPath(root), 'utf8'); } catch (err) { row(1, 'context', `not checked: .claude/CLAUDE.md is unreadable (${err.code})`); }
-    const off = text === null ? null : contextDrift(text, manifest);
-    if (text === null) { /* reported above */ } else if (!off) row(0, 'context', 'the generated block matches the manifest');
+    // Read rather than existsSync, which also answers false for a directory it may not enter.
+    let text = '';
+    let failed = null;
+    try { text = readFileSync(claudeMdPath(root), 'utf8'); } catch (err) { failed = err.code; }
+    const off = failed ? null : contextDrift(text, manifest);
+    if (failed === 'ENOENT') row(0, 'context', 'no .claude/CLAUDE.md, so no generated block to compare');
+    else if (failed) row(1, 'context', `not checked: .claude/CLAUDE.md is unreadable (${failed})`);
+    else if (!off) row(0, 'context', 'the generated block matches the manifest');
     else if (off.startsWith('malformed wp-create markers')) row(1, 'context', off, 'correct the markers in .claude/CLAUDE.md by hand');
     else row(1, 'context', off, 'wp-config.mjs render-context, or correct the manifest it came from');
   }

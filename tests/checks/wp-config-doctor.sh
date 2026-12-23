@@ -71,7 +71,14 @@ touch "$tmp/down"; doctor 1 'WordPress down'; says 'drift      not checked'; sil
 # What cannot be read is a failing row, and the rows after it still print.
 mv "$site/.claude/CLAUDE.md" "$tmp/claude.md"; mkdir "$site/.claude/CLAUDE.md"
 doctor 1 'an unreadable CLAUDE.md'; says 'FAIL  context    not checked'; says 'ok    locks'
-rmdir "$site/.claude/CLAUDE.md"; mv "$tmp/claude.md" "$site/.claude/CLAUDE.md"
+rmdir "$site/.claude/CLAUDE.md"
+doctor 4 'no CLAUDE.md at all'; says 'ok    context    no .claude/CLAUDE.md'
+mv "$tmp/claude.md" "$site/.claude/CLAUDE.md"
+if [ "$(id -u)" != 0 ]; then # root reads it anyway
+  chmod 000 "$site/.claude"; rc=0; out=$(node "$cfg" doctor "$site" 2>&1) || rc=$?; chmod 755 "$site/.claude"
+  [ "$rc" = 1 ] || fail "a .claude it may not enter: exit $rc, want 1: $out"
+  says 'FAIL  context    not checked'
+fi
 export GIT_TEST_ASSUME_DIFFERENT_OWNER=1
 doctor 1 'a repository git refuses to read'; says 'FAIL  gitignore  not checked'
 unset GIT_TEST_ASSUME_DIFFERENT_OWNER
