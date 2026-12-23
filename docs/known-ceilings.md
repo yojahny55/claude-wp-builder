@@ -506,6 +506,17 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   session, so a report-only run leaves STORE-004 `UNMEASURED`. On a store with no `store` block
   the tier is inferred (catalog when `store-kit`'s catalog mode is on, a selling store
   otherwise), and cash on delivery is never a launch item there: it may be the merchant's.
+- **The consent checks measure a first visit from this machine, and only the trackers a list
+  knows.** `bin/consent-probe.mjs` names what is in `bin/lib/trackers.json`; anything else is
+  reported as unknown, for a person to classify. By default it stops tracker requests, so what
+  they would load or write (the tags inside a tag manager, a pixel's cookie) is `UNMEASURED`
+  until `--allow-trackers`. A consent platform that shows its notice by country shows nothing
+  from a country it skips, and SEC-049 is `UNMEASURED` there. It presses nothing, so it cannot say
+  whether refusing works, nor what the second layer of a notice offers. It does not scroll a page
+  that shows a notice (some take that for an acceptance), so a script held until the first scroll
+  is not seen there. It does not read
+  IndexedDB or a closed shadow root, and a site that treats a headless browser differently is
+  measured as that browser sees it. None of it is a legal assessment.
 - **A launch is never proven with a real payment.** `/wp-woo-launch` checks that the live
   Stripe keys have live prefixes and that Turnstile reads keys that are not Cloudflare's test
   ones, and its fixture check launches with fakes of that shape; no check reaches Stripe or
