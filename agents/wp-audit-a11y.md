@@ -364,7 +364,16 @@ Add `aria-expanded="false"` to the `.menu-toggle` button element.
 **A11Y-031 fix — Focus trap for an open overlay (in the drawer/dialog's JS module):**
 
 ```js
-const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]';
+
+// Not offsetParent: it is null on a visible element with position: fixed. The content of a
+// closed <details> has a box and is `visible`, and still takes no focus.
+const canFocus = (el) =>
+  el.tabIndex >= 0 &&
+  !el.matches(':disabled') &&
+  !el.closest('[inert], details:not([open]) > :not(summary:first-of-type)') &&
+  el.getClientRects().length > 0 &&
+  getComputedStyle(el).visibility === 'visible';
 
 document.addEventListener('keydown', (e) => {
   if (overlay.hidden) return;
@@ -379,14 +388,14 @@ document.addEventListener('keydown', (e) => {
 
   // Read on every Tab, not once at open: server-rendered content can change
   // (a submenu toggling) while the overlay stays open, and a cached list goes stale.
-  const items = Array.from(overlay.querySelectorAll(FOCUSABLE))
-    .filter((el) => el.offsetParent !== null || el === document.activeElement);
+  const items = Array.from(overlay.querySelectorAll(FOCUSABLE)).filter(canFocus);
   if (!items.length) return;
 
   const first = items[0];
   const last = items[items.length - 1];
 
-  if (!overlay.contains(document.activeElement) || document.activeElement === overlay) {
+  // Not in the list: the page behind, the overlay itself, or a heading focused on open.
+  if (!items.includes(document.activeElement)) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
   } else if (e.shiftKey && document.activeElement === first) {
