@@ -40,18 +40,47 @@ foreach ( get_posts( array( "post_type" => "wpcf7_contact_form", "numberposts" =
 if ( class_exists( "WooCommerce" ) ) {
 	$out["woocommerce"] = $real( get_option( "woocommerce_email_from_address" ) );
 }
+// The address an SMTP plugin forces, read from its settings: a copy often has the plugin off.
+foreach ( array( "wp_mail_smtp", "easy_wp_smtp" ) as $name ) {
+	$o = get_option( $name );
+	if ( ! empty( $o["mail"]["from_email"] ) && ! empty( $o["mail"]["from_email_force"] ) ) {
+		$out[ "forced:" . $name ] = $o["mail"]["from_email"];
+	}
+}
+$o = get_option( "fluentmail-settings" );
+foreach ( isset( $o["connections"] ) ? (array) $o["connections"] : array() as $id => $c ) {
+	$s = isset( $c["provider_settings"] ) ? $c["provider_settings"] : array();
+	if ( ! empty( $s["sender_email"] ) && ( ! isset( $s["force_from_email"] ) || "no" !== $s["force_from_email"] ) ) {
+		$out[ "forced:fluent-smtp:" . $id ] = $s["sender_email"];
+	}
+}
+$out["smtp_active"] = array_values( preg_grep( "/smtp/", (array) get_option( "active_plugins" ) ) );
 echo wp_json_encode( $out );'
 ```
 
-Another form plugin keeps its sender in its own settings: read it there and add it. Then sort the
-addresses before you run anything:
+Another form or SMTP plugin keeps its sender in its own settings: read it there and add it.
+
+**A `forced:` address replaces the others.** The filter shows it only while its plugin is active, and
+FluentSMTP applies it later, outside the filter. So when the plugin of a `forced:` entry is in
+`smtp_active`, or is off only because this is a copy (`Clone-suppressed plugins` in your prompt), that
+address is the sender of every message and the only one to sort below. With several FluentSMTP
+connections, keep every one that is in use. When the plugin is neither, the setting is a leftover:
+ignore it and say so in the notes. When nothing says why the plugin is off, sort both the forced
+address and the others, and say in the notes which plugin has to be checked in production.
+
+Then sort the addresses before you run anything:
 
 | Sender | What to do |
 |---|---|
 | on the site's domain, or on another domain the business owns | probe that domain, once per domain |
 | on a free-mail domain (`gmail.com`, `outlook.com`...) or on a domain the business does not own | do not probe it: its records are the provider's, and they are what makes receivers refuse the message. For a form, SEC-050 `FAIL`; for `woocommerce`, STORE-008 already reports it, so do not repeat it |
 | a mail tag the visitor fills in (`[your-email]`) | the same as a domain the business does not own |
-| on the development domain of a clone | `UNMEASURED` ("needs the production sending domain"), unless the confirmed public URL names the domain: `core` is `wordpress@` that host, so probe it |
+| on the development domain of a clone | if the confirmed public URL names the domain, `core` is `wordpress@` that host: probe it. If not, see below |
+
+**A sender on the development domain gets no row of its own when another domain was measured.** SEC-050
+goes in one place only: with a `PASS` or a `FAIL` from a real domain, name the local sender in the
+report's `notes` ("`core` sends from the copy's domain here; check it in production"). Only when no
+real domain could be probed is SEC-050 `UNMEASURED` ("needs the production sending domain").
 
 **Run the probe,** once per domain:
 
@@ -76,6 +105,7 @@ uses the domain. One finding per domain.
 | Result | Meaning |
 |---|---|
 | `spf` fail | no SPF record, more than one (receivers treat it as an error), or `+all`, which authorises every server |
+| `spf` with `redirect=` | the policy is the other domain's record, and the tool reads it: the result, a missing record included, is that record's |
 | `dmarc` fail | no record on the domain or on a parent, more than one, or no valid `p=` |
 | `dmarc` pass with `p=none` | a valid first step that only monitors: say so in the notes, never as a finding |
 | `dkim` unmeasured | the selector is not known. It does not fail the check: name it in the notes |

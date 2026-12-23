@@ -41,7 +41,10 @@ const pass = (record, note) => ({ status: 'pass', record, ...(note && { note }) 
 const fail = (message, record) => ({ status: 'fail', message, ...(record && { record }) });
 const unmeasured = (reason) => ({ status: 'unmeasured', reason });
 
-async function spf(domain, resolveTxt) {
+// RFC 7208 stops a receiver after ten lookups; a chain of redirects longer than that is an error.
+const MAX_REDIRECTS = 10;
+
+async function spf(domain, resolveTxt, chain = []) {
   const { records, error } = await txt(resolveTxt, domain);
   if (error) return unmeasured(error);
   const found = records.filter((r) => /^v=spf1( |$)/i.test(r));
@@ -52,10 +55,25 @@ async function spf(domain, resolveTxt) {
   const all = terms.find((t) => /^[-+~?]?all$/.test(t));
   if (all === 'all' || all === '+all') return fail(`the SPF record of ${domain} ends in "${all}", which authorises every server`, found[0]);
   if (all === '?all') return pass(found[0], '"?all" is neutral: a server that is not listed is not marked as unauthorised');
-  const redirect = terms.find((t) => t.startsWith('redirect='));
-  if (!all && redirect) return pass(found[0], `the policy is in ${redirect.slice(9)}, which was not read`);
+  const redirects = terms.filter((t) => t.startsWith('redirect=')).map((t) => t.slice(9));
+  if (!all && redirects.length) return spfRedirect(domain, found[0], redirects, resolveTxt, [...chain, domain]);
   if (!all) return pass(found[0], 'there is no "all" term: a server that is not listed is not marked as unauthorised');
   return pass(found[0]);
+}
+
+// With no `all`, `redirect=` hands the whole policy to another domain, and a receiver treats a
+// target with no SPF record as an error: the record here is only as good as the one it names.
+async function spfRedirect(domain, record, redirects, resolveTxt, chain) {
+  if (redirects.length > 1) return fail(`the SPF record of ${domain} has ${redirects.length} redirect= terms; receivers treat more than one as an error`, record);
+  if (redirects[0].includes('%')) return unmeasured(`the SPF record of ${domain} redirects to ${redirects[0]}, a macro that only the receiver's DNS lookup can expand`);
+  const target = senderDomain(redirects[0]);
+  if (!target) return fail(`the SPF record of ${domain} redirects to "${redirects[0]}", which is not a domain`, record);
+  if (chain.includes(target) || chain.length > MAX_REDIRECTS) return fail(`the SPF record of ${domain} redirects in a loop (${[...chain, target].join(' -> ')})`, record);
+  const next = await spf(target, resolveTxt, chain);
+  const records = [record, next.record].filter(Boolean).join(' -> ');
+  if (next.status === 'fail') return fail(`the SPF record of ${domain} redirects to ${target}: ${next.message}`, records);
+  if (next.status === 'unmeasured') return next;
+  return pass(records, [`the policy is the one of ${target}`, next.note].filter(Boolean).join('; '));
 }
 
 /** The names a receiver reads for DMARC: the domain, then each parent with at least two labels. */

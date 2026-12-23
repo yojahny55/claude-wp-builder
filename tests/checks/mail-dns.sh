@@ -17,6 +17,10 @@ need_token "$sec" 'references/sec-procedures-mail-dns.md' "$sec does not send SE
 need_token skills/wp-audit-run/references/dispatch.md 'SEC-050' "the dispatch does not name SEC-050 as an owned surface"
 need_token "$ref" 'bin/mail-dns.mjs' "$ref does not run the probe"
 need_token "$ref" 'wp_mail_from' "$ref lists senders without the filter an SMTP plugin forces them through"
+for s in wp_mail_smtp easy_wp_smtp fluentmail-settings 'A `forced:` address replaces the others'; do
+  need_token "$ref" "$s" "$ref does not read the sender a switched-off SMTP plugin forces: $s"
+done
+need_token "$ref" 'gets no row of its own when another domain was measured' "$ref does not say where the local sender goes beside a real result"
 need_token "$ref" 'STORE-008 already reports it' "$ref lets SEC-050 repeat the store's sender finding"
 need_token "$ref" 'It is not a missing record' "$ref lets a failed lookup read as a missing record"
 need_token "$ref" 'Never change a DNS' "$ref lost the rule that DNS is never changed"
@@ -72,7 +76,25 @@ await spf('a bare all is +all', ['v=spf1 mx all'], 'fail');
 await spf('another version', ['v=spf10 -all'], 'fail');
 await spf('an include that ends in all', ['v=spf1 include:all.x.net include:install -all'], 'pass');
 if (!(await spf('?all', ['v=spf1 mx ?all'], 'pass')).note) { bad++; console.log('?all passes with no note'); }
-if (!(await spf('redirect', ['v=spf1 redirect=_spf.x.net'], 'pass')).note) { bad++; console.log('redirect= passes with no note'); }
+// redirect= hands the policy to another record, so the result is that record's.
+const redirect = async (what, to, zone, want, says) => {
+  const r = await run({ ...good, 'shop.com': [`v=spf1 redirect=${to}`], ...zone });
+  eq(`redirect, ${what}`, r.spf.status, want);
+  if (says && !JSON.stringify(r.spf).includes(says)) { bad++; console.log(`redirect, ${what}: does not say "${says}": ${JSON.stringify(r.spf)}`); }
+  if (want === 'unmeasured' && !classifyUnmeasured(r.verdict.reason)) { bad++; console.log(`redirect, ${what}: Step 6.8 does not accept ${r.verdict.reason}`); }
+};
+await redirect('to a good record', '_spf.x.net', { '_spf.x.net': ['v=spf1 ip4:192.0.2.1 -all'] }, 'pass', '-> v=spf1 ip4:192.0.2.1 -all');
+await redirect('to a name with no record', '_spf.x.net', {}, 'fail', '_spf.x.net has no SPF record');
+await redirect('to +all', '_spf.x.net', { '_spf.x.net': ['v=spf1 +all'] }, 'fail', 'authorises every server');
+await redirect('to ?all', '_spf.x.net', { '_spf.x.net': ['v=spf1 ?all'] }, 'pass', 'neutral');
+await redirect('to a name that did not answer', '_spf.x.net', { '_spf.x.net': 'ETIMEOUT' }, 'unmeasured');
+await redirect('twice removed', 'a.net', { 'a.net': ['v=spf1 redirect=b.net'], 'b.net': ['v=spf1 -all'] }, 'pass', 'b.net');
+await redirect('to itself', 'a.net', { 'a.net': ['v=spf1 redirect=shop.com'] }, 'fail', 'loop');
+await redirect('to a macro', '%{d}._spf.x.net', {}, 'unmeasured');
+await redirect('to nothing', '', {}, 'fail', 'not a domain');
+await redirect('two of them', 'a.net redirect=b.net', {}, 'fail', 'more than one');
+const ignored = await run({ ...good, 'shop.com': ['v=spf1 mx -all redirect=_spf.x.net'] });
+eq('redirect= beside an all is not followed', `${ignored.spf.status} ${ignored.asked.includes('_spf.x.net')}`, 'pass false');
 
 const dmarc = async (what, zone, want, domain) => { const r = await run(zone, {}, domain); eq(what, r.dmarc.status, want); return r.dmarc; };
 const none = await dmarc('p=none', { '_dmarc.shop.com': ['v=DMARC1; p=none; rua=mailto:a@shop.com'] }, 'pass');
