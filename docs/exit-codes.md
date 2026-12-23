@@ -143,7 +143,7 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | Code | Meaning |
 |---|---|
 | 0 | clean (also --probe ok and --help) |
-| 1 | blocking findings, a page crashed, no pages, or usage |
+| 1 | blocking findings (with `--baseline`, new ones), a page crashed, no pages, or usage |
 | 2 | no playwright-core or no browser |
 | 3 | the walk crashed |
 

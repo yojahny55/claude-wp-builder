@@ -1,7 +1,7 @@
 ---
 description: Verify a demo directory, page or live URL — impeccable detector, scroll-walk screenshots per section and viewport, machine findings, and a seven-line critique written to demo/VERIFY.md
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
-argument-hint: "<demo-dir-or-file-path-or-url> [--positions N] [--no-motion] [--no-firefox] [--no-gaps]"
+argument-hint: "<demo-dir-or-file-path-or-url> [--positions N] [--no-motion] [--no-firefox] [--no-gaps] [--baseline <findings.json>]"
 ---
 
 # WP Demo Verify
@@ -45,10 +45,10 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/demo-verify.mjs" <target>
 ```
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-demo-verify-run/references/walk.md` now and follow
-it — it is this step, not background. It covers the viewports and positions walked, the Firefox pass, `--no-motion`, the output layout, fractional widths and `--no-gaps`, and the fallback on exit code 2.
+it — it is this step, not background. It covers the viewports and positions walked, the Firefox pass, `--no-motion`, the output layout, fractional widths and `--no-gaps`, `--baseline`, and the fallback on exit code 2.
 
 Exit codes: `0` nothing blocking — either no findings at all, or advisory ones
-only; `1` at least one blocking finding printed; `2` no usable browser; `3` the
+only; `1` at least one blocking finding printed (with `--baseline`, a new one); `2` no usable browser; `3` the
 walk itself crashed (not a findings report, something threw mid-walk).
 
 ## Step 3: Read the findings

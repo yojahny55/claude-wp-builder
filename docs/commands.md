@@ -443,7 +443,7 @@ menus, ACF fields, plugins).
 ### `/wp-demo-verify`
 
 ```
-/wp-demo-verify <file-path-or-url> [--positions N] [--no-motion]
+/wp-demo-verify <file-path-or-url> [--positions N] [--no-motion] [--baseline <findings.json>]
 ```
 
 Defaults to `demo/index.html`. Pass a URL to check a converted WordPress page instead, the
@@ -473,6 +473,11 @@ section that truly does not move) and
 instead of the HTTP server this walk uses). The craft loop in `/wp-demo` treats the six blocking
 kinds as round failures and writes `demo/FAILED.md` at the three-round cap; `unobserved` and
 `external-module` never do.
+
+`--baseline <findings.json>` compares with an earlier walk of the same pages, made with the same
+widths, positions and flags: known findings are printed as `[known]` and counted, fixed ones are
+listed, and only a new blocking finding exits 1. Copy the file out of `.verify/` first; the walk
+never writes the baseline. For sites with old defects only, never for a page this plugin built.
 
 Four exit codes: `0` no blocking findings (zero findings, or advisory only), `1` a blocking
 finding was printed, `2` no usable browser, `3` the walk itself crashed (not a findings report).
