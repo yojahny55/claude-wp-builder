@@ -4,8 +4,8 @@
 # one and its own outline, cleared with `outline: 0` and turned back on by a later
 # `:focus-visible` that tied on specificity. An audit reported "not stacked" from three other
 # fields. bin/focus-probe.mjs measures every visible field and lists which ones it measured.
-# Fixture: three ways to stack, and the pairs that must NOT be reported (a glued ring, a
-# two-tone ring, a transparent outline, an elevation shadow, an outline cut by overflow).
+# Fixture: the ways to stack, and the pairs that must NOT be reported (a glued ring, a two-tone
+# ring, a transparent outline, an elevation shadow, an outline cut by overflow, a list that opens).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 . tests/lib/assert.sh
@@ -45,11 +45,14 @@ fi
 cat >"$tmp/server.mjs" <<'JS'
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-const page = readFileSync(process.argv[2]);
+const page = readFileSync(`${process.argv[2]}/index.html`);
+const reveal = readFileSync(`${process.argv[2]}/reveal.html`);
 const good = '<form><input id="only" style="outline:0"></form>';
 const srv = http.createServer((q, r) => {
   const html = (body, code = 200) => { r.writeHead(code, { 'content-type': 'text/html' }); r.end(body); };
   if (q.url === '/') return html(page);
+  if (q.url === '/reveal/') return html(reveal);
+  if (q.url === '/empty/') return html('<p>no fields</p>');
   if (q.url === '/good/' || q.url === '/login/') return html(good);
   if (q.url === '/members/') {
     if (/in=1/.test(q.headers.cookie || '')) return html(good);
@@ -59,7 +62,7 @@ const srv = http.createServer((q, r) => {
 });
 srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));
 JS
-node "$tmp/server.mjs" tests/fixtures/focus-probe/index.html >"$tmp/port" &
+node "$tmp/server.mjs" tests/fixtures/focus-probe >"$tmp/port" &
 srv=$!
 for _ in $(seq 50); do [ -s "$tmp/port" ] && break; sleep 0.1; done
 [ -s "$tmp/port" ] || fail "fixture server did not start"
@@ -71,7 +74,7 @@ j() { node -e "const r=JSON.parse(require('fs').readFileSync('$tmp/r.json','utf8
 
 run 1 --pages / --viewports desktop,360
 j '
-const want = { stacked: 2, bordered: 2, pseudo: 2, black: 2, wrapped: 1, glued: 1, twotone: 1, ghost: 1, lift: 1, cut: 1, none: 0 };
+const want = { stacked: 2, bordered: 2, pseudo: 2, black: 2, faded: 2, outer: 2, suggest: 1, wrapped: 1, glued: 1, twotone: 1, ghost: 1, lift: 1, cut: 1, none: 0 };
 if (r.pages.length !== 2) { console.log("pages:", r.pages.length); process.exit(1); }
 for (const p of r.pages) {
   const got = Object.fromEntries(p.fields.map((f) => [f.selector.split("#").pop(), f.indicators.length]));
@@ -84,6 +87,12 @@ for (const p of r.pages) {
 grep -Fq 'UNMEASURED desktop / ' "$tmp/err" || fail "unmeasured fields are not named on stderr"
 
 run 0 --pages /good/ --viewports desktop
+# A field in a footer that a scroll animation reveals is measured, not called hidden.
+run 1 --pages /reveal/ --viewports desktop
+j 'if(r.pages[0].failing.length!==1)process.exit(1)' || fail "a field revealed on scroll was not measured"
+# Nothing measured is not "no field shows two".
+run 2 --pages /empty/ --viewports desktop
+grep -Fq 'no field was measured' "$tmp/err" || fail "a run that measured nothing does not say so"
 # A login form is not the page that was asked for, and a 404 is not a pass.
 run 2 --pages /members/ --viewports desktop
 grep -Fq 'redirected to /login/' "$tmp/err" || fail "a redirect to a login was not reported"

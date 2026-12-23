@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>focus-probe fixture: a footer revealed on scroll</title>
+<style>
+  main { height: 3000px; }
+  footer { padding: 40px; opacity: 0; transition: opacity .3s; }
+  footer.in { opacity: 1; }
+  form { padding: 20px; width: 240px; }
+  form:focus-within { box-shadow: 0 0 0 3px navy; }
+  input:focus-visible { outline: 2px solid navy; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main></main>
+<footer><form><input id="late"></form></footer>
+<script>
+  // Hidden again when it leaves the screen, as scroll animation libraries do without `once`.
+  new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('in', e.isIntersecting)))
+    .observe(document.querySelector('footer'));
+</script>
+</body>
+</html>

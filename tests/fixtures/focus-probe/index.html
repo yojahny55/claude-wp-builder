@@ -21,6 +21,18 @@
   .pseudo::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
   .pseudo:focus-within::after { box-shadow: 0 0 0 2px navy; }
 
+  /* BAD: the second ring is there all along and only its opacity changes. */
+  .faded .panel { box-shadow: 0 0 0 3px green; opacity: 0; transition: opacity .2s; }
+  .faded:focus-within .panel { opacity: 1; }
+
+  /* BAD: the ring is on a box outside the form. */
+  .outer:focus-within { box-shadow: 0 0 0 3px navy; }
+
+  /* GOOD: a suggestion list that opens on focus has a border, and it is not a ring. */
+  .list { position: absolute; top: 100%; left: 0; width: 200px; height: 60px; border: 1px solid #999; visibility: hidden; }
+  .suggest:focus-within .list { visibility: visible; }
+  .suggest input:focus { outline: 2px solid navy; }
+
   /* GOOD: one ring, on the box, animated. */
   .wrapped .panel { transition: box-shadow .4s; }
 
@@ -48,6 +60,9 @@
 <form><input id="bordered" class="bordered"></form>
 <form class="pseudo"><input id="pseudo" class="leak"></form>
 <form class="black"><input id="black"></form>
+<form class="faded"><span class="panel"></span><input id="faded" class="leak"></form>
+<div class="outer"><form><input id="outer" class="leak"></form></div>
+<form class="suggest"><input id="suggest"><div class="list"></div></form>
 <form class="sbox wrapped"><span class="panel"></span><textarea id="wrapped"></textarea></form>
 <form><input id="glued" class="glued"></form>
 <form><input id="twotone" class="twotone"></form>

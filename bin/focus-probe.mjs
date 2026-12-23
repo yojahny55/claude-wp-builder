@@ -9,18 +9,21 @@
  * reading the field alone: the second ring is on another element, often a decorative sibling.
  *
  * For every visible field of every page, the tool blurs, snapshots, focuses and snapshots again:
- * the field, its ancestors up to the form (at most 4), the children of those ancestors, and
- * the ::before/::after of all of them. What appears or changes on focus is an indicator:
+ * the field, its 4 nearest ancestors, the children of those ancestors, and the ::before/::after
+ * of all of them. What appears or changes on focus is an indicator:
  *
  *   - an outline; a box-shadow layer that surrounds the box (no offset); the changed sides of
  *     a border. A shadow with an offset is an elevation, not a ring, and is ignored. So is
  *     anything fully transparent, hidden, or cut away by an overflow:hidden ancestor.
+ *   - An element that was hidden and shows on focus (a ring faded in by opacity) counts with
+ *     everything it draws, if it surrounds the field. A suggestion list that opens does not.
  *   - The layers of one box-shadow are one indicator (a two-tone ring is one ring).
  *   - Bands that touch (within 1px on every side they share) are one indicator: a border that
  *     changes colour with a ring glued to it reads as one line. A gap between them is what
  *     makes two.
  *
- * Every field measured is listed with its indicators, so a report can say what was looked at.
+ * The page is scrolled once, and each field is scrolled into view and given time to be revealed:
+ * scroll animations keep a footer transparent until then. Every field measured is listed with its indicators, so a report can say what was looked at.
  * A field that is hidden (a closed dialog) or does not take the focus (an inert slide) is listed
  * as `unmeasured`. A field with no indicator is listed too, but is not a finding here: a
  * background change or the caret can be the indicator, which A11Y-025/026 judge.
@@ -33,8 +36,8 @@
  *          [--selector <css>] [--storage-state <file.json>] [--out <file.json>]
  * output: JSON { site, pages: [{ path, viewport, fields: [{ selector, indicators }], failing }], unmeasured }
  *   indicators = [{ selector, kind, value }] per visible ring; `parts` holds the bands of a merged one.
- * exit 0 = no field shows two, 1 = at least one does, 2 = no browser or playwright-core, or a page
- * that could not be measured, 3 = crash, 64 = usage. Nothing is installed or downloaded.
+ * exit 0 = no field shows two, 1 = at least one does, 2 = no browser or playwright-core, a page
+ * that could not be measured or not one field measured, 3 = crash, 64 = usage. Nothing is installed or downloaded.
  */
 import './lib/stdio-blocking.mjs';
 import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -94,7 +97,7 @@ async function loadChromium() {
 
 /* Runs inside the page. */
 async function probePage(css) {
-  const LEVELS = 4, TOUCH = 1, SETTLE_MAX = 2000;
+  const LEVELS = 4, TOUCH = 1, SETTLE_MAX = 2000, REVEAL = 200, MAX_SCREENS = 60;
   const SIDES = ['top', 'right', 'bottom', 'left'];
   const up = (n) => n.parentElement || (n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
   const name = (el) => {
@@ -133,16 +136,16 @@ async function probePage(css) {
   };
   const near = (el) => {
     const set = new Set([el]);
-    for (let p = up(el), i = 0; p && p !== document.body && i < LEVELS; p = up(p), i++) {
+    for (let p = up(el), i = 0; p && p !== document.documentElement && i < LEVELS; p = up(p), i++) {
       set.add(p);
       for (const c of p.children) set.add(c);
-      if (p.tagName === 'FORM') break;
     }
     return [...set];
   };
   const read = (el, pseudo) => {
     const cs = getComputedStyle(el, pseudo);
-    if (pseudo && (cs.content === 'none' || cs.content === 'normal' || cs.display === 'none' || cs.opacity === '0')) return null;
+    if (pseudo && (cs.content === 'none' || cs.content === 'normal' || cs.display === 'none'
+      || cs.visibility !== 'visible' || cs.opacity === '0')) return null;
     return {
       outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 && !clear(cs.outlineColor)
         ? { value: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor} offset ${cs.outlineOffset}`,
@@ -154,7 +157,12 @@ async function probePage(css) {
       })),
     };
   };
-  const snapshot = (nodes) => nodes.flatMap((el) => [null, '::before', '::after'].map((p) => ({ el, pseudo: p, s: read(el, p) })));
+  // `s` is null for what the visitor does not see, so what a hidden element draws is new when it shows.
+  const snapshot = (nodes) => nodes.flatMap((el) => {
+    const seen = shown(el);
+    return [null, '::before', '::after'].map((p) => ({ el, pseudo: p, s: seen ? read(el, p) : null }));
+  });
+  const surrounds = (a, b) => a.top <= b.top + 1 && a.left <= b.left + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1;
   // The box a band is drawn around. A positioned pseudo-element has used offsets; any other is
   // taken to fill its element.
   const rectOf = (el, pseudo) => {
@@ -228,15 +236,30 @@ async function probePage(css) {
   const settle = async (nodes) => {
     const set = new Set(nodes);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const running = document.getAnimations().filter((a) => a instanceof CSSTransition && set.has(a.effect?.target));
+    const running = document.getAnimations().filter((a) => set.has(a.effect?.target) && a.effect.getTiming().iterations !== Infinity);
     await Promise.race([Promise.allSettled(running.map((a) => a.finished)), new Promise((r) => setTimeout(r, SETTLE_MAX))]);
   };
+  const chain = (el) => { const out = []; for (let n = el; n; n = up(n)) out.push(n); return out; };
+  // In view, and past the scroll animation that reveals it. Not laid out at all is hidden for good.
+  const reveal = async (el) => {
+    if (!el.getClientRects().length) return false;
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    if (!shown(el)) await new Promise((r) => setTimeout(r, REVEAL)); // the libraries throttle their scroll listener
+    await settle(chain(el));
+    return shown(el);
+  };
+
+  // Once through the page, a screen at a time, so lazy content exists before collecting.
+  for (let n = 0; n < MAX_SCREENS && n * innerHeight < document.documentElement.scrollHeight; n++) {
+    window.scrollTo({ top: n * innerHeight, behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 60));
+  }
 
   const out = { fields: [], failing: [], unmeasured: [] };
   for (const el of collect(document)) {
     const selector = name(el);
     if (el.disabled) continue;
-    if (!shown(el)) { out.unmeasured.push({ selector, reason: 'hidden (a closed dialog, drawer or tab, or a transparent native control)' }); continue; }
+    if (!(await reveal(el))) { out.unmeasured.push({ selector, reason: 'hidden (a closed dialog, drawer or tab, or a transparent native control)' }); continue; }
     const nodes = near(el);
     document.activeElement?.blur();
     await settle(nodes);
@@ -247,7 +270,8 @@ async function probePage(css) {
     if (el.getRootNode().activeElement !== el) { out.unmeasured.push({ selector, reason: 'the page moved the focus away' }); continue; }
     const bands = [];
     snapshot(nodes).forEach(({ el: n, pseudo, s }, i) => {
-      if (!s || !shown(n)) return;
+      if (!s) return;
+      if (!before[i].s && !surrounds(rectOf(n, pseudo), el.getBoundingClientRect())) return;
       for (const b of bandsOf(before[i].s, s)) {
         b.rect = rectOf(n, pseudo);
         b.sides = uncut(n, pseudo, b);
@@ -322,7 +346,10 @@ async function main() {
     }
   }
   process.stderr.write(`focus-probe: ${measured} field(s) measured, ${bad} with more than one focus indicator\n`);
-  process.exit(bad ? 1 : report.pages.some((pg) => pg.error) ? 2 : 0);
+  if (!measured) process.stderr.write('focus-probe: no field was measured: this run says nothing about focus indicators\n');
+  const blind = !measured || report.pages.some((pg) => pg.error);
+  if (bad) process.exit(1);
+  process.exit(blind ? 2 : 0);
 }
 
 main().catch((e) => { process.stderr.write(`focus-probe: ${e.stack || e}\n`); process.exit(3); });
