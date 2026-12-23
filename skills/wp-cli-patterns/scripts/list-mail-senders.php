@@ -85,6 +85,8 @@ foreach ( array( 'wp_mail_smtp', 'easy_wp_smtp' ) as $cwb_name ) {
 
 // FluentSMTP: an address mapped to a connection is kept. Any other goes out through the default
 // connection, as that connection's sender unless the connection can and does turn forcing off.
+// A message with no From header (`core`) always gets that sender; `wordpress@` written in a form
+// is a From header like any other.
 $cwb_o = get_option( 'fluentmail-settings' );
 if ( is_array( $cwb_o ) && ! empty( $cwb_o['connections'] ) && is_array( $cwb_o['connections'] ) ) {
 	$cwb_id   = isset( $cwb_o['misc']['default_connection'] ) ? $cwb_o['misc']['default_connection'] : '';
@@ -100,8 +102,8 @@ if ( is_array( $cwb_o ) && ! empty( $cwb_o['connections'] ) && is_array( $cwb_o[
 		}
 	}
 	if ( '' !== $cwb_from ) {
-		$cwb_rules['fluent-smtp'] = static function ( $email ) use ( $cwb_from, $cwb_any, $cwb_map, $cwb_default ) {
-			if ( in_array( strtolower( $email ), $cwb_map, true ) || ( $cwb_any && $email !== $cwb_default ) ) {
+		$cwb_rules['fluent-smtp'] = static function ( $email, $id ) use ( $cwb_from, $cwb_any, $cwb_map ) {
+			if ( in_array( strtolower( $email ), $cwb_map, true ) || ( $cwb_any && 'core' !== $id ) ) {
 				return $email;
 			}
 			return $cwb_from;
@@ -113,7 +115,9 @@ $cwb_active = array_merge( (array) get_option( 'active_plugins' ), array_keys( (
 $cwb_active = array_values( preg_grep( '/smtp/i', $cwb_active ) );
 $cwb_with   = array();
 foreach ( $cwb_rules as $cwb_name => $cwb_rule ) {
-	$cwb_with[ $cwb_name ] = array_map( $cwb_rule, $cwb_now );
+	foreach ( $cwb_now as $cwb_id => $cwb_email ) {
+		$cwb_with[ $cwb_name ][ $cwb_id ] = $cwb_rule( $cwb_email, $cwb_id );
+	}
 }
 // FluentSMTP replaces wp_mail() and picks the sender after the filter, so the filter does not show it.
 if ( isset( $cwb_with['fluent-smtp'] ) && preg_grep( '#^fluent-smtp/#', $cwb_active ) ) {
