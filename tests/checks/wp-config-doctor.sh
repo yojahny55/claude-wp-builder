@@ -79,9 +79,10 @@ if [ "$(id -u)" != 0 ]; then # root reads it anyway
   [ "$rc" = 1 ] || fail "a .claude it may not enter: exit $rc, want 1: $out"
   says 'FAIL  context    not checked'
 fi
-export GIT_TEST_ASSUME_DIFFERENT_OWNER=1
+# A CI runner sets safe.directory=* in its git config, and then git refuses nothing.
+export GIT_TEST_ASSUME_DIFFERENT_OWNER=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null
 doctor 1 'a repository git refuses to read'; says 'FAIL  gitignore  not checked'
-unset GIT_TEST_ASSUME_DIFFERENT_OWNER
+unset GIT_TEST_ASSUME_DIFFERENT_OWNER GIT_CONFIG_SYSTEM GIT_CONFIG_GLOBAL
 
 echo null >"$m"; doctor 1 'a manifest that is not an object'; says 'FAIL  manifest'
 printf '{ broken' >"$m"; doctor 1 'a manifest that does not parse'; says 'not valid JSON'; says 'skip  drift'; says 'warn  gitignore'
