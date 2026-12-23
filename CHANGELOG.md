@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-23
+
+### Added
+
+- **The audit reads the DNS of the domain that sends the site's mail (SEC-050).** A form or a
+  store could pass every check while its messages went to spam, because nothing looked at SPF or
+  DMARC. `bin/mail-dns.mjs` reads both for the address the site really sends from, and DKIM when
+  the selector is given. A lookup that fails is reported as unmeasured, never as a missing record,
+  and development domains are not looked up. It changes no DNS record: the fix is a text for
+  whoever runs the domain.
+
+- **`bin/release.sh X.Y.Z` prepares the files of a release.** The four version references, the
+  changelog block and the gates were separate steps by hand, and a missed one only showed when a
+  gate went red. The script checks the branch, the tree, the version and the fragments before it
+  writes anything, and prints what is left. It leaves the `BACKLOG.md` reconciliation to a person
+  and says when it is pending, also on a second release of the same day, which the date gate
+  cannot tell. It never commits, pushes, tags or publishes.
+
+### Fixed
+
+- **The craft family lint no longer loses rules after a glob.** It kept its own copy of the comment
+  reader fixed in 1.48.0, so `@source "../inc/*.php"` still opened a comment that ran to the next
+  `*/`, and a page with glass or rounded cards could report none. It now uses the shared reader.
+
+- **The tailwind starter's open mobile menu keeps the keyboard focus.** The menu closed on
+  Escape, but Tab walked out of it into the page it covered, so every new theme shipped the
+  defect that the accessibility audit reports as A11Y-031 (critical). Tab and Shift+Tab now go
+  round the menu button and the links that can be seen, read again on every key press. Only a
+  menu that covers the page (it, its header or its drawer is `position: fixed` or `absolute`)
+  does this; one that pushes the content down does not. No markup, class or style changed, and existing themes are untouched.
+
 ## [1.48.0] - 2026-12-23
 
 ### Added
