@@ -313,6 +313,12 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   network or production. The corpus check reads only whether each expected code fired, so
   a skipped tier is the coverage gate's to catch, not the corpus's. Not repeated: a corpus
   with real pages to render is a different fixture.
+- **`link-sweep.mjs --report-redirects` reports the redirects the sweep met, not every
+  redirect of the site.** It sends no request of its own, so a link that was sampled out,
+  answered by the database or left over budget is not in it; `--full` and a list of URLs of
+  your own widen it. It reads HTTP redirects only: a meta refresh or a JavaScript redirect
+  answers `200`. The chain stops at five hops, and at a host the sweep may not request, and
+  is then flagged `unfinished`. Whether the final page is the right one is not judged.
 - **The manifest reconciliation measures, but only what WP-CLI can reach.** `/wp-audit`
   Step 2.5 re-measures plugins, PHP version, web server and Tier 3 availability on every
   run instead of trusting the manifest. Without Tier 2 it can measure none of them, and

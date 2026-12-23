@@ -50,7 +50,7 @@
  *   link-sweep.mjs --site <origin> [--urls <file>] [--clone-origin <host>]
  *                  [--follow-clone-origin] [--concurrency <1-4>] [--per-group <n>] [--full]
  *                  [--per-page <n>] [--max <n>] [--timeout <s>] [--budget <s>] [--insecure]
- *                  [--delay-ms <n>] [--stop-on-block]
+ *                  [--delay-ms <n>] [--stop-on-block] [--report-redirects]
  *
  * --delay-ms waits that long after each request and runs the sweep with one worker. Use it
  * against a production host behind fail2ban, CrowdSec or ModSecurity, where a fast
@@ -59,6 +59,17 @@
  * connection: every link not yet requested comes back `unmeasured`, and the exit code is 4
  * so the caller can mark the host blocked. A retry against a ban extends the ban. A local
  * site needs neither flag.
+ *
+ * --report-redirects adds `redirects` to the output: one entry per link that answered with a
+ * redirect, with every hop (`status`, `from`, `to`), `final`, `final_status` and `flags`. It
+ * reads the hops the sweep follows anyway, so it sends no request of its own and changes
+ * neither `results` nor a verdict. The flags:
+ *       chain        more than one hop: the link should point at the last one
+ *       loop         a hop leads back to a URL already requested in the chain
+ *       downgrade    a hop goes from https to http, wherever the chain ends
+ *       temporary    a hop is not a 301 or a 308
+ *       dead-target  the chain ends in a 4xx or 5xx
+ *       unfinished   the last hop listed was not followed, or did not answer; `reason` says why
  *
  * Output: JSON on stdout, `{ summary, results }`. Each result carries `url`, `class`,
  * `status` (HTTP code or null), `final` (after redirects), `verdict`
@@ -73,7 +84,7 @@ import { Refused, isLinkLocal, isPrivateHost, checkResolved, siteIsLocal } from 
 
 const USAGE = 'usage: link-sweep.mjs --site <origin> [--urls <file>] [--clone-origin <host>] ' +
   '[--follow-clone-origin] [--concurrency <1-4>] [--per-group <n>] [--full] [--per-page <n>] [--max <n>] ' +
-  '[--timeout <s>] [--budget <s>] [--insecure] [--delay-ms <n>] [--stop-on-block]';
+  '[--timeout <s>] [--budget <s>] [--insecure] [--delay-ms <n>] [--stop-on-block] [--report-redirects]';
 const MAX_CONCURRENCY = 4;
 const UA = 'claude-wp-builder-link-sweep';
 
@@ -85,7 +96,7 @@ function usage(msg) {
 
 function parseArgs(argv) {
   const o = { concurrency: MAX_CONCURRENCY, perGroup: 20, perPage: 0, max: 0, timeout: 10, budget: 120,
-    full: false, followClone: false, insecure: false, delayMs: 0, stopOnBlock: false };
+    full: false, followClone: false, insecure: false, delayMs: 0, stopOnBlock: false, reportRedirects: false };
   const num = (v, flag) => {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0) usage(`${flag} needs a non-negative number`);
@@ -109,6 +120,7 @@ function parseArgs(argv) {
       case '--insecure': o.insecure = true; break;
       case '--delay-ms': o.delayMs = Math.floor(num(next(), a)); break;
       case '--stop-on-block': o.stopOnBlock = true; break;
+      case '--report-redirects': o.reportRedirects = true; break;
       case '-h': case '--help': process.stdout.write(USAGE + '\n'); process.exit(0);
       default: usage(`unknown argument ${a}`);
     }
@@ -178,6 +190,7 @@ function isChallenge(res, body) {
 const MAX_HOPS = 5;
 
 class RedirectLoop extends Error {}
+const LOOP_REASON = 'redirect loop';
 
 // Refuse a redirect target the original link's classification never saw. Link-local and
 // metadata addresses are refused by their literal spelling (IPv4-mapped IPv6 included) and by
@@ -200,8 +213,11 @@ async function checkHop(o, u, what = 'redirect to', { signal, initial = false } 
 }
 
 // fetch() with redirects followed by hand, at most MAX_HOPS, each target checked first.
-// The returned response carries `finalUrl`, the last URL actually requested.
-async function fetchChecked(o, url, init) {
+// The returned response carries `finalUrl`, the last URL actually requested. `hops` receives
+// every redirect answered, the one refused included; it is emptied first, so after a second
+// request for the same link (HEAD, then GET) it holds the chain that answered for the link.
+async function fetchChecked(o, url, init, hops) {
+  hops.length = 0;
   let cur = url;
   // The original link gets the same per-target policy as a redirect hop (same-host links pass).
   let first;
@@ -213,10 +229,11 @@ async function fetchChecked(o, url, init) {
     const loc = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
     if (!loc) { res.finalUrl = cur; return res; }
     await res.body?.cancel();
+    let next = null;
+    try { next = new URL(loc, cur); next.hash = ''; } catch { /* refused below, once the hop is recorded */ }
+    hops.push({ status: res.status, from: cur, to: next ? next.href : loc });
     if (hop >= MAX_HOPS) throw new Refused(`more than ${MAX_HOPS} redirects not followed`);
-    let next;
-    try { next = new URL(loc, cur); } catch { throw new Refused('redirect with an unparseable Location'); }
-    next.hash = '';
+    if (!next) throw new Refused('redirect with an unparseable Location');
     // A target already requested in this chain is a cycle: the link is dead, not unmeasured.
     // A long chain of distinct URLs is still only "not followed" (the hop cap above).
     if (seen.has(next.href)) throw new RedirectLoop();
@@ -226,23 +243,23 @@ async function fetchChecked(o, url, init) {
   }
 }
 
-async function request(o, url, deadline) {
+async function request(o, url, deadline, hops) {
   const left = deadline - Date.now();
   if (left <= 0) return { verdict: 'unmeasured', status: null, reason: 'budget exhausted before this link' };
   const signal = AbortSignal.timeout(Math.min(o.timeout * 1000, left));
   const headers = { 'user-agent': UA };
   try {
-    let res = await fetchChecked(o, url, { method: 'HEAD', headers, signal });
+    let res = await fetchChecked(o, url, { method: 'HEAD', headers, signal }, hops);
     let body = '';
     if (res.status === 405 || res.status === 501) {
       res = await fetchChecked(o, url, { method: 'GET', signal,
-        headers: { ...headers, range: 'bytes=0-0' } });
+        headers: { ...headers, range: 'bytes=0-0' } }, hops);
       await res.body?.cancel();
     }
     if ([403, 429, 503].includes(res.status) && !res.headers.get('cf-mitigated')) {
       // A HEAD carries no body; read at most 64 KB of one GET to tell a challenge page from a
       // real refusal. One request, same User-Agent: a challenge is not a reason to retry.
-      const g = await fetchChecked(o, url, { method: 'GET', headers, signal });
+      const g = await fetchChecked(o, url, { method: 'GET', headers, signal }, hops);
       const reader = g.body?.getReader();
       let got = 0;
       const dec = new TextDecoder();
@@ -275,7 +292,7 @@ async function request(o, url, deadline) {
     else if (moved) verdict = 'redirect';
     return { verdict, status: res.status, final: res.finalUrl };
   } catch (e) {
-    if (e instanceof RedirectLoop) return { verdict: 'broken', status: null, reason: 'redirect loop' };
+    if (e instanceof RedirectLoop) return { verdict: 'broken', status: null, reason: LOOP_REASON };
     if (e instanceof Refused) return { verdict: 'unmeasured', status: null, reason: e.message };
     const timeout = e.name === 'TimeoutError' || e.name === 'AbortError';
     if (timeout && Date.now() >= deadline) {
@@ -289,6 +306,32 @@ async function request(o, url, deadline) {
     if (o.stopOnBlock && (code === 'ECONNREFUSED' || code === 'ECONNRESET')) result.blocked = true;
     return result;
   }
+}
+
+const PERMANENT = [301, 308];
+const REDIRECT_FLAGS = ['chain', 'loop', 'downgrade', 'temporary', 'dead-target', 'unfinished'];
+
+// One entry of the redirect report: the link's own result, read next to the hops behind it.
+function describeRedirect(r, hops) {
+  const loop = r.reason === LOOP_REASON;
+  const has = {
+    chain: hops.length > 1,
+    loop,
+    downgrade: hops.some((h) => /^https:/i.test(h.from) && /^http:/i.test(h.to)),
+    temporary: hops.some((h) => !PERMANENT.includes(h.status)),
+    'dead-target': r.status >= 400 && r.verdict === 'broken',
+    // No status means nothing answered at the end of the chain.
+    unfinished: r.status === null && !loop,
+  };
+  return { url: r.url, class: r.class, pages: r.pages, hops, final: r.final ?? null, final_status: r.status,
+    flags: REDIRECT_FLAGS.filter((f) => has[f]), ...(r.reason ? { reason: r.reason } : {}) };
+}
+
+function redirectReport(all, hopsOf) {
+  const redirects = all.filter((r) => hopsOf.get(r)?.length).map((r) => describeRedirect(r, hopsOf.get(r)));
+  const counts = { links: redirects.length };
+  for (const f of REDIRECT_FLAGS) counts[f] = redirects.filter((r) => r.flags.includes(f)).length;
+  return { redirects, counts };
 }
 
 async function main() {
@@ -362,6 +405,7 @@ async function main() {
   let peak = 0;
   let blocked = null;
   let sent = 0;
+  const hopsOf = new Map();
   const worker = async () => {
     while (next < queue.length) {
       const r = queue[next++];
@@ -372,7 +416,9 @@ async function main() {
       inFlight++;
       sent++;
       peak = Math.max(peak, inFlight);
-      try { Object.assign(r, await request(o, r.url, deadline)); } finally { inFlight--; }
+      const hops = [];
+      hopsOf.set(r, hops);
+      try { Object.assign(r, await request(o, r.url, deadline, hops)); } finally { inFlight--; }
       if (r.blocked && o.stopOnBlock && !blocked) blocked = `the sweep stopped at a block on ${r.url}`;
       if (!blocked && o.delayMs > 0 && next < queue.length) await new Promise((res) => setTimeout(res, o.delayMs));
     }
@@ -387,7 +433,13 @@ async function main() {
     delete r.blocked;
     summary[r.verdict] = (summary[r.verdict] || 0) + 1;
   }
-  process.stdout.write(JSON.stringify({ summary, results: all }, null, 2) + '\n');
+  const out = { summary, results: all };
+  if (o.reportRedirects) {
+    const report = redirectReport(all, hopsOf);
+    summary.redirects = report.counts;
+    out.redirects = report.redirects;
+  }
+  process.stdout.write(JSON.stringify(out, null, 2) + '\n');
   if (blocked) process.exitCode = 4;
 }
 
