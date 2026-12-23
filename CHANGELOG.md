@@ -2,6 +2,56 @@
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-23
+
+### Added
+
+- **The block editor offers the site's own colours.** A generated Tailwind theme kept its palette in
+  the `@theme` block, which the editor never reads, so whoever edited a page was offered
+  WordPress's default swatches and typed the brand colour by hand. `bin/editor-palette.mjs` writes
+  those tokens to `inc/editor-palette.php`, the theme registers them, `/wp-init` generates the file
+  and `/wp-finalize` fails when it is out of date. It is a theme support and not a `theme.json`,
+  because one changes the markup core prints for group blocks. New themes only.
+
+- **`wp-env-setup.sh doctor --domain=`.** When a local site did not open, the vhost, the
+  certificate, the hosts entry and the PHP-FPM socket were each checked by hand, and `/wp-debug`
+  only looked inside WordPress. `doctor` follows the web server's includes to the block that
+  serves the domain, whatever its file is called, and checks what that block names. It needs no
+  sudo and changes nothing. What only root can read is `unmeasured`, never a failure: exit `0`
+  nothing failed, `1` a check failed, `2` something could not be measured. `/wp-debug` runs it on
+  native sites that do not load.
+
+- **`link-sweep.mjs --report-redirects`.** The sweep said that a link redirects and where it
+  ends, so a two-step chain, a hop that drops `https` for `http` and a temporary `302` left in
+  place of a `301` all read the same, and a migration's redirect map could not be checked from
+  it. The flag adds a `redirects` list with every hop of each redirected link and the flags
+  `chain`, `loop`, `downgrade`, `temporary`, `dead-target` and `unfinished`. It sends no extra
+  request, and without it the output does not change.
+
+- **`prod-gate.sh --report`.** After an audit nobody could say what the production host had
+  received: the gate kept a lock, a time stamp and a blocked flag, and no history. It now logs
+  each command it handles, by program name and never with its arguments, and `--report` sums per
+  host the commands sent, those refused because the host was blocked or busy, the seconds spent
+  waiting, pacing and running, and the block with its time and reason. `/wp-audit` runs it once
+  at Step 8 and puts it in the report's Scope and coverage section. It counts commands, not
+  requests.
+
+- **`ssl-generate` signs with `mkcert` when the user already has it.** Every local site got a
+  self-signed certificate, so the browser stopped at a warning on each one, even on a machine whose
+  `mkcert` CA was already trusted. The certificate now comes from that CA, the one of the user who
+  called `sudo` and not root's, at the same paths, and `--json` names the `issuer`. With no
+  `mkcert`, no CA, a CA the system does not trust or an error, it is `openssl` as before. The
+  plugin never installs `mkcert` or runs `mkcert -install`.
+
+### Fixed
+
+- **The CSS lints no longer lose rules after a glob.** The reader they share blanked comments before
+  strings, so `@source "../inc/*.php"` opened a comment that ran to the next `*/`, and every rule in
+  between went unchecked in silence.
+
+- **`/wp-debug` finds its permissions fix.** The command named `bin/wp-env-setup.sh` by a relative
+  path, which resolves against the user's project, where that file does not exist.
+
 ## [1.47.0] - 2026-12-23
 
 ### Added
