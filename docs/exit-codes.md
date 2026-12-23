@@ -160,7 +160,7 @@ named exception (read by every command through `skills/wp-manifest-gate/SKILL.md
 | Code | Meaning |
 |---|---|
 | 0 | ok |
-| 2 | usage, invalid plan, or the approved prompt changed |
+| 2 | usage, invalid plan, the approved prompt changed, or the estimate is over max_usd |
 | 3 | no API key (nothing written, nothing billed) |
 | 4 | one or more slots failed, or crash |
 

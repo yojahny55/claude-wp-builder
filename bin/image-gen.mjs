@@ -11,8 +11,9 @@
  *
  * Exit codes: 0 clean, 2 the input was refused before any request (a missing,
  * unreadable or non-object plan file, an unknown provider, a gap with both or neither of
- * prompt/use, two `use` files that share a basename, or a composed prompt that
- * no longer matches the one plan showed and the operator approved), 3 no key (nothing written,
+ * prompt/use, two `use` files that share a basename, a composed prompt that
+ * no longer matches the one plan showed and the operator approved, or an estimate
+ * over the plan's `max_usd`), 3 no key (nothing written,
  * nothing billed), 4 one or more slots failed after work began.
  */
 import './lib/stdio-blocking.mjs';
@@ -84,6 +85,39 @@ export function snapSize(width) {
 const EST_GOOGLE = { '512px': 0.045, '1K': 0.067, '2K': 0.101 };
 export function estCost(vendor, size) {
   return vendor === 'openai' ? 0.03 : (EST_GOOGLE[size] ?? 0.101);
+}
+
+// `max_usd` is the operator's ceiling for one run of the plan. It lives in the plan file, so
+// `run` enforces the number `plan --max-usd` was given and a later `plan` without the flag keeps
+// it. It is compared with the estimates above: it stops a plan that is too big, not a bill.
+function readCap(plan) {
+  const cap = plan.max_usd;
+  if (cap === undefined) return null;
+  if (typeof cap !== 'number' || !Number.isFinite(cap) || cap < 0) {
+    warn(`max_usd in the plan is ${JSON.stringify(cap)}: it must be a number of dollars, 0 or more`);
+    process.exit(2);
+  }
+  return cap;
+}
+// What generating these gaps would cost: { decided, open, plates }. Priced here for `plan` and
+// `run` alike, never read from est_cost, because the provider, a size or a hand-added gap may
+// have changed since. A cached plate is free, and gaps with one hash are one plate. A gap with
+// neither prompt nor client file yet is `open`: it may still end up free.
+function price(gaps, imgDir, vendor, model) {
+  const plates = new Map();
+  let open = 0;
+  for (const g of gaps) {
+    if (g.use) continue;
+    if (!g.prompt) open += estCost(vendor, g.size);
+    else if (!isCached(imgDir, g, model)) plates.set(plateHash(g.prompt_sent, g.aspect, model, g.size), estCost(vendor, g.size));
+  }
+  return { decided: [...plates.values()].reduce((n, c) => n + c, 0), open, plates: plates.size + gaps.filter((g) => !g.use && !g.prompt).length };
+}
+function refuseOverCap(total, cap) {
+  if (cap === null || total <= cap + 1e-9) return;
+  warn(`Over the cap: ~$${total.toFixed(3)} estimated, $${cap} allowed (max_usd). Nothing generated, nothing billed.`);
+  warn('Put client files in some slots ("use"), choose compositions with fewer images, or run plan again with a higher --max-usd.');
+  process.exit(2);
 }
 
 export function plateHash(prompt, aspect, model, size) {
@@ -179,9 +213,11 @@ function writePlan(demo, plan) {
   writeFileSync(planPath(demo), JSON.stringify(plan, null, 2) + '\n');
 }
 
-function cmdPlan(demo) {
+function cmdPlan(demo, maxUsd) {
   const plan = readPlan(demo);
   const [vendor, model] = parseProvider(plan);
+  if (maxUsd !== null) plan.max_usd = maxUsd;
+  const cap = readCap(plan);
   const imgDir = join(demo, 'assets', 'img');
   const build = readBuild(demo);
 
@@ -218,9 +254,9 @@ function cmdPlan(demo) {
   plan.unused_assets = (plan.assets_on_disk || []).filter((a) => !claimed.has(a.path));
   writePlan(demo, plan);
 
-  const billable = gaps.filter((g) => !g.use && !g.cached);
-  const total = billable.reduce((n, g) => n + g.est_cost, 0);
-  say(`Image plan - ${billable.length} plate(s) to generate, ~$${total.toFixed(2)} (${plan.provider})`);
+  const cost = price(gaps, imgDir, vendor, model);
+  const total = cost.decided + cost.open;
+  say(`Image plan - ${cost.plates} plate(s) to generate, ~$${total.toFixed(2)} (${plan.provider})`);
   for (const g of gaps) {
     const state = g.use ? `use ${g.use}` : g.cached ? 'cached' : g.prompt ? 'generate' : 'NEEDS PROMPT';
     say(`  ${g.page}  ${g.section}  ${g.slot}  ${g.aspect}  ${g.size}  ${state}`);
@@ -229,11 +265,16 @@ function cmdPlan(demo) {
     say(`  unused docs/ assets: ${plan.unused_assets.map((a) => a.path).join(', ')}`);
   }
   say('Costs are estimates, not a bill.');
+  if (cap === null) return;
+  say(`Cap: $${cap} (max_usd)`);
+  refuseOverCap(cost.decided, cap);
+  if (total > cap + 1e-9) say('  over it if every slot marked NEEDS PROMPT is generated: give some of them a client file ("use")');
 }
 
 async function cmdRun(demo) {
   const plan = readPlan(demo);
   const [vendor, model] = parseProvider(plan);
+  const cap = readCap(plan);
   const imgDir = join(demo, 'assets', 'img');
   mkdirSync(imgDir, { recursive: true });
   const gaps = plan.gaps || [];
@@ -289,6 +330,8 @@ async function cmdRun(demo) {
     }
     seen.set(basename(g.use), src);
   }
+
+  refuseOverCap(price(gaps, imgDir, vendor, model).decided, cap);
 
   const needsKey = gaps.some((g) => g.prompt && !isCached(imgDir, g, model));
   const envVar = ENV_VAR[vendor];
@@ -481,14 +524,26 @@ export async function callOpenAI(model, key, g) {
 const invokedAs = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : null;
 if (invokedAs === import.meta.url) {
   const [, , sub, ...rest] = process.argv;
-  const demoIdx = rest.indexOf('--demo');
-  const demo = demoIdx >= 0 ? rest[demoIdx + 1] : null;
+  // Every argument is a known flag with its value. A typo in --max-usd that was ignored
+  // would leave the run without the ceiling the operator asked for.
+  const flags = {};
+  let badArgs = rest.length % 2 === 1;
+  for (let i = 0; i < rest.length; i += 2) {
+    if (rest[i] === '--demo' || (rest[i] === '--max-usd' && sub === 'plan')) flags[rest[i]] = rest[i + 1];
+    else badArgs = true;
+  }
+  const demo = badArgs ? null : flags['--demo'];
+  const rawCap = flags['--max-usd'];
+  if (rawCap !== undefined && !/^\d+(\.\d+)?$/.test(rawCap)) {
+    warn(`--max-usd wants a number of dollars such as 0.50, got "${rawCap}"`);
+    process.exit(2);
+  }
 
   try {
-    if (sub === 'plan' && demo) cmdPlan(demo);
+    if (sub === 'plan' && demo) cmdPlan(demo, rawCap === undefined ? null : Number(rawCap));
     else if (sub === 'run' && demo) await cmdRun(demo);
     else {
-      warn('usage: image-gen.mjs (plan|run) --demo <dir>');
+      warn('usage: image-gen.mjs plan --demo <dir> [--max-usd <n>] | run --demo <dir>');
       process.exit(2);
     }
   } catch (e) {

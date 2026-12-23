@@ -740,4 +740,46 @@ node --input-type=module -e '
   if (!threw || left.length) throw new Error("threw=" + threw + " left=" + left);
 ' "$PWD" "$rb/blk" || fail "a failed plate write must remove its temp file"
 
+# The ceiling (`plan --max-usd`). No key anywhere: past the cap check, `run` stops with 3, so
+# 2 means "refused by the cap" and 3 "within it" without a request ever being possible.
+cap="$tmp/cap"; mkdir -p "$cap/assets/img"
+printf '%s' '{"provider":"google/m","sections":[{"page":"index","section":"features","composition":"feature-zigzag"}],"assets_on_disk":[]}' > "$cap/.image-plan.json"
+capped() { # capped <want-exit> <what> <args...>
+  local want=$1 what=$2 rc=0; shift 2
+  out=$(env -u GEMINI_API_KEY -u OPENAI_API_KEY node "$g" "$@" --demo "$cap" 2>&1) || rc=$?
+  [ "$rc" = "$want" ] || fail "$what: exit $rc, want $want: $out"
+}
+setplan() { node -e 'const fs=require("fs"),f=process.argv[1],p=JSON.parse(fs.readFileSync(f));eval(process.argv[2]);fs.writeFileSync(f,JSON.stringify(p))' "$cap/.image-plan.json" "$1"; }
+says() { case "$out" in *"$1"*) ;; *) fail "did not say: $1 -- $out" ;; esac; }
+capped 0 'slots nobody has filled yet may still be free' plan --max-usd 0.20
+says 'over it if every slot marked NEEDS PROMPT is generated'
+setplan 'p.gaps.forEach((g,i)=>{g.prompt="shot "+i})'
+capped 0 'two 2K plates under the ceiling' plan --max-usd 0.21
+capped 2 'two 2K plates over it' plan --max-usd 0.20
+says '0.202 estimated, $0.2 allowed'
+capped 2 'a later plan without the flag keeps the ceiling' plan
+capped 2 'run enforces the number plan was given' run
+[ -z "$(ls -A "$cap/assets/img")" ] || fail "a refused run wrote an image"
+setplan 'p.gaps.forEach((g)=>{g.est_cost=0})'
+capped 2 'run prices the plates itself' run
+setplan 'p.gaps.forEach((g)=>{g.prompt="same shot";g.prompt_sent=""})'
+capped 3 'two gaps with one prompt are one plate' run
+capped 0 'and plan counts them the same way' plan; says '1 plate(s) to generate'
+setplan 'p.gaps.forEach((g,i)=>{g.prompt="shot "+i;g.prompt_sent=""})'
+capped 2 'both again' plan
+paid=$(node --input-type=module -e 'const m=await import(process.argv[1]+"/bin/image-gen.mjs");const g=JSON.parse((await import("node:fs")).readFileSync(process.argv[2])).gaps[0];console.log(m.plateHash(g.prompt_sent,g.aspect,"m",g.size))' "$PWD" "$cap/.image-plan.json")
+touch "$cap/assets/img/gen-$paid.jpg"
+capped 0 'a plate already paid for is free in plan' plan
+capped 3 'and in run' run
+setplan 'p.gaps[0].prompt="another";p.gaps[0].prompt_sent="";p.gaps[1].prompt="";p.gaps[1].use="docs/a.jpg"'
+capped 3 'a client file costs nothing' run
+capped 0 'a higher ceiling replaces the old one' plan --max-usd 5
+setplan 'p.max_usd="5"'
+capped 2 'a ceiling that is not a number' run
+setplan 'p.max_usd=5'
+for bad in -1 1e3 '$1' '' abc; do capped 2 "--max-usd '$bad'" plan --max-usd "$bad"; done
+capped 2 'a mistyped flag is refused, not ignored' plan --max-us 1
+capped 2 'run takes no ceiling of its own' run --max-usd 1
+grep >/dev/null -c -F -- '--max-usd' skills/wp-demo-run/references/craft-composition.md || fail "the craft step does not offer --max-usd"
+
 echo PASS
