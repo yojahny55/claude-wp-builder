@@ -72,6 +72,7 @@ server {
 server { listen 80; server_name site.local.com; return 301 https://\$server_name\$request_uri; }
 server {
     listen 443 ssl;# attached comment
+    add_header X-Frame-Options "SAMEORIGIN"; # see "docs"
     server_name www.site.local.com
         site.local.com;
     ssl_certificate $W/pem/$1.crt;
@@ -136,6 +137,12 @@ if [ "$(id -u)" != 0 ]; then
   "$(PATH="$STUB_ORIG_PATH" command -v ln)" -s locked/k.key "$W/link.key"
   nginx_vhost good "unix:$W/fpm.sock" | sed "s#ssl_certificate_key $W/pem/good.key#ssl_certificate_key $W/link.key#" > "$V"
   doctor 2 "symlink into an unreadable directory" "$D"; state certificate-key unmeasured "symlink into an unreadable directory"
+  # And behind a symlinked directory.
+  "$(PATH="$STUB_ORIG_PATH" command -v ln)" -s locked/sub "$W/dirlink"
+  nginx_vhost good "unix:$W/fpm.sock" | sed "s#ssl_certificate_key $W/pem/good.key#ssl_certificate_key $W/dirlink/k.key#" > "$V"
+  doctor 2 "symlinked unreadable directory" "$D"; state certificate-key unmeasured "symlinked unreadable directory"
+  "$(PATH="$STUB_ORIG_PATH" command -v ln)" -s loop "$W/loop"
+  nginx_vhost good "unix:$W/loop" > "$V"; doctor 1 "symlink loop" "$D"; state php-fpm fail "symlink loop"
   nginx_vhost good "unix:$W/fpm.sock" > "$V"; "$REAL_CHMOD" 000 "$E/nginx/nginx.conf"
   doctor 2 "unreadable nginx.conf" "$D" --web-server=nginx
   state vhost ok "unreadable nginx.conf"; state vhost-enabled unmeasured "unreadable nginx.conf"

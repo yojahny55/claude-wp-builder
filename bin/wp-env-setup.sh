@@ -695,23 +695,22 @@ cmd_native_remove() {
 DOCTOR_ETC="${WP_ENV_DOCTOR_ETC:-/etc}"
 SEP=$'\037'
 
-# Prints "exists", "missing" or "unknown" (a parent directory cannot be entered). A symlink is
-# judged by its target, which may sit in a directory this user cannot enter.
+# Prints "exists", "missing" or "unknown" (a directory on the way cannot be entered). A symlink
+# that does not resolve, the path itself or a parent, is judged by where it points.
 path_state() {
-    local path="$1" dir target hop
+    local path="$1" target hops=0
     if [[ -e "$path" ]]; then echo "exists"; return; fi
-    for hop in 1 2 3 4 5 6 7 8; do
-        [[ -L "$path" ]] || break
-        target=$(readlink -- "$path") || break
-        [[ "$target" == /* ]] || target="$(dirname -- "$path")/$target"
-        path="$target"
-    done
-    dir="$path"
-    while [[ "$dir" != "/" && "$dir" != "." ]]; do
-        dir=$(dirname -- "$dir")
-        if [[ -d "$dir" ]]; then
-            if [[ -x "$dir" ]]; then echo "missing"; else echo "unknown"; fi
+    while [[ "$path" != "/" && "$path" != "." ]]; do
+        if [[ -d "$path" ]]; then
+            if [[ -x "$path" ]]; then echo "missing"; else echo "unknown"; fi
             return
+        fi
+        if [[ -L "$path" && $hops -lt 8 ]] && target=$(readlink -- "$path"); then
+            hops=$((hops + 1))
+            [[ "$target" == /* ]] || target="$(dirname -- "$path")/$target"
+            path="$target"
+        else
+            path=$(dirname -- "$path")
         fi
     done
     echo "missing"
@@ -838,13 +837,22 @@ doctor_blocks() {
             else if (w[i] == "fastcgi_pass") fpm = first(fpm, address(w[i + 1]))
             else if (w[i] == "include") inc = 1
         }
+        # Left to right, so a quote that closes one string never pairs with the next: braces,
+        # semicolons and # are text inside quotes, and an unquoted # starts a comment.
+        function nginx_text(line,   out, q) {
+            out = ""
+            while (match(line, /"[^"]*"|#/)) {
+                q = substr(line, RSTART, RLENGTH); out = out substr(line, 1, RSTART - 1)
+                line = substr(line, RSTART + RLENGTH)
+                if (q == "#") { if (out == "" || out ~ /[ \t;{}]$/) return out }
+                else gsub(/[;{}#]/, "_", q)
+                out = out q
+            }
+            return out line
+        }
         function nginx(line,   q) {
             gsub(/\$\{[^}]*\}/, "$v", line)
-            while (match(line, /"[^"]*[;{}#][^"]*"/)) {   # these characters are text inside quotes
-                q = substr(line, RSTART, RLENGTH); gsub(/[;{}#]/, "_", q)
-                line = substr(line, 1, RSTART - 1) q substr(line, RSTART + RLENGTH)
-            }
-            if (match(line, /(^|[ \t;{}])#/)) line = substr(line, 1, RSTART + RLENGTH - 2)
+            line = nginx_text(line)
             buf = buf " " line
             while (match(buf, /[;{}]/)) {
                 q = substr(buf, RSTART, 1); line = substr(buf, 1, RSTART - 1); buf = substr(buf, RSTART + 1)
