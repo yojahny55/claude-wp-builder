@@ -210,3 +210,10 @@ Features:
 
 Next: Run /wp-footer to build the footer.
 ```
+
+When the agent reported `WARNING: no menu script in this theme`, every step still runs, and the
+summary replaces the "Responsive navigation" line with this one:
+
+```
+  - MENU BUTTON HAS NO SCRIPT: the theme has no assets/js/src/index.js; the mobile menu does not open yet
+```

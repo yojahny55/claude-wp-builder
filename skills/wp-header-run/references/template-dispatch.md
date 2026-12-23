@@ -51,8 +51,8 @@
 >     Never write a second menu script, and never rewrite the rest of that function. A theme
 >     whose `index.js` has no `initMobileMenu` (one migrated to Tailwind) gets the starter's
 >     function copied in, with its `DOMContentLoaded` guard. A theme with no `index.js` at
->     all: write the header, and report `BLOCKED: no menu script in this theme`. Name
->     `index.js` in your report whenever you changed it: it has to be compiled
+>     all: finish both files, and put the line `WARNING: no menu script in this theme` in your
+>     report. Name `index.js` in your report whenever you changed it: it has to be compiled
 >   - Skip-to-content link for accessibility
 >   - The `<header>` keeps `id="masthead"`. When the demo header is sticky or fixed, in-page
 >     anchors must land below it: the tailwind starter's `index.js` writes the header's live
