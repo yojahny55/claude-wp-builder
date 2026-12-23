@@ -15,9 +15,11 @@
 // selector. Comments are blanked and braces or semicolons inside strings neutralised first,
 // both length-preserving, so every offset still points at the source line.
 export function blankCss(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (m) => m.replace(/[{};]/g, ' '));
+  // One pass, whichever starts first: a glob in a string (`@source "../inc/*.php"`) opens no
+  // comment, and a quote inside a comment opens no string.
+  return text.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (m) =>
+    m.startsWith('/*') ? m.replace(/[^\n]/g, ' ') : m.replace(/[{};]/g, ' '),
+  );
 }
 /** Splits a selector list on top-level commas: `:is(.a, .b) .c` is one selector. */
 export function splitList(sel) {

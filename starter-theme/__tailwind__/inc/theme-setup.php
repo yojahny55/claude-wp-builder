@@ -42,6 +42,14 @@ function __starter___setup() {
         'script',
     ));
 
+    // Offer the theme's own colours in the block editor. The file is generated from the @theme
+    // tokens; no theme.json, which would change the markup core prints for group blocks.
+    $palette_file = get_template_directory() . '/inc/editor-palette.php';
+    $palette      = is_readable($palette_file) ? require $palette_file : array();
+    if ($palette) {
+        add_theme_support('editor-color-palette', $palette);
+    }
+
     // Add theme support for selective refresh for widgets.
     add_theme_support('customize-selective-refresh-widgets');
 
