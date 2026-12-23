@@ -40,6 +40,7 @@ Project context:
 - Function prefix: <prefix>
 - Theme slug: <slug>
 - Languages: <languages>
+- Report language: <en|es, what `--report-lang` resolved to>. Write `scope_notes` in it.
 - Industry: <industry>
 - WP-CLI wrapper: <$WP or "not available">
 - Quiet WP-CLI: <`${CLAUDE_PLUGIN_ROOT}/bin/wp-quiet.sh $WP`, or "not needed">
@@ -182,7 +183,9 @@ its list is empty; `findings` holds FAIL rows only, one object per defect and re
   "measurements": [ { "check": "<a counted CODE>", "population": "<the set counted>", "total": 0, "measured": 0, "failing": 0, "missed": [] } ],
   "unmeasured": [ { "check": "<CODE>", "reason": "<what stopped it>" } ],
   "not_applicable": [ { "check": "<CODE>", "reason": "<why it does not apply>" } ],
-  "notes": ["<a note about the scan itself, such as what a vendor directory held>"]
+  "scope_notes": ["<a limit of a result that the reader of the report has to know, in the report's language>"],
+  "vendor_notes": ["<what read-only code held, one line per plugin or theme>"],
+  "notes": ["<a note for whoever runs the audit: how the scan went, what to check by hand>"]
 }
 `paths_covered` lists the theme and plugin directories (or files) you really read for every source
 check in `checks_executed`, as `wp-content/plugins/<slug>`. Leave out one you only sampled or never
@@ -194,7 +197,10 @@ then has to leave the entry open or guess.
 `measurements` holds one row per counted check you ran ("Counted checks" in
 skills/wp-audit-standards/SKILL.md) and is `[]` when your category has none. `total`, `measured` and
 `failing` are whole numbers, with failing <= measured <= total; a row in any other shape is refused.
-A note about the scan is never a row in `findings`: it has no catalog id and no defect.
+A note about the scan is never a row in `findings`: it has no catalog id and no defect. The report
+prints `scope_notes` and `vendor_notes` in its scope section, and never `notes`: those are for the
+operator. A result that holds only under a condition (measured on the copy, to confirm in production,
+a part that could not be read) goes in `scope_notes`.
 ```
 
 Use these `subagent_type` values:

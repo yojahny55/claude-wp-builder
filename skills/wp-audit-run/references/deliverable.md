@@ -126,7 +126,11 @@ an array of strings, each a paragraph (a paragraph whose lines all start with `-
 list). The renderer prints it as "Scope and coverage" (`Alcance y cobertura` with `--lang es`)
 in the Markdown and the HTML, and keeps it in the sidecar. `--notes <file>` adds the paragraphs
 of a plain-text file after the run's own, so nobody edits the generated report by hand to add
-this section.
+this section. An agent's `scope_notes` and `vendor_notes` are added to it. An agent's `notes` are not: they are written
+for you, so the render lists them in the console and keeps them in the sidecar as `agent_notes`. When
+the reader needs one, add it with `--rerender --notes <file>`, in the report's language. It stays
+in the sidecar (`added_notes`) for later renders, and another `--rerender --notes` replaces it: keep
+everything you added in one file.
 
 `check`, `severity`, `ownership` and `message` are required on every finding: the renderer
 **refuses a finding with no `ownership`** and exits `1` naming it, because a plan whose last

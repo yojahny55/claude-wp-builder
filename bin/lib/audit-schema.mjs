@@ -303,9 +303,11 @@ function rowsOf(value) {
 }
 
 // A note about the scan itself (what a vendor directory held, what was read-only) is not a
-// finding: it has no catalog id and no defect. Agents put it in `notes` or `vendor_notes`;
-// one that put it in `findings` as `check: "VENDOR"` / `status: "INFO"` has it moved there,
-// never counted as a finding. A catalog id with status INFO stays a problem: that is a
+// finding: it has no catalog id and no defect. The report prints `scope_notes` (a limit of a result
+// its reader has to know) and `vendor_notes` (what vendor code held); `notes` is for whoever runs the
+// audit, and stays out of the document. A note
+// put in `findings` as `check: "VENDOR"` / `status: "INFO"` is moved to `vendor_notes`, or to
+// `notes` when it is not about vendor code, and never counted as a finding. A catalog id with status INFO stays a problem: that is a
 // finding whose status was confused with its severity, and moving it would hide it.
 const NOTE_CHECK = /^(VENDOR|NOTES?|INFO)$/i;
 const NOTE_STATUS = /^(INFO|NOTE)$/i;
@@ -326,12 +328,13 @@ function noteStrings(value) {
 
 // Normalize one agent report object ({category, checks_executed, findings[], passes?}) and
 // return { category, executed[], findings[] (FAIL), unmeasured[], na[], passes[], problems[],
-// notes[] (alias translations), vendor_notes[] (scan notes, never findings), measurements[],
+// notes[] (alias translations), scope_notes[] and vendor_notes[] (printed in the report's scope),
+// agent_notes[] (for whoever runs the audit, never in the document), measurements[],
 // paths (`paths_covered`, or null when the report does not limit itself) }.
 export function normalizeReport(report, label = 'report') {
   const problems = [];
   const notes = [];
-  const out = { category: null, executed: [], findings: [], unmeasured: [], na: [], passes: [], problems, notes, vendor_notes: [], measurements: [], paths: null };
+  const out = { category: null, executed: [], findings: [], unmeasured: [], na: [], passes: [], problems, notes, scope_notes: [], vendor_notes: [], agent_notes: [], measurements: [], paths: null };
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     problems.push(`${label} is not an object`);
     return out;
@@ -344,7 +347,9 @@ export function normalizeReport(report, label = 'report') {
   if (Array.isArray(paths) && paths.every((path) => typeof path === 'string' && path.trim())) out.paths = paths;
   else if (paths !== undefined && paths !== null) problems.push(`${label} "paths_covered" must be an array of paths`);
   const listed = (key) => rowsOf(report[key]);
-  out.vendor_notes.push(...noteStrings(report.vendor_notes), ...noteStrings(report.notes));
+  out.scope_notes.push(...noteStrings(report.scope_notes));
+  out.vendor_notes.push(...noteStrings(report.vendor_notes));
+  out.agent_notes.push(...noteStrings(report.notes));
   const passList = [...listed('passes'), ...listed('checks_passed'), ...listed('passed')];
   for (const item of passList) {
     const { entry } = normalizeEntry(typeof item === 'string' ? { check: item, status: 'PASS' } : item);
@@ -362,8 +367,9 @@ export function normalizeReport(report, label = 'report') {
       const where = `${label} ${key}[${index}]`;
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { problems.push(`${where} is not an object`); return; }
       if (key === 'findings' && isScanNote(entry)) {
-        out.vendor_notes.push(...noteStrings(entry.message ?? entry.evidence ?? entry.check));
-        notes.push(`${entry.check} row moved from findings to vendor_notes`);
+        const key = /^vendor$/i.test(entry.check.trim()) ? 'vendor_notes' : 'agent_notes';
+        out[key].push(...noteStrings(entry.message ?? entry.evidence ?? entry.check));
+        notes.push(`${entry.check} row moved from findings to ${key}`);
         return;
       }
       if (key === 'findings' && typeof entry.check === 'string' && NOTE_CHECK.test(entry.check.trim())) {

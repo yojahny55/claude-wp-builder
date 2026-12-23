@@ -34,9 +34,9 @@ Another form or SMTP plugin keeps its sender in its own settings: read it there 
 - A plugin of `with` is off only because this is a copy (`Clone-suppressed plugins` in your prompt):
   sort its list in `with` instead of `senders`. That is what production sends.
 - It is off on production itself, or `Clone-suppressed plugins` is there without it: its settings are
-  a leftover. Sort `senders`, and say so in the notes.
+  a leftover. Sort `senders`, and say so in `notes`.
 - Nothing says why it is off (a copy, and the prompt has no `Clone-suppressed plugins` line): sort
-  both lists, and say in the notes which plugin has to be checked in production.
+  both lists, and say in `scope_notes` which plugin has to be checked in production.
 
 Then sort the addresses before you run anything:
 
@@ -49,7 +49,7 @@ Then sort the addresses before you run anything:
 
 **A sender on the development domain gets no row of its own when another domain was measured.** SEC-050
 goes in one place only: with a `PASS` or a `FAIL` from a real domain, name the local sender in the
-report's `notes` ("`core` sends from the copy's domain here; check it in production"). SEC-050 is
+report's `scope_notes` ("`core` sends from the copy's domain here; check it in production"). SEC-050 is
 `UNMEASURED` ("needs the production sending domain") only when no sender gave a `PASS` or a `FAIL`. A
 form on a free-mail domain, or on one the business does not own, is a `FAIL` and counts as one.
 
@@ -78,8 +78,8 @@ uses the domain. One finding per domain.
 | `spf` fail | no SPF record, more than one (receivers treat it as an error), or `+all`, which authorises every server |
 | `spf` with `redirect=` | the policy is the other domain's record, and the tool reads it: the result, a missing record included, is that record's |
 | `dmarc` fail | no record on the domain or on a parent, more than one, or no valid `p=` |
-| `dmarc` pass with `p=none` | a valid first step that only monitors: say so in the notes, never as a finding |
-| `dkim` unmeasured | the selector is not known. It does not fail the check: name it in the notes |
+| `dmarc` pass with `p=none` | a valid first step that only monitors: say so in `scope_notes`, never as a finding |
+| `dkim` unmeasured | the selector is not known. It does not fail the check: name it in `scope_notes` |
 | any `unmeasured` with a DNS error | the lookup failed. It is not a missing record, and it is never a pass |
 
 A pass says that the records exist. It does not say that they authorise the server that sends

@@ -116,7 +116,7 @@ expect STORE-007 "FAIL WARNING" "WooCommerce's refund page is a draft"
 expect STORE-014 "FAIL INFO" "a local store is not launched, by design"
 msg STORE-014 | grep -F 'cash on delivery is on' >/dev/null || fail "STORE-014 does not name cash on delivery: $(msg STORE-014)"
 [ "$(sessions)" = 0 ] || fail "the audit left a cart session behind"
-node -e 'const r=require(process.argv[1]); for (const k of ["category","checks_executed","findings","unmeasured","not_applicable","notes"]) if (!(k in r)) process.exit(1); if (r.category!=="store") process.exit(1)' "$OUT" \
+node -e 'const r=require(process.argv[1]); for (const k of ["category","checks_executed","findings","unmeasured","not_applicable","scope_notes","notes"]) if (!(k in r)) process.exit(1); if (r.category!=="store") process.exit(1)' "$OUT" \
   || fail "the output is not the report contract's findings JSON"
 
 # --- --read-only writes nothing -------------------------------------------------------------------
@@ -178,7 +178,7 @@ write_manifest ''
 code=$(audit)
 expect STORE-001 NA "no store block"
 expect STORE-004 PASS "a selling store with no block still takes a cart"
-python3 -c 'import json,sys; sys.exit(0 if any("selling store" in n for n in json.load(open(sys.argv[1]))["notes"]) else 1)' "$OUT" \
+python3 -c 'import json,sys; sys.exit(0 if any("selling store" in n for n in json.load(open(sys.argv[1]))["scope_notes"]) else 1)' "$OUT" \
   || fail "no note says which tier a store with no block was audited at"
 # Cash on delivery is a merchant's choice on a store setup never set up.
 if msg STORE-014 | grep -F 'cash on delivery' >/dev/null; then fail "STORE-014 flags cash on delivery on a store with no block: $(msg STORE-014)"; fi

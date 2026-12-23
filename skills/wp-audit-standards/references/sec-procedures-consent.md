@@ -64,7 +64,7 @@ upgrade an `UNMEASURED` to a pass, and do not turn a clean run into one when the
   probe makes because many sites hold scripts until then. It still happened before any choice.
   The wheel is not turned while a notice is on screen, because some notices take scrolling for an
   acceptance: that page has `scrolled: false`, and a pass there does not cover scripts held until
-  the first scroll. Say so in the notes.
+  the first scroll. Say so in `scope_notes`.
 - SEC-049 is judged page by page: a notice on the home page does not cover a landing page that
   loads a tracker without one, and the finding names that page.
 - `consentMode` lists the Google Consent Mode defaults the page set. With `denied` the tag still

@@ -113,6 +113,7 @@ const STRINGS = {
   en: {
     title: 'Web audit',
     scope: 'Scope and coverage',
+    sameCause: 'same cause',
     date: 'Date',
     tier: 'Tier',
     categories: 'Categories',
@@ -168,6 +169,7 @@ const STRINGS = {
   },
   es: {
     scope: 'Alcance y cobertura',
+    sameCause: 'misma causa',
     title: 'Auditoría web',
     date: 'Fecha',
     tier: 'Nivel',
@@ -475,8 +477,8 @@ function foldRootCauses(findings) {
   return out;
 }
 
-const alsoText = (finding) => (finding.also_affects && finding.also_affects.length
-  ? ` (same cause: ${finding.also_affects.map((a) => (a.resource ? `${a.check} ${a.resource}` : a.check)).join(', ')})`
+const alsoText = (finding, t) => (finding.also_affects && finding.also_affects.length
+  ? ` (${t.sameCause}: ${finding.also_affects.map((a) => (a.resource ? `${a.check} ${a.resource}` : a.check)).join(', ')})`
   : '');
 
 function validate(findings) {
@@ -1321,7 +1323,7 @@ function renderMarkdown(model) {
         ownGet(t.severity, finding.severity),
         `\`${identity(finding)}\``,
         finding.page || '—',
-        finding.message + alsoText(finding),
+        finding.message + alsoText(finding, t),
         finding.fix || '—',
         (ownGet(t.ownership, finding.ownership) ?? finding.ownership) + (finding.design_impact === true ? ` · ${t.designImpact}` : ''),
       ].map(mdCell).join(' | ')} |`);
@@ -1621,7 +1623,7 @@ function renderHtml(model) {
 <td class="nowrap">${sevChip(finding.severity)}</td>
 <td class="num">${esc(finding.check)}</td>
 <td>${finding.page ? `<code>${esc(finding.page)}</code>` : '<span class="muted">—</span>'}</td>
-<td><b>${esc(finding.message)}</b>${finding.also_affects && finding.also_affects.length ? `<br><span class="muted">${esc(alsoText(finding).trim())}</span>` : ''}${finding.resource ? `<br><span class="muted">${esc(ui.resource)}: ${esc(finding.resource)}</span>` : ''}${
+<td><b>${esc(finding.message)}</b>${finding.also_affects && finding.also_affects.length ? `<br><span class="muted">${esc(alsoText(finding, t).trim())}</span>` : ''}${finding.resource ? `<br><span class="muted">${esc(ui.resource)}: ${esc(finding.resource)}</span>` : ''}${
     finding.evidence ? `<span class="ev" title="${esc(finding.evidence)}">${esc(ui.evidence)}: ${esc(finding.evidence)}</span>` : ''
   }</td>
 <td class="ev">${finding.fix ? esc(finding.fix) : '<span class="muted">—</span>'}</td>
@@ -1792,6 +1794,7 @@ function aggregateAgents(run, agentPaths) {
   run.findings.forEach((raw) => findings.push(normalizeEntry(raw).entry));
   const extra = [];
   const vendorNotes = [];
+  const agentNotes = [];
   const measurements = Array.isArray(run.measurements) ? [...run.measurements] : [];
   // check -> the paths its reports read, or null once a report that did not limit itself ran it.
   // The run file's own `checks_executed` repeats the agents' ids, so it says nothing about paths
@@ -1816,10 +1819,11 @@ function aggregateAgents(run, agentPaths) {
       measurements.push(...n.measurements);
       n.passes.forEach((p) => executed.add(p.check));
       n.findings.forEach((f) => { executed.add(f.check); findings.push(f); });
-      n.vendor_notes.forEach((note) => {
+      [...n.scope_notes, ...n.vendor_notes].forEach((note) => {
         const line = n.category ? `${n.category}: ${note}` : note;
         if (!vendorNotes.includes(line)) vendorNotes.push(line);
       });
+      n.agent_notes.forEach((note) => agentNotes.push({ from: label, note }));
       for (const u of n.unmeasured) {
         const key = `${u.check}|${u.reason ?? ''}`;
         if (!seenUnmeasured.has(key)) { seenUnmeasured.add(key); extra.push(u); }
@@ -1830,11 +1834,13 @@ function aggregateAgents(run, agentPaths) {
   if (measurements.length) run.measurements = measurements;
   // A check one shard listed without a count is answered by another shard that counted it.
   const answered = (entry) => entry.reason === NO_COUNT_REASON && executed.has(entry.check);
-  // Scan notes (what a vendor directory held) belong in "Scope and coverage", never in findings.
+  // Scan notes (a result's limit, what a vendor directory held) belong in "Scope and coverage", never in findings.
   if (vendorNotes.length) {
     const prior = run.notes === undefined || run.notes === null ? [] : Array.isArray(run.notes) ? run.notes : [run.notes];
     run.notes = [...prior, ...vendorNotes];
   }
+  // An agent's own notes are for whoever runs the audit: a client read them as part of the scope.
+  if (agentNotes.length) run.agent_notes = agentNotes;
   run.unmeasured = [...unmeasured.map((e) => (e && typeof e === 'object' ? normalizeEntry(e).entry : e)), ...extra.filter((e) => !answered(e))];
   if (executed.size) run.checks_executed = [...executed];
   run.path_coverage = Object.fromEntries(Object.entries(coverage).filter(([, paths]) => paths));
@@ -2016,6 +2022,8 @@ function writeReport({ opts, outDir, stem, date, run, folded, baseNotes, extraNo
         notes: baseNotes,
         // What each counted check counted, so a re-render compares exactly as this run did.
         ...(run.measurements?.length ? { measurements: run.measurements } : {}),
+        ...(Array.isArray(run.agent_notes) && run.agent_notes.length ? { agent_notes: run.agent_notes } : {}),
+        ...(!fresh && run.added_notes?.length ? { added_notes: run.added_notes } : {}),
         // The paths each check read, when its agents had only part of the code; same reason.
         ...(Object.keys(run.path_coverage || {}).length ? { path_coverage: run.path_coverage } : {}),
         unmeasured: model.unmeasured.map((entry) => ({ check: entry.check, reason: entry.reason || null })),
@@ -2081,6 +2089,10 @@ function renderRun(opts) {
   archiveSameDay(outDir, date);
   const previous = findPrevious(outDir, sidecarPath);
   writeReport({ opts, outDir, stem: `informe-${date}`, date, run, folded, baseNotes: notes, extraNotes: [], previous, fresh: true });
+  if (run.agent_notes) {
+    console.log(`audit-report: ${run.agent_notes.length} agent note(s), kept in the sidecar and not printed in the report. Add what the reader needs with --rerender --notes <file>, in the report's language:`);
+    run.agent_notes.forEach(({ from, note }) => console.log(`  ${from}: ${note}`));
+  }
 }
 
 // Rebuild the newest report from its own sidecar and the ledger. The sidecar already holds
@@ -2101,8 +2113,11 @@ function rerender(opts, outDir) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) die(1, `audit-report: ${latest.path} has no valid "date"`);
   const stem = basename(latest.path, '.json');
   const baseNotes = normalizeNotes(run.notes, 'the sidecar');
+  // Paragraphs added here stay in the sidecar, or the next --rerender would drop them. They have a
+  // key of their own, so a corrected --notes file replaces them instead of printing both versions.
+  if (opts.notes) run.added_notes = readNotesFile(opts.notes);
   const extraNotes = [
-    ...(opts.notes ? readNotesFile(opts.notes) : []),
+    ...normalizeNotes(run.added_notes, 'the sidecar'),
     fill(STRINGS[opts.lang].rerendered, { today: new Date().toISOString().slice(0, 10), date }),
   ];
   const previous = findPrevious(outDir, latest.path);

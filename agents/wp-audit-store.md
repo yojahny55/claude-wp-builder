@@ -71,10 +71,12 @@ re-measure a check the tool measured, and do not add a finding it did not report
 
 ## Step 2: Report
 
-Return that JSON as it came, with two changes only when they apply:
+Return that JSON as it came, with three changes only when they apply:
 
 - **Local clone** (`Local clone: yes`): apply the clone severity ceiling the prompt names, and
   note it. A clone's launch state is production's, read from a copy.
+- **`scope_notes` in another language**: the tool writes them in English and the report prints them.
+  Translate them to the `Report language` of the prompt.
 - **Adopted site with no `store` block**: the tool's note says which tier it audited at; keep it.
 
 Write `<out>/agents/wp-audit-store.md` with one block per finding in the dispatch format, then

@@ -71,8 +71,10 @@ eq("unknown file name", norm("other/other.json").category, null);
 const n = norm("notes.json");
 eq("scan notes are not findings", n.findings.map((f) => f.check), []);
 eq("scan notes are not problems", n.problems, []);
-for (const want of ["vendor notes: mu-plugins holds only net-guard", "second scan note", "a", "b"])
-  if (!n.vendor_notes.includes(want)) errs.push(`vendor_notes lacks "${want}": ${JSON.stringify(n.vendor_notes)}`);
+for (const [want, key] of [["vendor notes: mu-plugins holds only net-guard", "vendor_notes"], ["b", "vendor_notes"], ["second scan note", "agent_notes"], ["a", "agent_notes"]]) {
+  const other = key === "vendor_notes" ? "agent_notes" : "vendor_notes";
+  if (!n[key].includes(want) || n[other].includes(want)) errs.push(`"${want}" must be in ${key} only: ${JSON.stringify([n.vendor_notes, n.agent_notes])}`);
+}
 const c = norm("catalog-info.json");
 eq("catalog id with INFO is not moved", c.vendor_notes, []);
 if (c.problems.length !== 1 || !/status/.test(c.problems[0])) errs.push(`catalog id with INFO must yield one status problem: ${JSON.stringify(c.problems)}`);
