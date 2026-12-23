@@ -33,13 +33,14 @@ Homebrew; anywhere else it holds only the active one.
 
 ### The other subcommands
 
-The script does the root-level writes too. Every subcommand except `detect` and `php-list`
-needs sudo, and each one prints its usage line and exits `1` when a required flag is missing:
+The script does the root-level writes too. Every subcommand except `detect`, `php-list`
+and `doctor` needs sudo, and each one prints its usage line and exits `1` when a required flag is missing:
 
 | Subcommand | Flags | Does |
 |---|---|---|
 | `detect` | | The JSON above |
 | `php-list` | `[--json]` | Installed PHP versions (section 6) |
+| `doctor` | `--domain=`, `[--web-server=]`, `[--json]` | Says why a local site does not open; reads only |
 | `php-install` | `--version=8.3` | Installs a PHP version and its extensions (section 6) |
 | `native-setup` | `--domain=`, `--document-root=`, `--web-server=nginx\|apache\|caddy`, `[--vhost-src=/tmp/x.conf]`, `[--no-ssl]` | Certificate, hosts entry, vhost, reload |
 | `native-remove` | `--domain=`, `[--web-server=]` | Removes the certificate, hosts entry and vhost |
@@ -48,6 +49,13 @@ needs sudo, and each one prints its usage line and exits `1` when a required fla
 | `hosts-add`, `hosts-remove` | `--domain=` | The `/etc/hosts` entry |
 | `permissions` | `--path=`, `[--web-user=]` | WordPress file and directory permissions |
 | `service-reload` | `--service=` | Reloads the web server |
+
+`doctor` follows the includes from the web server's main config to the block that serves the
+domain, then checks what that block names: `vhost`, `vhost-enabled`, `certificate`,
+`certificate-domain`, `certificate-key`, `hosts` and `php-fpm`. Each is `ok`, `warn` (the
+certificate expires in less than 30 days), `skip` (the vhost names no such thing), `fail` or
+`unmeasured` (not readable without root, which is not a failure). It exits `1` on any `fail`,
+`2` when nothing failed but something is `unmeasured`, and `0` otherwise.
 
 **A generated vhost goes in through `native-setup --vhost-src` or `vhost-install`, never
 `sudo mv` or `sudo cp`.** On an SELinux host a file moved out of `/tmp` keeps its `user_tmp_t`

@@ -584,3 +584,8 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   suite uses made-up plans in that format; the real push between two stores was run by hand.
 - **Without EnvSync the gate sees this site, not what is shipped.** A `git push` or an upload is the
   operator's, and so are the clone marks in it.
+- **`wp-env-setup.sh doctor` reads configuration, it does not probe the site.** A socket file that
+  exists counts as `ok` even if PHP-FPM died and left it behind, and it does not check that the
+  key matches the certificate. It reads the site block only: PHP-FPM named in a snippet the
+  block includes, or through a named nginx `upstream`, is `unmeasured`. Apache `<IfDefine>` and
+  `<IfModule>` conditions are taken as true, and config trees outside `/etc` (Homebrew) are not read.
