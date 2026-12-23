@@ -252,6 +252,15 @@ $WP eval-file "$S/list-mail-senders.php"
 Read-only. Prints one JSON object: `senders` (now), `with` (as each configured SMTP plugin would
 leave them, for a copy that has it off) and `active`. It judges nothing, so it exits 0.
 
+### `list-request-handlers.php` — the AJAX and form handlers the site registers (SEC-051)
+
+```bash
+$WP --exec='define("WP_ADMIN",true);define("DOING_AJAX",true);' eval-file "$S/list-request-handlers.php" <path>...
+```
+
+Read-only. Prints one JSON object: `handlers` (hook, who can call it, callbacks in order with their
+file) and `count`. Exits 1 without the two constants, or when a path does not exist.
+
 ## Match Records by Slug, Never by ID
 
 A script that runs on one install and then on another cannot match by post ID. IDs are

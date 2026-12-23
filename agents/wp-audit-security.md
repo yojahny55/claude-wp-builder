@@ -46,6 +46,9 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
   override in the child theme, a filter from the site's own plugin, or a report to the
   vendor. It never edits the file, because an update overwrites it. In fix mode, never write
   under a read-only path.
+- **A vendor handler a visitor or a customer can use is a finding.** Pattern hits in read-only code
+  are one `vendor notes` line in `vendor_notes`, with one exception: an AJAX or form handler that lets an
+  anonymous visitor or any signed-in account change or read what is not theirs. That is SEC-051.
 - **External code is reported against its repo, never fixed in the site copy.** A finding under a
   `code_scope.external` path (own code maintained in another repo and copied in) is `Fix: manual`,
   `Owner: <repo>` (the entry's `repo`, or `its own repo` when none is recorded), and its `Method`
@@ -214,7 +217,7 @@ Only run these checks if `$WP` wrapper is available from `.wp-create.json`.
 | SEC-037 | Backup or editor files inside the theme | Glob the theme for `*.bak*`, `*.orig`, `*.save`, `*~`, `*.php.[0-9]*`, `*.sql` | WARNING |
 | SEC-038 | Update counts reported without network access | Reach `api.wordpress.org` before reading any update count. See Procedure | WARNING |
 | SEC-039 | Paid downloads reachable without a purchase | WooCommerce only. Read `woocommerce_file_download_method`, then fetch a real `woocommerce_uploads` file over HTTP and read the status. See Procedure | CRITICAL |
-| SEC-040@2 | Gateway credentials stored at rest | Read the stored row (not `get_option()`) of every `woocommerce_*_settings` and `woocommerce-ppcp-*` row plus the listed gateway credential options (active or not), classify key names by segment. See Procedure | No row read holds a non-empty value classified CRITICAL | CRITICAL |
+| SEC-040@2 | Gateway credentials stored at rest | Read the stored row (not `get_option()`) of every `woocommerce_*_settings` and `woocommerce-ppcp-*` row plus the listed gateway credential options (active or not), classify key names by segment. See Procedure | No row read holds a non-empty value classified CRITICAL | CRITICAL (WARNING on a local clone) |
 | SEC-041 | Known-vulnerable plugins/themes | Match installed plugin/theme slugs and versions against the WPScan vulnerability API (`WPSCAN_API_TOKEN`), **after the SEC-038 network gate passes**; only public slugs are sent. See Procedure | 0 vulnerable matches | CRITICAL (loaded) / WARNING (inactive) |
 | SEC-042 | Abandoned plugins | wp.org API `last_updated` older than ~2 years, or `tested` far behind the installed core version, for every loaded plugin (active, plus clone-suppressed on a local clone), **after the SEC-038 network gate passes**. See Procedure | Not abandoned | WARNING |
 | SEC-044 | Content-Security-Policy header missing or unsafe | LIVE, production only. `curl -sSI` of the confirmed public home URL (`/wp-audit` Step 2.3) and read `content-security-policy` (and `content-security-policy-report-only`). See Procedure | A `Content-Security-Policy` header is present and its `script-src` (or `default-src` fallback) does not allow bare `*`, `data:` or `'unsafe-eval'`; report-only alone is `INFO`. `UNMEASURED` ("needs the public URL") on a local clone without a confirmed public URL, never `PASS` | WARNING |
@@ -224,6 +227,7 @@ Only run these checks if `$WP` wrapper is available from `.wp-create.json`.
 | SEC-048 | Non-essential cookies or storage before the visitor chooses | Same run | Only essential names, or none. A name no list knows: INFO | WARNING / INFO |
 | SEC-049 | Trackers with no consent notice, or a notice that cannot be refused | Same run | A notice with a refuse button; `N/A` with no tracker. Only settings on the first layer: INFO | WARNING / INFO |
 | SEC-050 | Sending domain with no SPF or DMARC record | `bin/mail-dns.mjs` over the domain of every address the site really sends from (forms, store, WordPress itself). See Procedure | One valid SPF record without `+all`, and a valid DMARC record on the domain or a parent. `p=none` passes, with a note. DKIM only with a known selector. A failed lookup or a development domain is `UNMEASURED` | WARNING |
+| SEC-051 | Vendor request handler any account can call | Adopted sites only. List what `code_scope.read_only` really registers with `list-request-handlers.php`, then read each callback: who can call it and what it changes. See Procedure | Every handler has a capability check, a guard from the site's own code, or touches only the caller's own data. `N/A` when the site is not adopted | CRITICAL / WARNING |
 
 SEC-040 is `N/A ("no WooCommerce")`, out of the denominator, when `site.commerce` is `none` (`/wp-audit`
 Step 2.3) — this check has nothing to read without WooCommerce installed and active. It stays
@@ -254,6 +258,7 @@ matches a check you are about to run, before running it. Each file keeps the ori
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-mcp-endpoints.md` | SEC-046 | Procedure — SEC-046 (REST routes that serve MCP, OAuth or agent servers): inventory snippet, live probe, severity ladder, fix text |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-consent.md` | SEC-047, SEC-048, SEC-049 | Procedure — SEC-047 to SEC-049 (trackers, storage and consent notice before the choice): probe command, clone and production rules, fix text |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-mail-dns.md` | SEC-050 | Procedure — SEC-050 (SPF and DMARC of the sending domain): how to list the real senders, probe command, reading the report, fix text |
+| `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-vendor-handlers.md` | SEC-051 on an adopted site | Procedure — SEC-051 (vendor request handlers any account can call): list command, what is a finding, severity, fix text |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-vulnerability-feed.md` | SEC-041, SEC-042 (also read sec-plugin-inventory.md) | Procedure — SEC-041 and SEC-042 (vulnerability and abandonment need a live feed) |
 
 ## Step 3: Response-Header Checks
@@ -405,7 +410,8 @@ production in a past run is why this rule is here.
    page: `postmeta`, `posts` and `termmeta`
 9. **Gateway credential exposure is a database fact, not a clone artifact** — SEC-040 reports a
    live key in `wp_options` even when the gateway itself is deactivated on a clone; only the
-   gateway's deactivation is suppressed by `/wp-audit` Step 2.3, never the stored credential
+   gateway's deactivation is suppressed by `/wp-audit` Step 2.3, never the stored credential.
+   On a local clone it is `WARNING` with `confirm on prod`, never `CRITICAL` (severity ceiling, rule 2)
 10. **SEC-041 and SEC-042 share SEC-038's network gate and never a hardcoded list** — an
    unreachable `api.wordpress.org` makes both `UNMEASURED`, and a vendor plugin absent from
    every public feed is `UNMEASURED` per item too, never `FAIL`

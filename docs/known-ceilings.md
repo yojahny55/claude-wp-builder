@@ -370,6 +370,12 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   read from the catalog itself. `audit-ledger-coverage.sh` fails when an id is missing. It compares
   days, so a site audited with an older plugin after an id was added is not detected, and an
   `accepted` entry under a reused code is still never moved.
+- **SEC-051 lists what is registered, and an agent reads what it does.** The list misses a handler
+  added on `admin_init` or later, a payment gateway's notification, a plugin that is off in the copy,
+  and REST routes. Whether a
+  callback is guarded is read, never tested: calling it would write to the site. Audits before this
+  check filed the same defects under SEC-003, so on the next audit such an entry can close there
+  while the same file opens as new under SEC-051.
 - **A dev host is now distinguishable from a missing report, and both still block.**
   `bin/geo-scan.sh` exits `3` for a host it cannot reach publicly and `2` for a host with no
   report yet, so the audit can tell a configuration problem from an absence. Neither is a

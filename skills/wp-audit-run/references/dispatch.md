@@ -24,6 +24,7 @@ and said nothing about the layer the defect was actually in.
 | rendered output | `wp-audit-seo` (head), `wp-audit-geo` (head, schema graph, DOM) | `og:site_name`, dangling schema `@id` |
 | what the page does before the visitor answers the cookie notice | `wp-audit-security` (SEC-047, SEC-048, SEC-049), with the page list from Step 2.7 in its prompt | an analytics request on first load, a pixel cookie, a notice with no refuse button |
 | the DNS of the domain the site's mail is sent from | `wp-audit-security` (SEC-050); the store's sender address itself is `wp-audit-store` (STORE-008) | a form whose messages land in spam because the domain has no SPF record |
+| request handlers of vendor code, on an adopted site | `wp-audit-security` (SEC-051) | an AJAX action of a theme's companion plugin that any customer can call to change its settings |
 | serving layer | `wp-audit-geo` (GEO-A26, GEO-A27) | a physical root file shadowing a theme rewrite, CDN path rewrites |
 | the page a person sees | `wp-audit-ux` | a required mark that is not there, a link that 404s, 142 characters to a line, a logo that moves between templates |
 | the store: its pages, cart and data | `wp-audit-store` (`site.commerce: woocommerce` only) | a checkout that 404s, no shipping method at the store's own address, an empty terms page, a production store in test mode |

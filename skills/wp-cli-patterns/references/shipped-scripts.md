@@ -13,6 +13,7 @@ how to read what it prints. How to run each one, and what its exit code means, i
 - `find-missing-media-files.php` — attachments whose file is gone (WP-060/061/062)
 - `resolve-link-targets.php` — internal links the database can answer
 - `list-mail-senders.php` — the address each message is really sent from (SEC-050)
+- `list-request-handlers.php` — the AJAX and form handlers the site registers (SEC-051)
 
 ---
 
@@ -143,3 +144,16 @@ An SMTP plugin replaces it, and each one decides by its own rules, so the script
 A copy usually has the SMTP plugin off. `senders` is then what the copy sends, and the plugin's list
 in `with` is what production sends. Which one an audit reads is in
 `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-mail-dns.md`.
+
+## `list-request-handlers.php` — the AJAX and form handlers the site registers (SEC-051)
+
+A grep for `wp_ajax_` finds handlers in modules that are switched off, and says nothing about a guard
+the child theme adds on the same hook. The script reads the hook table of the loaded site instead, so
+it lists what a request can reach now, every callback in the order it runs, and where each is declared.
+
+It needs `WP_ADMIN` and `DOING_AJAX` defined before WordPress loads, which only `--exec` does. Measured
+on one store: without them, none of a vendor plugin's settings handlers were registered.
+`--context=admin` is not a substitute: it loads the admin menu too, and stopped with no output there.
+It does not build WooCommerce's payment gateways, so their `woocommerce_api_*` callbacks are not in
+the list: on that store, one gateway's constructor called the payment provider. A handler added on
+`admin_init` or later, and REST routes, are not there either.

@@ -136,7 +136,7 @@ produced the finding, never fixed afterwards in the report.
    per-table counts. `siteurl` and `home` are not counted. `guid` rows are not counted at all:
    WordPress never rewrites a guid and nothing renders it. On a non-clone it stays `CRITICAL`.
 2. **Database schema and data findings are capped at `WARNING`.** A missing table, a row
-   count, revisions, a user list, an administrator that looks suspicious, a stored option: the
+   count, revisions, a user list, an administrator that looks suspicious, a stored option (a gateway key, SEC-040, included): the
    clone's database is a copy that the sync tool may have trimmed, so the finding carries
    `confirm on prod` and is never `CRITICAL` from the clone alone. Before reporting a missing
    table, read the sync tool's exclude list when the manifest's `environments` or the tool's
