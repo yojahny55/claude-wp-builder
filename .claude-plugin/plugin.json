@@ -1,7 +1,7 @@
 {
   "name": "claude-wp-builder",
   "description": "WordPress site-building methodology: demo HTML → custom theme with ACF/SCF, bilingual support, section-by-section building",
-  "version": "1.49.1",
+  "version": "1.49.2",
   "author": {
     "name": "Yojahny"
   },

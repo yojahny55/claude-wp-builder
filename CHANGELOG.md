@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [1.49.2] - 2026-12-23
+
+### Fixed
+
+- **A defect the suite measured and an agent inferred is one row again.** `--merge` keeps the
+  measured copy, but with `--agents`, as `/wp-audit` runs it, the merge happened before the agents'
+  reports were read, so both copies were printed and counted. The measured one now stays, with a
+  note in its evidence, and keeps what only the agent said: the root cause, and the mark that its
+  fix changes the design.
+
+- **One page no longer has two names in the audit's ledger.** The browser suite filed a finding
+  under the page's label (`page:home`, `page:shop/x/`) and the agents under its path (`page:/`,
+  `page:/shop/x/`), so `--reconcile` could close a defect under one name and open it as new under
+  the other. A site-level criterion was filed as `page:8 paginas`, an id that changed as soon as
+  one page was fixed. The suite now writes the path, or `site`. The names `/wp-audit` gave the pages
+  in older ledgers and reports still match, and `--accept`, `--unaccept` and `--mark-fixed` take
+  either spelling. A page label written by hand in `audit.config.js` comes back once as new.
+
+- **SEC-040 no longer builds the payment gateways to find their settings.** The detection
+  snippet read the `woocommerce_*_settings` rows from the database and then also asked
+  WooCommerce for its gateway registry. That builds every active gateway, and a gateway's
+  constructor can call its provider's API, so a read-only check could send a live request or
+  hang on one. The registry added nothing: every name it gave is a row the query already
+  returns. The check reports the same findings as before, so its revision stays `SEC-040@2`.
+
 ## [1.49.1] - 2026-12-23
 
 ### Fixed
