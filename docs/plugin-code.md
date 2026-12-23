@@ -49,6 +49,8 @@ load-bearing gates rather than helpers:
   EnvSync plan, and refuses clone marks, anonymized customers and indexing, launch or payment
   settings; `open`, `push` and `close` keep `~/.wp-deploys/<slug>-<UTC>-<env>/deploy.json`.
 - `h2-proxy.mjs` — HTTP/2 + brotli proxy in front of a local site for Lighthouse runs.
+- `editor-palette.mjs` — writes the `@theme` colours to `inc/editor-palette.php`, the block editor's
+  palette; `--check` says whether it is out of date.
 - `contrast-propose.mjs` — palette proposal for failing contrast pairs.
 - `ux-probe.mjs` — the usability audit's page harness: one browser launch per run, built-in DOM
   probes, site probes from a module, and the 3-launch / 15-minute / 2-attempt budget enforced

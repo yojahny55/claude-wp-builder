@@ -584,3 +584,9 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   suite uses made-up plans in that format; the real push between two stores was run by hand.
 - **Without EnvSync the gate sees this site, not what is shipped.** A `git push` or an upload is the
   operator's, and so are the clone marks in it.
+- **The editor palette carries colours, not fonts, and only in the Tailwind starter.** A classic
+  theme can register font families for the editor only through `theme.json`, and on WordPress 7.2
+  one holding nothing but `settings` removes `wp-block-group__inner-container` from every group
+  block. A site built before `inc/editor-palette.php` existed does not get it. The palette's
+  classes do reach the front end: text that already carried `has-primary-color` with no rule
+  behind it takes the colour.

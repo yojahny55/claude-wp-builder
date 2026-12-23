@@ -91,6 +91,10 @@ Reference them as utilities — `bg-primary`, `text-primary`, `font-primary`. Ne
 redeclare a token in a `:root` block, and never hardcode a hex value that a token
 already covers.
 
+After changing a `--color-*` token in a theme that has `inc/editor-palette.php`, run
+`node "${CLAUDE_PLUGIN_ROOT}/bin/editor-palette.mjs" <theme-dir>`. The block editor reads that
+generated file, not `main.css`, and would go on offering the old colour.
+
 ## Responsive
 
 Mobile-first, using Tailwind's own breakpoint variants. Never write a media query by hand.

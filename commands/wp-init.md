@@ -292,6 +292,19 @@ it — it is this step, not background. It covers carrying a self-hosted or a Go
 family into `<theme-dir>/assets/fonts/`, `font-display: swap`, the one preload, and what
 to do when a font will not download.
 
+## Step 4.6: Editor palette (Tailwind template only)
+
+Skip unless `$TEMPLATE` is `tailwind`. The block editor offers the colours in
+`inc/editor-palette.php`, and the starter's copy holds the starter's own. Generate it from the
+`@theme` colours this project has now:
+
+```bash
+bash -c 'node "${1}/bin/editor-palette.mjs" "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '<theme-dir>'
+```
+
+Never write that file by hand. A `left out` line names a token with no fixed colour; it is a
+notice, not a failure. Any other exit than `0` is: report it and stop.
+
 ## Step 5: Configure i18n
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-init-run/references/i18n.md` now and follow it

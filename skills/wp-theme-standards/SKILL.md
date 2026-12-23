@@ -6,7 +6,7 @@ user-invocable: false
 
 # WordPress Classic Theme Standards
 
-This skill defines the mandatory standards for building WordPress themes using the **classic theme** architecture. No block themes, no Full Site Editing (FSE), no theme.json.
+This skill defines the mandatory standards for building WordPress themes using the **classic theme** architecture. No block themes, no Full Site Editing (FSE), no theme.json. Even a theme.json holding only `settings` changes the markup core prints for group blocks; give the editor the theme's colours with `add_theme_support( 'editor-color-palette' )`, which the Tailwind starter does from `inc/editor-palette.php`.
 
 ## Reference files
 

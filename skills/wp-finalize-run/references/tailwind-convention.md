@@ -26,3 +26,13 @@ wants utilities in every class-carrying template up to a ceiling of three, so a
 correct two-template theme passes it. Fix every finding before delivering — each one
 means part of the build fell back to the plain-CSS path, and none of them is a known
 false positive on a correct theme.
+
+Then, only when `<theme-dir>/inc/editor-palette.php` exists (themes built before it have none, and
+that is not a finding):
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/bin/editor-palette.mjs" <theme-dir> --check
+```
+
+Exit `1` means a colour token changed and the block editor still offers the old one: run the same
+command without `--check`. Exit `2` means the theme has no `@theme` block to read; report it.
