@@ -178,16 +178,8 @@ Silent no-op on a non-Tailwind theme; skips itself when the user has `npm run pr
 running (the watcher already owns `dist/`). Do this before the summary — a summary that
 lists files no browser can see yet is not a finished section.
 
-That script compiles CSS only. When Step 4 changed `assets/js/src/index.js` (the menu opens
-with a class of the demo's own), compile the script too, or the site keeps serving the old
-bundle and the menu button opens nothing:
-
-```bash
-npm --prefix <theme-dir> run buildwp
-```
-
-A non-zero exit is a failed step, not a warning. Without `<theme-dir>/node_modules`, say in the
-summary that the bundle was not rebuilt and name the command.
+When Step 4's agent named `assets/js/src/index.js` or a missing menu script in its report,
+read `${CLAUDE_PLUGIN_ROOT}/skills/wp-header-run/references/menu-script.md` now and follow it: compiling the bundle, and the summary line for a theme with no script.
 
 ## Step 8: Print Summary
 
@@ -199,7 +191,6 @@ Files created/updated:
   - inc/theme-setup.php (menu locations)
   - assets/css/styles.css (header CSS)          [basic only]
   - layouts/header.css (only if a rule was needed) [tailwind only]
-  - assets/js/src/index.js (only if the demo's menu opens with its own class) [tailwind only]
   - fields/settings.php (header ACF fields in Header tab)
 
 Features:
@@ -209,11 +200,4 @@ Features:
   - [Sticky header] (if applicable)
 
 Next: Run /wp-footer to build the footer.
-```
-
-When the agent reported `WARNING: no menu script in this theme`, every step still runs, and the
-summary replaces the "Responsive navigation" line with this one:
-
-```
-  - MENU BUTTON HAS NO SCRIPT: the theme has no assets/js/src/index.js; the mobile menu does not open yet
 ```
