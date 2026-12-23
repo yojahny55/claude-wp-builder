@@ -178,6 +178,9 @@ Silent no-op on a non-Tailwind theme; skips itself when the user has `npm run pr
 running (the watcher already owns `dist/`). Do this before the summary — a summary that
 lists files no browser can see yet is not a finished section.
 
+When Step 4's agent named `assets/js/src/index.js` or a missing menu script in its report,
+read `${CLAUDE_PLUGIN_ROOT}/skills/wp-header-run/references/menu-script.md` now and follow it: compiling the bundle, and the summary line for a theme with no script.
+
 ## Step 8: Print Summary
 
 ```
