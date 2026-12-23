@@ -466,7 +466,6 @@ Full arguments, inputs and outputs per command: **[docs/commands.md](docs/comman
 | `/wp-webp upload on\|off\|status` / `migrate` | all | optional | New PNG and JPEG uploads converted to WebP before their sizes are made, above a PSNR floor; an existing PNG library migrated in place |
 | `/wp-seed [file]` | B | required for content | Pages, media, fields, menus from the demo |
 | `/wp-finalize` | all | recommended | Pre-delivery checklist |
-| `/wp-deploy [project-path] --to=<env> [--only=<scope>] [--dry-run]` | all | optional | Ship a local site to staging or production — clone marks, customers and payment settings kept out of the plan, key pages measured before and after, the host typed to confirm; needs EnvSync to push |
 | `/wp-demo-verify <path-or-url> [--positions N] [--no-motion]` | all | recommended | Scroll-walk a demo dir or live page, impeccable detector, screenshots per section and viewport, seven-line critique into demo/VERIFY.md |
 | `/wp-responsive-check <url>` | all | recommended | Alias, dispatches `/wp-demo-verify` (5-viewport layout check is now one part of what it walks) |
 | `/wp-audit [flags]` | all | optional | Security, SEO, a11y, performance, best practices, GEO |
@@ -485,6 +484,7 @@ Full arguments, inputs and outputs per command: **[docs/commands.md](docs/comman
 | `/wp-backup [wp-root] [--uploads] [--label] [--out]` | utility | — | Verified backup outside the project: database dump checked for its completion footer, optional uploads archive, sha256 sums in `backup.json`, folders 700 / files 600 |
 | `/wp-restore <backup-dir> [wp-root] [--dry-run] [--yes]` | utility | — | Restore a `/wp-backup` folder: checksums first, DB name check, automatic pre-restore copy, site URL verified after |
 | `/wp-update [wp-root] [--plugins] [--exclude] [--core-only]` | utility | — | Update core, plugins and themes behind a backup outside the docroot, run the migrations, report licence-blocked premium plugins as skipped, verify, and print the rollback |
+| `/wp-deploy [project-path] --to=<env> [--only=<scope>] [--dry-run]` | all | optional | Ship a local site to staging or production — clone marks, customers and payment settings kept out of the plan, key pages measured before and after, the host typed to confirm; needs EnvSync to push |
 | `/wp-robin [wp-root]` | utility | — | Runner for the `wp-robin` skill — install and configure Robin Image Optimizer, unstick the bulk queue, generate missing `.webp` |
 | `/wp-s3 [wp-root] [--revert]` | utility | — | Runner for the `wp-s3` skill — install and configure S3 Uploads so WordPress writes its media to S3, or take the site back off it |
 | `/wp-s3-media <upload\|download> [wp-root]` | utility | — | Runner for the `wp-s3` skill — move `wp-content/uploads` between the site and its bucket, with a transfer that verifies itself |
