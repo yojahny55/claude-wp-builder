@@ -223,6 +223,7 @@ Only run these checks if `$WP` wrapper is available from `.wp-create.json`.
 | SEC-047 | Requests to trackers before the visitor chooses | `bin/consent-probe.mjs`, a first visit per page with nothing pressed. See Procedure | No third party contacted. Known tracker: WARNING. Only embeds (fonts, maps, video) or hosts no list knows: INFO, `confirm what it is for` | WARNING / INFO |
 | SEC-048 | Non-essential cookies or storage before the visitor chooses | Same run | Only essential names, or none. A name no list knows: INFO | WARNING / INFO |
 | SEC-049 | Trackers with no consent notice, or a notice that cannot be refused | Same run | A notice with a refuse button; `N/A` with no tracker. Only settings on the first layer: INFO | WARNING / INFO |
+| SEC-050 | Sending domain with no SPF or DMARC record | `bin/mail-dns.mjs` over the domain of every address the site really sends from (forms, store, WordPress itself). See Procedure | One valid SPF record without `+all`, and a valid DMARC record on the domain or a parent. `p=none` passes, with a note. DKIM only with a known selector. A failed lookup or a development domain is `UNMEASURED` | WARNING |
 
 SEC-040 is `N/A ("no WooCommerce")`, out of the denominator, when `site.commerce` is `none` (`/wp-audit`
 Step 2.3) — this check has nothing to read without WooCommerce installed and active. It stays
@@ -252,6 +253,7 @@ matches a check you are about to run, before running it. Each file keeps the ori
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-gateway-credentials.md` | SEC-040 on WooCommerce | Procedure — SEC-040 (payment-gateway credentials stored at rest): detection snippet, classifier, scrub, pass and fail rules |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-mcp-endpoints.md` | SEC-046 | Procedure — SEC-046 (REST routes that serve MCP, OAuth or agent servers): inventory snippet, live probe, severity ladder, fix text |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-consent.md` | SEC-047, SEC-048, SEC-049 | Procedure — SEC-047 to SEC-049 (trackers, storage and consent notice before the choice): probe command, clone and production rules, fix text |
+| `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-mail-dns.md` | SEC-050 | Procedure — SEC-050 (SPF and DMARC of the sending domain): how to list the real senders, probe command, reading the report, fix text |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-standards/references/sec-procedures-vulnerability-feed.md` | SEC-041, SEC-042 (also read sec-plugin-inventory.md) | Procedure — SEC-041 and SEC-042 (vulnerability and abandonment need a live feed) |
 
 ## Step 3: Response-Header Checks

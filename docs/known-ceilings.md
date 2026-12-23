@@ -531,6 +531,14 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   is not seen there. It does not read
   IndexedDB or a closed shadow root, and a site that treats a headless browser differently is
   measured as that browser sees it. None of it is a legal assessment.
+- **The mail check reads what a domain publishes, not where a message lands.** `bin/mail-dns.mjs`
+  reads the SPF record of the sender's domain and does not follow its `include:` or `redirect=`
+  terms, count the ten lookups the standard allows, or know which server sends the site's mail, so
+  a pass does not say that this server is authorised. DKIM needs the selector and is `UNMEASURED`
+  without it. A mail service that signs with DKIM and uses its own return address can be delivered
+  with no SPF record on the domain; the finding still stands as a gap to confirm with whoever runs
+  the DNS. An office resolver with an internal zone for its own domain can answer "no record" for
+  one that is public: `--server <ip>` asks another resolver.
 - **A launch is never proven with a real payment.** `/wp-woo-launch` checks that the live
   Stripe keys have live prefixes and that Turnstile reads keys that are not Cloudflare's test
   ones, and its fixture check launches with fakes of that shape; no check reaches Stripe or

@@ -60,6 +60,9 @@ load-bearing gates rather than helpers:
   cookies and storage before the visitor answers the cookie notice, and whether the notice can be
   refused. Records and stops tracker requests, presses nothing, and refuses a public host outside
   `prod-gate.sh`. The lists are `bin/lib/trackers.json`, the rules `bin/lib/consent.mjs`.
+- `mail-dns.mjs` — SPF, DMARC and, with `--selector`, DKIM of a sending domain (SEC-050), read
+  through the machine's resolver. Only ENOTFOUND and ENODATA mean "no record"; any other failure is
+  unmeasured. It changes no record. The rules are `bin/lib/mail-dns.mjs`.
 - `style-diff.mjs` — before/after computed-style snapshots and diff with a two-baseline noise
   filter: the measurement behind "a tag swap is a visual change".
 - `section-diff.mjs` — one built section against its demo section, pixel by pixel per viewport
