@@ -99,7 +99,7 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, basename, isAbsolute } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { normalizeEntry, normalizeReport, loadReports, countedAgain, pathsRead, pageResource, predatesCheck, NO_COUNT_REASON } from './lib/audit-schema.mjs';
+import { normalizeEntry, normalizeReport, loadReports, countedAgain, pathsRead, pageResource, siteLevelCheck, predatesCheck, NO_COUNT_REASON } from './lib/audit-schema.mjs';
 
 const OWNERSHIP = ['code', 'setting', 'content', 'manual'];
 const SEVERITY_ORDER = { CRITICAL: 0, WARNING: 1, INFO: 2 };
@@ -605,7 +605,8 @@ function normalizeResource(resource) {
 }
 
 function matchId(finding) {
-  const resource = normalizeResource(finding.resource);
+  let resource = normalizeResource(finding.resource);
+  if (resource.startsWith('page:') && siteLevelCheck(finding.check)) resource = 'site';
   return resource ? `${finding.check}:${resource}` : finding.check;
 }
 
@@ -660,16 +661,21 @@ const entriesById = (entries) => new Map([...entries]
   .sort((a, b) => (WEIGHT[a.status] || 0) - (WEIGHT[b.status] || 0))
   .map((entry) => [matchId(entry), entry]));
 
-// Leaves on the finding that stays that another source had it too, and the root cause only the
-// other one named, which is what folds it with its siblings. It names the source, not the check:
-// a collision means both carried the same check and the same resource. Repeated merges must not
-// repeat the note.
+// Leaves on the finding that stays what only the other one said: any field it lacks (the root
+// cause that folds it with its siblings, whether the fix is automatic) and `design_impact`, which
+// is what stops a fix from being applied unasked. Its own severity and owner stand: it measured.
+// The note names the source, not the check: a collision means both carried the same check and
+// the same resource. Repeated merges must not repeat it.
 function supersede(winner, loser) {
-  const note = `superseded ${loser.measured ? 'a measured' : 'an inferred'} finding from ${loser.source || 'another run'}`;
+  const rated = loser.severity && loser.severity !== winner.severity ? `, rated ${loser.severity} there` : '';
+  const note = `superseded ${loser.measured ? 'a measured' : 'an inferred'} finding from ${loser.source || 'another run'}${rated}`;
   if (!String(winner.evidence || '').includes(note)) {
     winner.evidence = [winner.evidence, note].filter(Boolean).join(' — ');
   }
-  if (!winner.root_cause && loser.root_cause) winner.root_cause = loser.root_cause;
+  for (const [key, value] of Object.entries(loser)) {
+    if (!['measured', 'source'].includes(key) && (winner[key] ?? '') === '') winner[key] = value;
+  }
+  if (loser.design_impact === true) winner.design_impact = true;
 }
 
 // The agents' reports are read after --merge, so an agent's copy of a defect the suite measured
@@ -906,7 +912,12 @@ function selectEntries(ledger, values, outDir) {
   };
   // What a token names, without changing anything: ledger entries, else sidecar findings.
   const lookup = (token) => {
-    let entries = ledger.data.findings.filter((entry) => identity(entry) === token);
+    // The report prints today's spelling and an older ledger may hold another, or both: a
+    // decision typed under one reaches every entry of that resource that is still open.
+    const cut = token.indexOf(':');
+    const wanted = cut > 0 ? matchId({ check: token.slice(0, cut), resource: token.slice(cut + 1) }) : null;
+    let entries = ledger.data.findings.filter((entry) => identity(entry) === token
+      || (wanted && entry.status !== 'resolved' && matchId(entry) === wanted));
     if (!entries.length) entries = ledger.data.findings.filter((entry) => entry.check === token);
     if (entries.length) return { entries, findings: [] };
     return { entries: [], findings: sidecarFindings().filter((f) => identity(f) === token || f.check === token) };
@@ -958,6 +969,7 @@ function selectEntries(ledger, values, outDir) {
 
 function recordDecisions(opts, outDir) {
   const ledger = loadLedger(resolveLedgerPath(opts.ledger, opts.siteRoot), { required: false });
+  configureSiteHosts(opts.siteRoot, null);
   const at = nowIso();
   const say = (verb, entry, extra = '') => console.log(`audit-report: ${verb} ${identity(entry)}${extra}`);
 

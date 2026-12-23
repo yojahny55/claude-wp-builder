@@ -46,20 +46,21 @@ cat >ledger.json <<'JSON'
 {"check":"UX-014","resource":"page:/shop/x/","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-014","resource":"page:shop/x","status":"resolved","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-038","resource":"page:8 paginas","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
+{"check":"UX-055","resource":"page:shop/x/","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-052","resource":"page:_sitio-g2","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"SEO-031","resource":"page:shop/x/","status":"still_failing","severity":"INFO","first_seen":"2026-10-01T00:00:00Z"}]}
 JSON
 f() { printf '{"check":"%s","resource":"%s","severity":"WARNING","ownership":"code","message":"%s"%s}' "$1" "$2" "$3" "${4:-}"; }
 cat >agents/wp-audit-ux.json <<JSON
 {"category":"usability","checks_executed":["UX-006","UX-009","UX-014","UX-038"],"findings":[
-$(f UX-006 page:/ m),$(f UX-006 page:/shop/x/ inferred ',"root_cause":"nav"'),$(f UX-009 page:/shop/x/ m),
+$(f UX-006 page:/ m),$(f UX-006 page:/shop/x/ inferred ',"root_cause":"nav","design_impact":true'),$(f UX-009 page:/shop/x/ m),
 $(f UX-014 page:/shop/x/ m),$(f UX-038 site m)]}
 JSON
 cat >agents/wp-audit-seo.json <<'JSON'
 {"category":"seo","checks_executed":["SEO-031"],"findings":[],
 "measurements":[{"check":"SEO-031","population":"sitemap","total":2,"measured":1,"failing":0,"missed":["page:/shop/x/"]}]}
 JSON
-echo "{\"site\":\"demo\",\"date\":\"2026-10-08\",\"findings\":[$(f UX-006 page:shop/x/ measured ',"category":"usability","measured":true'),$(f UX-052 site m ',"category":"seo","measured":true')]}" >suite.json
+echo "{\"site\":\"demo\",\"date\":\"2026-10-08\",\"findings\":[$(f UX-006 page:shop/x/ measured ',"category":"usability","design_impact":false,"measured":true'),$(f UX-052 site m ',"category":"seo","measured":true'),$(f UX-055 site m ',"category":"seo","measured":true')]}" >suite.json
 echo '{"site":"demo","date":"2026-10-08"}' >run.json
 node "$R" --run run.json --merge suite.json --agents agents --ledger ledger.json --out out --format md --reconcile >log.txt \
   || fail "--reconcile exited non-zero"
@@ -71,6 +72,7 @@ is UX-006:page:home/ resolved                 # the page /home/ is not the front
 is UX-014:page:shop/x resolved                # closed under a third spelling: not counted twice
 is UX-038:'page:8 paginas' still_failing
 is UX-052:page:_sitio-g2 still_failing
+is UX-055:page:shop/x/ still_failing          # a site-level criterion that failed on one page
 is UX-009:page:shop/x/ accepted
 is UX-014:page:shop/x/ still_failing
 is UX-014:page:/shop/x/ still_failing
@@ -85,8 +87,28 @@ node -e '
 const f=JSON.parse(require("fs").readFileSync("out/informe-2026-10-08.json")).findings;
 const two=f.filter(x=>x.check==="UX-006"&&/shop/.test(x.resource));
 if(two.length!==1){console.error("rows: "+two.length);process.exit(1)}
-if(two[0].message!=="measured"||two[0].root_cause!=="nav"||!/superseded an inferred finding/.test(two[0].evidence||"")){console.error(JSON.stringify(two[0]));process.exit(1)}
+if(two[0].message!=="measured"||two[0].root_cause!=="nav"||two[0].design_impact!==true||!/superseded an inferred finding/.test(two[0].evidence||"")){console.error(JSON.stringify(two[0]));process.exit(1)}
 const acc=f.filter(x=>x.check==="UX-009");
 if(acc.length!==1||acc[0].status!=="accepted"){console.error("UX-009 "+JSON.stringify(acc));process.exit(1)}' \
   || fail "the suite's and the agent's copy of one defect are not one row, or an accepted defect came back"
+
+# --- a decision reaches the entry whichever spelling is typed ---
+node "$R" --unaccept 'UX-009:page:/shop/x/' --ledger ledger.json --out out >/dev/null || fail "--unaccept refused the id the report prints"
+is UX-009:page:shop/x/ still_failing
+node "$R" --accept 'UX-006:page:/' --reason r --ledger ledger.json --out out >/dev/null || fail "--accept refused the id the report prints"
+is UX-006:page:home accepted
+is UX-006:page:/ absent
+is UX-014:page:shop/x resolved
+
+# --- the site-level list is the suite's own ---
+node --input-type=module -e '
+import { createRequire } from "node:module";
+const root = process.argv[1];
+const { SITIO, esResumenLighthouse } = createRequire(import.meta.url)(root + "/templates/audit-suite/lib/plan.js");
+const { siteLevelCheck } = await import(root + "/bin/lib/audit-schema.mjs");
+const bad = [];
+for (let n = 1; n <= 58; n += 1) if (siteLevelCheck("UX-" + String(n).padStart(3, "0")) !== SITIO.has(String(n))) bad.push(n);
+for (let n = 1; n <= 7; n += 1) if (siteLevelCheck("PERF-LH-41-" + n) !== esResumenLighthouse("41." + n)) bad.push("41." + n);
+if (bad.length) { console.error("differs on: " + bad.join(" ")); process.exit(1); }' "$root" \
+  || fail "siteLevelCheck in audit-schema.mjs and the suite's plan.js disagree"
 echo PASS

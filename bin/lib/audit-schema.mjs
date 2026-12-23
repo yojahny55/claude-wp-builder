@@ -139,6 +139,12 @@ export function pageResource(resource) {
   return `page:/${page.replace(/^\/+|\/+$/g, '')}`;
 }
 
+// The suite's criteria that are answered once for the whole site (`SITIO` and the Lighthouse
+// summaries in templates/audit-suite/lib/plan.js; tests/checks/audit-page-identity.sh compares the
+// two). One that failed on a single page used to be filed under that page.
+const SITE_LEVEL = /^(UX-0(29|32|34|36|38|40|51|52|55|56)|PERF-LH-41-[4-7])$/;
+export const siteLevelCheck = (check) => SITE_LEVEL.test(check);
+
 // Whether this run's measurements can say that a counted finding is gone. Any other check
 // answers true: its own rules decide.
 export function countedAgain(finding, measurements) {
