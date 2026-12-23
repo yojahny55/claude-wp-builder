@@ -130,7 +130,9 @@ writes the ledger.
   check (a counted check also needs its `measurements` row, a theme or plugin file its path in
   `paths_covered`) and the entry is not older than the check. Anything else stays as it was and
   is printed with the reason. A run with no `checks_executed` resolves nothing but the counts.
-- `accepted` never moves.
+- `accepted` never moves. An older ledger can hold one page under two names
+  (`page:shop/x/` and `page:/shop/x/`): if one is `accepted`, the open other takes the same
+  decision, with its reason and date, and `--unaccept` gives both back.
 
 It prints one line per entry it moved or could not measure, and a total. Read the `resolved`
 lines before quoting them.
@@ -173,6 +175,8 @@ sidecar of the newest report in place.
 
 `--summary` is where counts come from. Quote the numbers it prints, never a total remembered
 from earlier in the session; `open` there means `new` + `still_failing` + `unmeasured`.
+It counts one resource held under two names once, as the report does; `entries` in the JSON is
+the number of entries in the file.
 
 Every step that lists pending or open work (the reuse offer in `re-audit.md`, the fix offer in
 `fix.md`, a "what is left" summary) skips `accepted` entries, and shows `fixed_unverified`
