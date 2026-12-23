@@ -11,7 +11,7 @@
 #   stub_destructive_calls              # prints the calls that would have changed the system
 #
 # Stubs: sudo, rm, mysql, mysqldump, wp, tee, systemctl, chown, chmod, ln, mv, cp, mkdir,
-# openssl, install and security only
+# openssl, install, security and mkcert only
 # LOG (they never execute their arguments, and `sudo` never runs the command it wraps).
 # `sed` logs and then runs the real sed, except with -i/--in-place, where it only logs: the
 # script's own text processing keeps working, in-place edits of real files do not.
@@ -20,7 +20,7 @@
 # path (/usr/bin/rm) or builds a command with `eval` bypasses the stubs. Run only scripts
 # whose destructive calls go through PATH, and review that before adding a script here.
 
-STUB_NAMES="sudo rm mysql mysqldump wp tee systemctl chown chmod ln mv cp mkdir openssl install security"
+STUB_NAMES="sudo rm mysql mysqldump wp tee systemctl chown chmod ln mv cp mkdir openssl install security mkcert"
 
 stub_path_init() {
   STUB_DIR=$(mktemp -d)

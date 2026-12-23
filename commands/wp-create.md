@@ -282,6 +282,8 @@ Skip for Docker environments (handle SSL in the container config or use HTTP onl
 
 Skip for Caddy (handles SSL natively/automatically).
 
+It uses the user's own `mkcert` CA when `mkcert` is installed and set up, and a self-signed certificate otherwise, at the same paths. Never install `mkcert` or run `mkcert -install` for the user.
+
 **Validation:** Check that the cert and key files exist at the expected paths.
 
 ### Step 4.7: Hosts Entry (Native Only)

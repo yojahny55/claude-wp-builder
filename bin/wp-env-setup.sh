@@ -282,8 +282,56 @@ cmd_php_list() {
 }
 
 ##############################################################################
-# ssl-generate — Generate self-signed SSL cert (requires sudo)
+# ssl-generate — Generate a local SSL cert (requires sudo)
+#
+# With mkcert installed and its CA trusted by the system, the certificate is signed by
+# that CA, so the browser trusts it. Otherwise openssl signs it itself, and the
+# browser warns. mkcert is never installed and `mkcert -install` is never run:
+# that writes to the system and browser trust stores, which is the user's call.
 ##############################################################################
+
+# Runs a command as the person at the keyboard. /wp-create calls this script through sudo, and
+# root has a mkcert CA of its own that no browser of theirs trusts.
+as_invoking_user() {
+    if [[ "$(id -u)" == 0 && -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" ]]; then
+        sudo -H -u "$SUDO_USER" "$@"
+    else
+        "$@"
+    fi
+}
+
+# Issues the certificate with mkcert into the given cert and key paths. Returns 1, having said
+# why when it is worth saying, if mkcert cannot be used; the caller then falls back to openssl.
+ssl_issue_mkcert() {
+    local domain="$1" cert="$2" key="$3" caroot tmp said issued=false
+    command -v mkcert &>/dev/null || return 1
+    caroot=$(as_invoking_user mkcert -CAROOT 2>/dev/null) || caroot=""
+    if [[ -z "$caroot" ]] || ! as_invoking_user test -f "$caroot/rootCA.pem"; then
+        print_status "mkcert is installed but has no CA. Run 'mkcert -install' yourself to get certificates the browser trusts."
+        return 1
+    fi
+
+    tmp=$(as_invoking_user mktemp -d) || return 1
+    # mkcert creates a CA the first time it issues anything, so a CA that exists is not yet one
+    # the system trusts. It says so while issuing; such a certificate is no better than openssl's.
+    said=$(as_invoking_user mkcert -cert-file "$tmp/cert.pem" -key-file "$tmp/key.pem" "$domain" 2>&1) || said="failed"
+    # The files belong to the user, so the user reads them and root only writes: root opening a
+    # path in a directory someone else controls could be pointed at any file.
+    if [[ "$said" == *"not installed in the system trust store"* ]]; then
+        print_warning "The mkcert CA is not trusted by this system; using openssl. Run 'mkcert -install' yourself to change that."
+    elif [[ "$said" != "failed" ]] \
+        && as_invoking_user test -s "$tmp/cert.pem" && as_invoking_user test -s "$tmp/key.pem" \
+        && sudo install -m 600 /dev/null "$key" \
+        && as_invoking_user cat "$tmp/key.pem" | sudo tee "$key" >/dev/null \
+        && sudo install -m 644 /dev/null "$cert" \
+        && as_invoking_user cat "$tmp/cert.pem" | sudo tee "$cert" >/dev/null; then
+        issued=true
+    else
+        print_warning "mkcert could not issue a certificate for $domain; using openssl"
+    fi
+    as_invoking_user rm -rf "$tmp"
+    [[ "$issued" == "true" ]]
+}
 
 cmd_ssl_generate() {
     local domain=""
@@ -296,25 +344,28 @@ cmd_ssl_generate() {
 
     detect_os
     local cert_dir="/etc/ssl/certs"
-    local key_dir="/etc/ssl/private"
+    local key_dir="/etc/ssl/private" issuer="mkcert"
 
     print_status "Generating SSL certificate for $domain..."
 
-    sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-        -keyout "$key_dir/$domain.key" \
-        -out "$cert_dir/$domain.crt" \
-        -subj "/C=US/ST=Local/L=Local/O=Local Dev/OU=Local Dev/CN=$domain" \
-        -addext "subjectAltName=DNS:$domain"
+    if ! ssl_issue_mkcert "$domain" "$cert_dir/$domain.crt" "$key_dir/$domain.key"; then
+        issuer="openssl"
+        sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+            -keyout "$key_dir/$domain.key" \
+            -out "$cert_dir/$domain.crt" \
+            -subj "/C=US/ST=Local/L=Local/O=Local Dev/OU=Local Dev/CN=$domain" \
+            -addext "subjectAltName=DNS:$domain"
 
-    # Trust the certificate on macOS
-    if [[ "$OS" == "macos" ]]; then
-        sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$cert_dir/$domain.crt"
+        # Trust the certificate on macOS
+        if [[ "$OS" == "macos" ]]; then
+            sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$cert_dir/$domain.crt"
+        fi
     fi
 
-    print_success "SSL certificate generated for $domain"
+    print_success "SSL certificate generated for $domain with $issuer"
 
     if [[ "$JSON_OUTPUT" == "true" ]]; then
-        echo "{\"cert\": \"$cert_dir/$domain.crt\", \"key\": \"$key_dir/$domain.key\"}"
+        echo "{\"cert\": \"$cert_dir/$domain.crt\", \"key\": \"$key_dir/$domain.key\", \"issuer\": \"$issuer\"}"
     fi
 }
 
@@ -1132,7 +1183,8 @@ Commands (requires sudo):
                         owner, and SELinux context (restorecon)
   permissions           Set WordPress file/folder permissions
   php-install           Install PHP version
-  ssl-generate          Generate self-signed SSL certificate
+  ssl-generate          Generate an SSL certificate, with mkcert when its CA exists
+                        and self-signed otherwise
   hosts-add             Add /etc/hosts entry
   hosts-remove          Remove /etc/hosts entry
   service-reload        Reload web server
