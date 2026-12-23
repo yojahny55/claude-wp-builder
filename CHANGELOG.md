@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [1.49.3] - 2026-12-23
+
+### Fixed
+
+- **`--summary` counts a page with two names once, as the report does.** An older ledger can hold one
+  page as `page:shop/x/` and as `page:/shop/x/`. With one of them accepted and the other open, the
+  report set the defect aside, while `--summary` and `/wp-status` still counted it as open.
+  `--summary` now counts defects, with the number of entries in the file as `entries` in its JSON, and
+  `--reconcile` writes the decision on the open entry too, with a line that says so. `--unaccept`
+  gives both back.
+
+- **The unknown-id error of `--accept`, `--unaccept` and `--mark-fixed` says where the ids are.** It
+  said that `--summary --json` lists them, and that output holds only counts, so an agent that
+  followed the message found no id. It now says that an id is written as the report prints it.
+
+- **`UX-008` measures whether the current menu item looks different.** The usability audit
+  accepted `aria-current` in the HTML as proof that the menu marks the page, and nothing measured
+  the style. A site passed on its public desktop menu while the phone drawer of its private area
+  gave the current item no style, and its account menu had the attribute with no rule behind it;
+  a tester found both. `bin/ux-probe.mjs` now reports `navCurrent` for every menu that links the
+  page, closed drawers and dropdowns included, at each viewport. A menu behind a login the audit
+  cannot enter is `UNMEASURED`, not a pass. The check is `UX-008@2`, so earlier passes are
+  measured again.
+
 ## [1.49.2] - 2026-12-23
 
 ### Fixed
