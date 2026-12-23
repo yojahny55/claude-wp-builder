@@ -45,7 +45,7 @@ and `doctor` needs sudo, and each one prints its usage line and exits `1` when a
 | `native-setup` | `--domain=`, `--document-root=`, `--web-server=nginx\|apache\|caddy`, `[--vhost-src=/tmp/x.conf]`, `[--no-ssl]` | Certificate, hosts entry, vhost, reload |
 | `native-remove` | `--domain=`, `[--web-server=]` | Removes the certificate, hosts entry and vhost |
 | `vhost-install` | `--src=`, `--dest=` | Installs a generated vhost with its mode, owner and SELinux context |
-| `ssl-generate` | `--domain=` | A self-signed certificate |
+| `ssl-generate` | `--domain=`, `[--json]` | A certificate: signed by the user's `mkcert` CA when there is one, self-signed otherwise. `--json` names the `issuer` |
 | `hosts-add`, `hosts-remove` | `--domain=` | The `/etc/hosts` entry |
 | `permissions` | `--path=`, `[--web-user=]` | WordPress file and directory permissions |
 | `service-reload` | `--service=` | Reloads the web server |
@@ -56,6 +56,11 @@ domain, then checks what that block names: `vhost`, `vhost-enabled`, `certificat
 certificate expires in less than 30 days), `skip` (the vhost names no such thing), `fail` or
 `unmeasured` (not readable without root, which is not a failure). It exits `1` on any `fail`,
 `2` when nothing failed but something is `unmeasured`, and `0` otherwise.
+
+**`mkcert` is used, never set up.** With `mkcert` on `PATH` and its CA created, the browser trusts
+the site; without either, the certificate is self-signed and the browser warns. Do not install
+`mkcert` or run `mkcert -install`: it writes to the system and browser trust stores. When the user
+asks why the browser warns, name that command and let them run it, then run `ssl-generate` again.
 
 **A generated vhost goes in through `native-setup --vhost-src` or `vhost-install`, never
 `sudo mv` or `sudo cp`.** On an SELinux host a file moved out of `/tmp` keeps its `user_tmp_t`

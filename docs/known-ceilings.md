@@ -589,3 +589,6 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   key matches the certificate. It reads the site block only: PHP-FPM named in a snippet the
   block includes, or through a named nginx `upstream`, is `unmeasured`. Apache `<IfDefine>` and
   `<IfModule>` conditions are taken as true, and config trees outside `/etc` (Homebrew) are not read.
+- **`ssl-generate` uses `mkcert` only where root's `PATH` finds it.** Under `sudo` a `mkcert` in the
+  user's own `~/.local/bin`, or a CA moved with `CAROOT` or `XDG_DATA_HOME`, is not seen, and the
+  certificate is self-signed. The suite runs a stand-in `mkcert`, not the real one.
