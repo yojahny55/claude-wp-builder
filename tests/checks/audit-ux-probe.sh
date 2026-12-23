@@ -19,6 +19,11 @@ grep -Fq "networkidle'" "$tool" && fail "$tool waits for networkidle"
 a=agents/wp-audit-ux.md
 grep -Fq 'bin/ux-probe.mjs' "$a" || fail "$a does not use the harness"
 grep -Fq -- '--probes' "$a" || fail "$a does not say where site probes go"
+grep -Fq '**`UX-008` — the attribute is not the mark.**' "$a" || fail "$a does not say that aria-current alone is no pass for UX-008"
+grep -Fq 'UX-008 : page:/account/' "$a" || fail "$a does not say how UX-008 is reported"
+grep -Fq 'A menu the audit could not open is not a menu that passed.' "$a" || fail "$a lets UX-008 pass over an area behind a login"
+grep -Fq '`UNMEASURED`, never a pass and never a finding.' "$a" || fail "$a does not say what a null mark of UX-008 means"
+grep -Eq '^\| UX-008@2 \|' skills/wp-audit-ux-standards/SKILL.md || fail "UX-008 is measured now, so its revision is 2"
 grep -Fq 'Exit `3` means the budget is spent.' "$a" || fail "$a does not say what an exhausted budget means"
 
 skip() {
@@ -43,9 +48,11 @@ const dir = process.argv[2];
 const srv = http.createServer((req, res) => {
   // /r/ redirects once a probe has set the `moved` cookie: a reload that settles elsewhere.
   if (req.url === '/r/' && /moved=1/.test(req.headers.cookie || '')) { res.writeHead(302, { location: '/second/' }); res.end(); return; }
-  const f = req.url === '/' || req.url === '/r/' ? 'index.html' : req.url === '/second/' ? 'second.html' : null;
+  const f = req.url === '/' || req.url === '/r/' ? 'index.html' : req.url === '/second/' ? 'second.html' : /^\/second\/\?/.test(req.url) ? 'second.html' : null;
   if (!f) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'content-type': 'text/html' }); res.end(readFileSync(`${dir}/${f}`));
+  // The policy blocks setAttribute('style') but not n.style: an undo through the attribute is lost.
+  const csp = f === 'second.html' ? { 'content-security-policy': "style-src 'nonce-x'" } : {};
+  res.writeHead(200, { 'content-type': 'text/html', ...csp }); res.end(readFileSync(`${dir}/${f}`));
 });
 srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));
 JS
@@ -55,13 +62,13 @@ for _ in $(seq 50); do [ -s "$tmp/port" ] && break; sleep 0.1; done
 [ -s "$tmp/port" ] || fail "fixture server did not start"
 site="http://127.0.0.1:$(cat "$tmp/port")"
 
-run() { node "$tool" --site "$site" --pages /,/second/ --out "$tmp/out/r.json" \
+run() { node "$tool" --site "$site" --pages '/,/second/,/second/?s=x' --out "$tmp/out/r.json" \
   --probes tests/fixtures/ux-probe/probes.mjs --links-out "$tmp/out/links.txt" 2>"$tmp/err"; }
 j() { node -e "const r=JSON.parse(require('fs').readFileSync('$tmp/out/r.json','utf8'));$1"; }
 
 run || { cat "$tmp/err"; fail "first run failed"; }
 j "if(r.launch!==1)process.exit(1)" || fail "first run is not launch 1"
-j "if(r.pages.length!==6)process.exit(1)" || fail "2 pages x 3 viewports did not give 6 page views in one launch"
+j "if(r.pages.length!==9)process.exit(1)" || fail "3 pages x 3 viewports did not give 9 page views in one launch"
 d="const P=(v,p)=>r.pages.find(x=>x.viewport===v&&x.path===p);"
 j "$d const a=P('desktop','/').dom.lineLength[0].longestLineChars,b=P('mobile','/').dom.lineLength[0].longestLineChars;if(!(a>120&&b<60)){console.log(a,b);process.exit(1)}" \
   || fail "UX-006 line length not measured per viewport"
@@ -81,6 +88,35 @@ j "$d const l=P('desktop','/').dom.lineLength;if(l.some(x=>/wide|li.card$/.test(
   || fail "UX-006 measured a menu entry, or a card's columns as one line"
 j "$d const l=P('desktop','/').dom.lineLength.find(x=>/own-text/.test(x.selector));if(!(l?.longestLineChars>100)){console.log(JSON.stringify(l));process.exit(1)}" \
   || fail "UX-006 skipped the text of a list item that holds a sub-list"
+# UX-008: a menu item that carries aria-current and looks like the others is not marked. The
+# audit passed a site on the attribute alone while its phone drawer had no style for it.
+nav() { j "const n=r.pages.find(x=>x.viewport==='$1'&&x.path==='$2').dom.navCurrent,g=(m)=>n.find(x=>x.menu.includes(m));$3"; }
+nav mobile /second/ "const x=g('drawer-bad');if(!x||x.marked||x.ariaCurrent!=='page'||x.visible||!/drawer-toggle/.test(x.opener||'')){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 passed a closed drawer whose current item has aria-current and no style, or lost the control that opens it"
+nav mobile /second/ "for(const m of ['drawer-disc','drawer-bar','drawer-li'])if(g(m)?.marked!==true){console.log(m,JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 missed a mark drawn on a child, on a pseudo-element or on the list item"
+nav mobile /second/ "if(g('drawer-bar-off')?.marked!==false){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 read the length of a label as a mark"
+nav desktop /second/ "const x=g('drawer-bad');if(!x||x.opener!==null||x.visible){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 says a drawer can be opened at a width where its toggle is hidden"
+nav desktop /second/ "const x=g('main-menu');if(!x||!x.marked||!x.visible||x.peers!==2){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 did not see the marked item of the visible menu"
+nav desktop /second/ "if(['foot','langs','toc','crumbs','lonely'].some(g)){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 measured a footer, a language switcher, an in-page index, a breadcrumb or a list of one link"
+j "$d const v=P('mobile','/second/').site['left-alone'].value;if(v.drawerStyle!==null||v.changed.length||v.sheets||v.open.length||v.moving){console.log(JSON.stringify(v));process.exit(1)}" \
+  || fail "UX-008 left the page changed: an inline style, a class, an attribute, a stylesheet, an open menu or a running transition"
+# A difference of structure or place is not a mark; one the comparison cannot settle is null.
+nav desktop /second/ "for(const m of ['no-icons','no-middle','no-shared','no-inherited','no-line','no-empty'])if(g(m)?.marked!==false){console.log(m,JSON.stringify(g(m)));process.exit(1)}" \
+  || fail "UX-008 read a different icon, a separator, a class every link carries or a rule that draws nothing as a mark"
+nav desktop /second/ "for(const m of ['no-caret','no-last','no-button'])if(g(m)?.marked!==null){console.log(m,JSON.stringify(g(m)));process.exit(1)}" \
+  || fail "UX-008 decided on a submenu caret, or on the separator the last item lacks, or on the button beside the item"
+nav desktop /second/ "for(const m of ['by-body','by-size-of-bar','by-line-colour','by-font-size','by-case','by-fill','by-outline','by-tick','by-class','by-shadow','by-spacing','by-thickness','by-filter','by-colour-hidden','by-colour-staggered'])if(g(m)?.marked!==true){console.log(m,JSON.stringify(g(m)));process.exit(1)}" \
+  || fail "UX-008 missed a real mark"
+nav desktop /second/ "if(g('wrapped-crumbs')){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 measured a breadcrumb whose class is on its wrapper"
+nav desktop '/second/?s=x' "if(n.length){console.log(JSON.stringify(n));process.exit(1)}" \
+  || fail "UX-008 took a search on the same path for the page itself"
+
 j "$d if(P('desktop','/').site['account-popup'].value.opened!==true)process.exit(1)" || fail "site probe did not run on the loaded page"
 j "$d const w=P('desktop','/').site['wanders'];if(!w||!/\/second\/$/.test(w.leftPage||''))process.exit(1)" \
   || fail "a probe that navigated away was not recorded with leftPage"

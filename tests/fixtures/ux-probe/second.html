@@ -1,3 +1,95 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>second</title></head>
-<body><p>Second page, short.</p><a href="/">Home</a><button id="open" type="button" onclick="document.body.dataset.open=1">Account</button></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>second</title>
+<style nonce="x">
+  a { color: #036; text-decoration: none; font-weight: 400; }
+  [aria-current].styled { color: #0a0; font-weight: 700; }
+  /* The defect: a drawer whose current item has the attribute and no style. */
+  .drawer { display: none; }
+  .drawer.open { display: block; }
+  #drawer-toggle { display: none; }
+  .offcanvas, .staggered li { visibility: hidden; }
+  @media (max-width: 600px) { #drawer-toggle { display: block; } #main-menu { display: none; } }
+  #drawer-disc [aria-current] i { background: #0a0; }
+  #drawer-bar a, #drawer-bar-off a { position: relative; }
+  #drawer-bar a::after, #drawer-bar-off a::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: #0a0; transform: scaleX(0) translateX(-50%); }
+  #drawer-bar [aria-current]::after { transform: scaleX(1); }
+  #drawer-li .on { background: #eee; }
+  /* Not marks: a submenu caret, separators, a class every link carries. */
+  #no-caret .has-sub > a::after { content: "v"; }
+  #no-caret ul { display: none; }
+  #no-last li:not(:last-child), #no-middle li:not(:last-child) { border-right: 1px solid #999; }
+  #no-shared .link-active-style { color: #a00; }
+  /* The defect: a rule on the item that its link overrides, and a line colour with no line. */
+  #no-inherited li { color: #036; }
+  #no-inherited .current-menu-item { color: #c00; font-weight: 700; }
+  #no-line [aria-current] { text-decoration-color: #0a0; }
+  #no-empty [aria-current]::after { content: ""; }
+  /* The other link is the special one. */
+  #no-button .cta { background: #c00; color: #fff; }
+  /* Marks. */
+  #by-shadow [aria-current] { text-shadow: 0 0 1px #000; }
+  #by-spacing [aria-current] { letter-spacing: 2px; }
+  #by-thickness a { text-decoration: underline; }
+  #by-thickness [aria-current] { text-decoration-thickness: 4px; }
+  #by-filter [aria-current] { filter: contrast(2); }
+  .on-second #by-body .second { font-weight: 700; }
+  #by-size-of-bar a { background: linear-gradient(#0a0, #0a0) no-repeat 0 100% / 0 2px; }
+  #by-size-of-bar [aria-current] { background-size: 100% 2px; }
+  #by-line-colour a { text-decoration: underline transparent; }
+  #by-line-colour [aria-current] { text-decoration-color: #0a0; }
+  #by-font-size [aria-current] { font-size: 1.25em; }
+  #by-case [aria-current] { text-transform: uppercase; }
+  #by-fill [aria-current] path { fill: #0a0; }
+  #by-outline [aria-current] { outline: 2px solid #0a0; }
+  #by-tick b { display: none; }
+  #by-tick [aria-current] b { display: inline; }
+  #by-class a { transition: color 30s; }
+  #by-class .current-menu-item a { color: #0a0; }
+</style></head>
+<body class="has-breadcrumbs on-second"><header class="with-breadcrumbs">
+<nav><ul id="main-menu"><li><a href="/">Home</a></li><li><a class="styled" href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul></nav>
+<button id="drawer-toggle" type="button" aria-controls="drawer">Menu</button>
+<ul id="langs"><li><a href="/second/" hreflang="en" aria-current="true">EN</a></li><li><a href="/es/" hreflang="es">ES</a></li></ul>
+</header>
+<nav class="drawer" id="drawer">
+<ul id="drawer-bad"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="drawer-disc"><li><a href="/">Home <i></i></a></li><li><a href="/second/" aria-current="page">Second <i></i></a></li></ul>
+<ul id="drawer-bar"><li><a href="/">Home</a></li><li><a href="/second" aria-current="page">Second</a></li></ul>
+<ul id="drawer-bar-off"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second page, longer</a></li></ul>
+<ul id="drawer-li"><li><a href="/">Home</a></li><li class="on"><a href="/second/">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="lonely"><li><a href="/second/">Second</a></li></ul>
+</nav>
+<nav>
+<ul id="no-caret"><li><a href="/">Home</a></li><li class="has-sub"><a href="/second/" aria-current="page">Second</a><ul><li><a href="/x/">X</a></li></ul></li><li><a href="/third/">Third</a></li></ul>
+<ul id="no-icons"><li><a href="/"><svg width="9" height="9"><path/></svg>Home</a></li><li><a href="/second/" aria-current="page"><svg width="9" height="9"><path/><circle/><path/></svg>Second</a></li><li><a href="/third/"><svg width="9" height="9"><g><rect/></g></svg>Third</a></li></ul>
+<ul id="no-last"><li><a href="/">Home</a></li><li><a href="/third/">Third</a></li><li><a href="/second/" aria-current="page">Second</a></li></ul>
+<ul id="no-middle"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="no-shared"><li><a class="link-active-style" href="/">Home</a></li><li><a class="link-active-style" href="/second/" aria-current="page">Second</a></li><li><a class="link-active-style" href="/third/">Third</a></li></ul>
+<ul id="no-inherited"><li><a href="/">Home</a></li><li class="current-menu-item"><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="no-line"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="no-empty"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-shadow"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-spacing"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-thickness"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-filter"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="no-button"><li><a href="/second/" aria-current="page">Second</a></li><li><a class="cta" href="/third/">Contact</a></li></ul>
+<ul id="by-body"><li><a href="/">Home</a></li><li><a class="second" href="/second/">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-size-of-bar"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-line-colour"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-font-size"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-case"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-outline"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul>
+<ul id="by-fill"><li><a href="/">Home<svg width="9" height="9"><path/></svg></a></li><li><a href="/second/" aria-current="page">Second<svg width="9" height="9"><path/></svg></a></li><li><a href="/third/">Third<svg width="9" height="9"><path/></svg></a></li></ul>
+<ul id="by-tick"><li><a href="/">Home<b>*</b></a></li><li><a href="/second/" aria-current="page">Second<b>*</b></a></li><li><a href="/third/">Third<b>*</b></a></li></ul>
+</nav>
+<div class="page-breadcrumbs"><nav><ul id="wrapped-crumbs"><li><a href="/">Home</a></li><li><a href="/second/">Second</a></li></ul></nav></div>
+<nav aria-label="Breadcrumb"><ol id="crumbs"><li><a href="/">Home</a></li><li><a href="/second/">Second</a></li></ol></nav>
+<nav><ul id="toc"><li><a href="#one">One</a></li><li><a href="/second/#two">Two</a></li></ul></nav>
+<nav class="drawer" id="drawer-styled" style="--gap: 1px;"><ul id="styled-list"><li><a href="/">Home</a></li><li><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul></nav>
+<nav class="offcanvas"><ul id="by-colour-hidden"><li><a href="/">Home</a></li><li><a class="styled" href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul></nav>
+<nav class="staggered"><ul id="by-colour-staggered"><li><a href="/">Home</a></li><li><a class="styled" href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul></nav>
+<!-- Last on purpose: no later reading settles its transition. -->
+<nav><ul id="by-class"><li><a href="/">Home</a></li><li class="menu-item current-menu-item"><a href="/second/" aria-current="page">Second</a></li><li><a href="/third/">Third</a></li></ul></nav>
+<p>Second page, short.</p><a href="/">Home</a><button id="open" type="button" onclick="document.body.dataset.open=1">Account</button>
+<footer><nav><ul id="foot"><li><a href="/">Home</a></li><li><a href="/second/">Second</a></li></ul></nav></footer>
+</body></html>

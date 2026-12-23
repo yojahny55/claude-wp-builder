@@ -102,11 +102,16 @@ the same way or the duplicate survives.
 | Code | Criterion | How to detect | Passes when | Severity | Owner |
 |---|---|---|---|---|---|
 | UX-005 | Action elements react to hover | `:hover` rules and `cursor` | every action element gives visible feedback | INFO | code |
-| UX-008 | The current menu item is marked | `active`/`aria-current="page"` and the style behind it | the selected item is clearly different | WARNING | code |
+| UX-008@2 | The current menu item is marked | the rendered style of the current item against the other items of its list, in every menu and at every breakpoint | the selected item is clearly different in each menu the visitor can open there | WARNING | code |
 | UX-009 | Action elements have room between them | the rendered gap between adjacent action elements, from `getBoundingClientRect()` — the harness lists pairs closer than 8 px | adjacent action elements do not induce a wrong tap. A target smaller than 24×24 is `A11Y-028`, not this row | WARNING | code |
 | UX-026 | Button text names the action | read the button labels | "Save changes", not "OK" where OK is ambiguous | INFO | content |
 | UX-030 | Icons match what they mean | compare each icon with its function | a magnifier searches, a cart buys | INFO | manual |
 | UX-031 | Selected icons differ from unselected | the icon's active state | the selected state is unmistakable | INFO | manual |
+
+**`UX-008` is a look, not an attribute.** `aria-current` tells a screen reader; with no style
+behind it nobody sees it. One site has several menus (the desktop bar, its dropdowns, the phone
+drawer, an account menu), often from different stylesheets, and one of them marked says nothing
+about the next. Revision 1 read the attribute, so a pass recorded under it is measured again.
 
 ### E. Legibility
 
@@ -194,7 +199,8 @@ answered from reading a template rather than loading a page is an inference, and
 reported as one — `UNMEASURED` with the command or the URL that would settle it.
 
 Rendered measurements come from `${CLAUDE_PLUGIN_ROOT}/bin/ux-probe.mjs`, which the agent's
-Step 2 runs in a single browser launch: the longest line per breakpoint, the gaps between
+Step 2 runs in a single browser launch: the longest line per breakpoint, whether the current
+menu item is drawn unlike its neighbours, the gaps between
 action elements, link styling at rest, image links with no name, required fields with no
 mark, and the `href`s `UX-014` and `UX-015` follow. `--suite`
 (`${CLAUDE_PLUGIN_ROOT}/templates/audit-suite/`) is a second measured path for the

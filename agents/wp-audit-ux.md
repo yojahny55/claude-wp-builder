@@ -139,7 +139,8 @@ target such as 360, or a desktop of 1366), pass them: `--viewports 360,1366`, or
 records the sizes measured; quote them next to a number that depends on them (UX-006, UX-009).
 When the project says nothing, leave the default.
 
-- **Built in, on every page and viewport:** `UX-006` longest line in characters, `UX-009`
+- **Built in, on every page and viewport:** `UX-006` longest line in characters, `UX-008` the
+  menu item of the page and whether it is drawn unlike its neighbours, `UX-009`
   action elements closer than 8 px, `UX-018` in-text links not underlined, `UX-019` image
   links with no name, `UX-001` required fields with no visible marker (a row with
   `only_field: true` is the one field of its form: nothing optional to tell apart, so not a
@@ -164,7 +165,7 @@ When the project says nothing, leave the default.
   wall clock ran out mid-run): what it holds is real, and the rest is `UNMEASURED`. A site
   probe that navigated away carries `leftPage`, and the harness put the page back.
 
-Three criteria are measured rather than read, and reading them instead is the most common
+Four criteria are measured rather than read, and reading them instead is the most common
 way this audit goes wrong:
 
 **`UX-014` and `UX-015` — follow the links.** Collect the `href`s of the pages in scope,
@@ -228,6 +229,30 @@ width: the characters actually on each line, at mobile, tablet and desktop, repo
 longest line of each. A finding that does not name the breakpoint cannot be acted on. With
 no rendered page this is `UNMEASURED`; a `max-width` in `ch` is evidence toward a pass, not
 a pass.
+
+**`UX-008` — the attribute is not the mark.** Read `navCurrent`, one row per menu that links
+the page. `marked: false` is a finding at a viewport where the visitor can reach that menu:
+`visible: true`, or an `opener`. With `visible: false` and no `opener`, look at the page before
+deciding: the menu may belong to another breakpoint, or open on hover or through a control with
+no `aria-controls`. `ariaCurrent` set with `marked: false` is the usual form of the defect (the
+markup knows the page, that menu's stylesheet does not), never a pass. Four things the probe
+does not decide:
+
+- **`marked: null`.** The item differs from its neighbours only in something that is not always a
+  mark: a submenu caret, its icon, the separator the last item lacks, or a single neighbour that
+  may be the special one. Open the page at that viewport and look; with no look it is
+  `UNMEASURED`, never a pass and never a finding.
+- **A menu link drawn unlike the rest on every page** (a "Contact" button) reads as marked on its
+  own page. Compare it with its look on another page.
+- **A page inside a section that has no link of its own** (a post, a product) gives no row. Check
+  that its section is marked, and that a collapsed group holding the current item shows it.
+- **Areas with their own header.** Include in `--pages` one page per header the site has, and
+  pages from each menu level, not only the home. A menu the audit could not open is not a menu that passed.
+  An intranet or account area behind a login this run cannot enter is reported as
+  `UX-008` `UNMEASURED (needs credentials)`, naming the area, beside the result of the rest.
+
+One finding per page, `UX-008 : page:/account/`, whose evidence lists each unmarked menu with its
+viewport.
 
 **`UX-009` — measure the gap.** `getBoundingClientRect()` on adjacent action elements, at
 mobile width. CSS margins do not tell you what two floated buttons ended up doing.

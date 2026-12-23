@@ -146,7 +146,8 @@ The catalog is the set of check IDs in that category's own agent file — `SEC-*
 `agents/wp-audit-performance.md`, `GEO-*` in `agents/wp-audit-geo.md`, `STORE-*` in
 `agents/wp-audit-store.md`. Usability is the
 one category whose table lives in its skill rather than its agent: `UX-*` is every **table
-row** of `skills/wp-audit-ux-standards/SKILL.md` — a line starting `| UX-NNN |`. The agent
+row** of `skills/wp-audit-ux-standards/SKILL.md` — a line starting `| UX-NNN |`, or
+`| UX-NNN@N |` when the criterion carries a revision (below). The agent
 names only the handful its procedure measures, and the skill's prose names ids that are not
 criteria (the suite-owned ones), so a bare id grep of either file is the wrong catalog. Read
 the owning file, not a

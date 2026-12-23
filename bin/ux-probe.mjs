@@ -29,6 +29,12 @@
  * UX-NNN catalog in skills/wp-audit-ux-standards/SKILL.md):
  *
  *   lineLength   UX-006  longest rendered line, in characters, per text block
+ *   navCurrent   UX-008  each menu link whose href is this page: `marked` when its current-item
+ *                class or attribute changes how it is drawn, or when it is drawn unlike its
+ *                neighbours (null: the difference can also be a caret, an icon or a separator,
+ *                so the probe does not decide), `ariaCurrent` (the attribute, which is not a
+ *                mark), `visible`, and `opener`, the visible control that opens the closed menu
+ *                it sits in (null: visible already, or no aria-controls points at the menu)
  *   actionGaps   UX-009  adjacent action elements closer than 8 px
  *   linkStyle    UX-018  in-text links not underlined AND not differing from the text. A link
  *                that is a whole heading, shows no text (an icon) or is drawn as a button (a
@@ -231,6 +237,216 @@ function domProbes(collectLinks) {
   }
   lineLength.sort((a, b) => b.longestLineChars - a.longestLineChars);
 
+  // UX-008: the menu item of the page being viewed must be drawn unlike the others of its list.
+  // Closed menus are measured too, without a click: display:none is lifted while the styles are
+  // read, because a transform computes to `none` inside it.
+  //
+  // Only what reaches the screen counts: a bold `li` whose link sets its own weight, or a line
+  // colour with no line, is a rule that marks nothing. So text is read where the text is, and a
+  // shape's fill on the shape.
+  const TEXT = ['color', 'fontWeight', 'fontStyle', 'fontSize', 'fontFamily', 'textTransform', 'letterSpacing',
+    'textShadow', 'webkitTextStrokeWidth'];
+  const LINE = ['textDecorationLine', 'textDecorationColor', 'textDecorationStyle', 'textDecorationThickness', 'textUnderlineOffset'];
+  const IMAGE = ['backgroundImage', 'backgroundSize', 'backgroundPosition'];
+  const ALWAYS = ['backgroundColor', 'boxShadow', 'filter', 'clipPath', 'opacity'];
+  const SHAPES = 'path, circle, rect, ellipse, line, polyline, polygon, text, use';
+  // Lengths are reduced to zero or not, and a transform to its scale and rotation: a bar of
+  // `width: 100%` or a shift of -50% differs between two labels without marking either.
+  const paint = (el, pseudo, box, shown) => {
+    const cs = getComputedStyle(el, pseudo);
+    if (pseudo && (cs.content === 'none' || cs.content === 'normal')) return null;
+    const out = {};
+    const take = (props) => { for (const k of props) out[k] = cs[k]; };
+    // Hidden inside the item, not with it: a closed drawer hides the list, or each item, by `visibility`.
+    const hidden = cs.display === 'none' || cs.visibility !== shown;
+    if (box) out.box = [hidden, parseFloat(cs.width) === 0, parseFloat(cs.height) === 0].join();
+    if (hidden) return out;
+    const written = pseudo ? !/^(""|'')/.test(cs.content)
+      : [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+    const border = (e) => (parseFloat(cs[`border${e}Width`]) > 0 ? `${cs[`border${e}Width`]} ${cs[`border${e}Color`]}` : 'absent');
+    const borders = ['Top', 'Right', 'Bottom', 'Left'].map((e) => [`border${e}`, border(e)]);
+    const outline = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0 ? cs.outlineColor : 'absent';
+    // An empty pseudo-element with nothing on it is not there for the visitor.
+    if (pseudo && !written && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.backgroundImage === 'none'
+      && cs.boxShadow === 'none' && outline === 'absent' && borders.every(([, v]) => v === 'absent')) return null;
+    const m = new DOMMatrix(cs.transform);
+    out.turn = [m.a, m.b, m.c, m.d, cs.scale, cs.rotate].join();
+    take(ALWAYS);
+    if (cs.backgroundImage !== 'none') take(IMAGE);
+    if (written) take(TEXT);
+    if (cs.textDecorationLine !== 'none') take(LINE);
+    if (!pseudo && el.matches(SHAPES)) take(['fill', 'stroke', 'strokeWidth']);
+    for (const [k, v] of borders) out[k] = v;
+    out.outline = outline;
+    return out;
+  };
+  const wrappersOf = (a, list) => {
+    const out = [];
+    for (let n = a; n && n !== list; n = n.parentElement) out.push(n);
+    return out;
+  };
+  // Every painted value of a menu item, keyed by its place in the item: `0` is the link, `1` its
+  // parent, `0/i1` the first <i> of the link. The same key in two items is the same part of both.
+  const drawn = (a, list) => {
+    const out = new Map();
+    const shown = getComputedStyle(a).visibility;
+    const put = (key, el, box) => {
+      for (const pseudo of [null, '::before', '::after']) {
+        const p = paint(el, pseudo, box || pseudo, shown);
+        if (!p) { out.set(`${key}${pseudo}`, 'absent'); continue; }
+        if (pseudo) out.set(`${key}${pseudo}`, 'present');
+        for (const k in p) out.set(`${key}${pseudo || ''}.${k}`, p[k]);
+      }
+    };
+    wrappersOf(a, list).forEach((n, i) => put(String(i), n, false));
+    const walk = (el, key) => {
+      const nth = {};
+      for (const c of el.children) {
+        const tag = c.localName;
+        nth[tag] = (nth[tag] || 0) + 1;
+        put(`${key}/${tag}${nth[tag]}`, c, true);
+        walk(c, `${key}/${tag}${nth[tag]}`);
+      }
+    };
+    walk(a, '0');
+    return out;
+  };
+  // The state a site writes on its current item: the attribute, or a class such as
+  // `current-menu-item` or `is-active`. Take it away and return the undo.
+  const STATE = /(^|[-_])(current|active|selected)([-_]|$)/i;
+  const parts = (a, list) => [...wrappersOf(a, list), ...a.querySelectorAll('*')];
+  const unmark = (a, list, peers) => {
+    const undo = [];
+    const theirs = peers.map((p) => new Set(parts(p, list).flatMap((n) => [...n.classList])));
+    for (const n of parts(a, list)) {
+      const had = { class: n.getAttribute('class'), 'aria-current': n.getAttribute('aria-current') };
+      // A class every other item carries (`link-active-style`) is not the state of this one.
+      const drop = [...n.classList].filter((c) => STATE.test(c) && !theirs.every((s) => s.has(c)));
+      if (!drop.length && had['aria-current'] === null) continue;
+      n.classList.remove(...drop);
+      n.removeAttribute('aria-current');
+      undo.push(() => { for (const k in had) if (had[k] !== null) n.setAttribute(k, had[k]); });
+    }
+    return () => undo.forEach((f) => f());
+  };
+  // The item against its neighbours, part by part: true, false, or null when what differs can be
+  // its structure or its place in the list as well as a mark.
+  const unlikePeers = (a, list, peers) => {
+    const own = drawn(a, list);
+    const others = peers.map((p) => drawn(p, list));
+    // A line or a picture only the item has is a difference, not a part with no counterpart.
+    for (const o of [own, ...others]) {
+      for (const key of [...o.keys()].filter((k) => k.endsWith('.opacity'))) {
+        for (const k of ['textDecorationLine', 'backgroundImage']) {
+          const other = key.replace('opacity', k);
+          if (!o.has(other)) o.set(other, 'none');
+        }
+      }
+    }
+    const shape = (x) => wrappersOf(x, list).map((n) => [...n.children].map((c) => c.localName).join()).join('|');
+    const row = (x) => wrappersOf(x, list).pop();
+    const edge = !row(a).previousElementSibling || !row(a).nextElementSibling;
+    const sameShape = peers.some((p) => shape(p) === shape(a));
+    let unsure = false;
+    for (const [key, value] of own) {
+      const theirs = others.filter((o) => o.has(key)).map((o) => o.get(key));
+      const usual = theirs.find((v) => theirs.filter((w) => w === v).length > theirs.length / 2);
+      // Inside an icon a part has no counterpart to look for: two icons differ with no mark.
+      const icon = /\/svg\d/.test(key);
+      if (!theirs.length) {
+        const detail = [...LINE, ...IMAGE].some((k) => key.endsWith(`.${k}`));
+        unsure ||= !detail && !/\/svg\d+\//.test(key);
+        continue;
+      }
+      if (value === usual || usual === undefined && theirs.includes(value)) continue;
+      const oneSided = value === 'absent' || usual === 'absent';
+      const picture = /\.backgroundImage$/.test(key) && /url\(/.test(`${value}${usual}`);
+      const drawing = picture || icon && !/\/svg\d+\.opacity$/.test(key);
+      // One neighbour cannot say which of the two is the special one.
+      const alone = theirs.length === 1;
+      if (alone || usual === undefined || theirs.includes(value) || drawing || oneSided && (edge || !sameShape)) unsure = true;
+      else return true;
+    }
+    return unsure ? null : false;
+  };
+  // Lift display:none from an element's ancestors; returns the undo. Same task, so nothing paints.
+  const reveal = (el) => {
+    const undo = [];
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      if (getComputedStyle(n).display !== 'none') continue;
+      const had = n.hasAttribute('style');
+      const was = [n.style.getPropertyValue('display'), n.style.getPropertyPriority('display')];
+      n.style.setProperty('display', 'block', 'important');
+      // Through n.style, not the attribute: a policy with no 'unsafe-inline' blocks the attribute.
+      undo.push(() => {
+        n.style.removeProperty('display');
+        if (was[0]) n.style.setProperty('display', ...was);
+        // Read first: Chromium writes the emptied attribute back when it is only removed.
+        if (!had && n.getAttribute('style') !== null) n.removeAttribute('style');
+      });
+    }
+    return () => undo.forEach((f) => f());
+  };
+  const samePage = (a) => {
+    let u;
+    try { u = new URL(a.href); } catch { return false; }
+    const trim = (p) => p.replace(/\/+$/, '');
+    return !a.getAttribute('href').includes('#') && u.origin === location.origin
+      && trim(u.pathname) === trim(location.pathname) && u.search === location.search;
+  };
+  const openerOf = (el) => {
+    for (let n = el; n; n = n.parentElement) {
+      const c = n.id && [...document.querySelectorAll(`[aria-controls~="${CSS.escape(n.id)}"]`)].find(visible);
+      if (c) return path(c);
+    }
+    return null;
+  };
+  // A language switcher, a breadcrumb and a footer list are not the menu that says where you are.
+  // The class has to name the element itself: `has-breadcrumbs` on the body or on the header says
+  // the page has one somewhere, and must not discard its menus.
+  const isCrumbs = (n) => /breadcrumb/i.test(n.getAttribute('aria-label') || '')
+    || !n.matches('html, body, header') && [...n.classList].some((c) => /crumbs?([-_]|$)/i.test(c) && !/(has|with|no|show|hide)[-_]?(bread)?crumb/i.test(c));
+  const notMenu = (a) => {
+    if (a.closest('footer, [role="contentinfo"]')) return true;
+    for (let n = a; n; n = n.parentElement) if (isCrumbs(n)) return true;
+    return false;
+  };
+  // With a transition, the colour read right after a class is removed is still the old one.
+  const still = new CSSStyleSheet();
+  const menus = ['nav', 'header', '[role="navigation"]'];
+  still.replaceSync(`${menus.flatMap((m) => ['', '::before', '::after'].map((e) => `${m} *${e}`)).join()} { transition: none !important; }`);
+  const sheets = [...document.adoptedStyleSheets];
+  document.adoptedStyleSheets = [...sheets, still];
+  const navCurrent = [];
+  for (const a of document.querySelectorAll('nav a[href], header a[href], [role="navigation"] a[href]')) {
+    if (navCurrent.length >= 50) break;
+    if (!samePage(a) || a.hreflang || notMenu(a) || !a.textContent.trim()) continue;
+    const list = a.closest('ul, ol, [role="menu"]') || a.parentElement;
+    // A sub-list has its own look, so only links of this same list are compared.
+    const peers = [...list.querySelectorAll('a[href]')]
+      .filter((p) => !samePage(p) && p.textContent.trim() && (p.closest('ul, ol, [role="menu"]') || p.parentElement) === list);
+    if (!peers.length) continue;
+    const seen = visible(a);
+    const opener = seen ? null : openerOf(a);
+    const close = reveal(list);
+    // First without the state the site wrote on the item: if the drawing changes, that is the mark.
+    // If not, a class on the body can still draw it, and only the neighbours tell.
+    const asSeen = JSON.stringify([...drawn(a, list)]);
+    const restore = unmark(a, list, peers);
+    const bare = JSON.stringify([...drawn(a, list)]);
+    restore();
+    const marked = bare !== asSeen || unlikePeers(a, list, peers);
+    close();
+    navCurrent.push({ menu: path(list), text: a.textContent.trim().slice(0, 40), ariaCurrent: a.getAttribute('aria-current'),
+      marked, peers: peers.length, visible: seen, opener });
+  }
+  // Settle the restored styles before transitions are allowed again, or the undo would animate.
+  // Element by element: Chromium settles only the one that is read.
+  for (const n of document.querySelectorAll(menus.map((m) => `${m} *`).join())) {
+    for (const pseudo of [null, '::before', '::after']) void getComputedStyle(n, pseudo).color;
+  }
+  document.adoptedStyleSheets = sheets;
+
   // UX-009: action elements that sit side by side (same parent) closer than 8px.
   // Capped: the pairwise scan below is O(n^2), and a gallery or mega-menu can carry thousands.
   const actions = [...document.querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"], a')]
@@ -352,7 +568,7 @@ function domProbes(collectLinks) {
       if (!seen.has(href)) { seen.add(href); links.push(href); }
     }
   }
-  return { lineLength: lineLength.slice(0, 20), lineLengthTruncated, actionGaps, linkStyle, linkStyleTruncated,
+  return { lineLength: lineLength.slice(0, 20), lineLengthTruncated, navCurrent, actionGaps, linkStyle, linkStyleTruncated,
     imageLinks, required, links };
 }
 
