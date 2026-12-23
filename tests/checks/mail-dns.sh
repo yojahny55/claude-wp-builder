@@ -31,7 +31,7 @@ const eq = (what, got, want) => { if (got !== want) { bad++; console.log(`${what
 
 for (const [input, want] of [['example.com', 'example.com'], ['Shop@Example.com', 'example.com'], ['A shop <a@b.example.com> ', 'b.example.com'],
   ['example.com.', 'example.com'], ['münchen.example', 'xn--mnchen-3ya.example'], ['[your-email]', null], ['', null], ['a@', null], ['exa mple.com', null], ['-x.com', null]]) eq(`senderDomain(${input})`, senderDomain(input), want);
-for (const [d, want] of [['localhost', true], ['shop.local', true], ['shop.test', true], ['shop.local.com', true], ['10.0.0.1', true], ['intranet', true],
+for (const [d, want] of [['localhost', true], ['shop.local', true], ['shop.test', true], ['shop.local.com', true], ['shop.ddev.site', true], ['shop.lndo.site', true], ['10.0.0.1', true], ['intranet', true],
   ['notlocal.com', false], ['mylocal.com', false], ['test.com', false]]) eq(`isLocalDomain(${d})`, isLocalDomain(d), want);
 eq('parents', dmarcNames('a.b.example.com').join(), 'a.b.example.com,b.example.com,example.com');
 eq('no parent above two labels', dmarcNames('example.com').join(), 'example.com');

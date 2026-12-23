@@ -12,8 +12,8 @@ import { domainToASCII } from 'node:url';
 
 const ABSENT = new Set(['ENOTFOUND', 'ENODATA']);
 // Suffixes reserved for non-public use, as in bin/lib/local-host.sh, plus this plugin's own
-// <slug>.local.com vhosts. A lookup there answers about somebody else's domain, or nobody's.
-const LOCAL = /(^|\.)(localhost|local|test|internal|lan|home\.arpa|example|invalid|local\.com)$/;
+// <slug>.local.com vhosts and the hosts DDEV and Lando give a site. A lookup there answers about somebody else's domain, or nobody's.
+const LOCAL = /(^|\.)(localhost|local|test|internal|lan|home\.arpa|example|invalid|local\.com|ddev\.site|lndo\.site)$/;
 
 /** The domain of `example.com`, `a@example.com` or `Name <a@example.com>`; null when there is none. */
 export function senderDomain(input) {
