@@ -364,7 +364,16 @@ Add `aria-expanded="false"` to the `.menu-toggle` button element.
 **A11Y-031 fix — Focus trap for an open overlay (in the drawer/dialog's JS module):**
 
 ```js
-const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]';
+
+// Not offsetParent: it is null on a visible element with position: fixed. The content of a
+// closed <details> has a box and is `visible`, and still takes no focus.
+const canFocus = (el) =>
+  el.tabIndex >= 0 &&
+  !el.matches(':disabled') &&
+  !el.closest('[inert], details:not([open]) > :not(summary:first-of-type)') &&
+  el.getClientRects().length > 0 &&
+  getComputedStyle(el).visibility === 'visible';
 
 document.addEventListener('keydown', (e) => {
   if (overlay.hidden) return;
@@ -379,20 +388,25 @@ document.addEventListener('keydown', (e) => {
 
   // Read on every Tab, not once at open: server-rendered content can change
   // (a submenu toggling) while the overlay stays open, and a cached list goes stale.
-  const items = Array.from(overlay.querySelectorAll(FOCUSABLE))
-    .filter((el) => el.offsetParent !== null || el === document.activeElement);
+  const items = Array.from(overlay.querySelectorAll(FOCUSABLE)).filter(canFocus);
   if (!items.length) return;
 
   const first = items[0];
   const last = items[items.length - 1];
 
-  if (!overlay.contains(document.activeElement) || document.activeElement === overlay) {
+  // The focus can also be on something the list does not hold: a heading focused on open, a
+  // video, a scrolling box. The browser moves on from there while a listed control follows.
+  const active = document.activeElement;
+  const ahead = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const leaving = !items.includes(active) && !items.some((el) => active.compareDocumentPosition(el) & ahead);
+
+  if (!overlay.contains(active) || leaving) {
     e.preventDefault();
     (e.shiftKey ? last : first).focus();
-  } else if (e.shiftKey && document.activeElement === first) {
+  } else if (e.shiftKey && active === first) {
     e.preventDefault();
     last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
+  } else if (!e.shiftKey && active === last) {
     e.preventDefault();
     first.focus();
   }
