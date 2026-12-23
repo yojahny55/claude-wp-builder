@@ -13,12 +13,12 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on December 23, 2026 against `main` at v1.49.0. Every open and partial
-item was checked against what 1.49.0 shipped. None changes state: the release adds three
-things, the focus trap of the starter's mobile menu, the SPF and DMARC check of the
-audit (SEC-050) and `release.sh`, and none opens or closes an item. It also fixes the
-family lint, which the craft-family item uses; that item is still partial, because it
-waits for the next real craft demo. No item is open. The full pass against the command,
+**Reconciled** on December 23, 2026 against `main` at v1.49.1. Every open and partial
+item was checked against what 1.49.1 shipped. None changes state: the release only fixes,
+in the audit (its findings ledger, its report, the focus-trap example, SEC-040, SEC-046,
+SEC-050 and the new SEC-051) and in the menu classes of a generated Tailwind header, and
+no fix opens or closes an item. Still partial: the craft-family item, which waits for the
+next real craft demo. No item is open. The full pass against the command,
 agent or script that would own each item was last made at v1.31.0. An item claiming to
 be open while the behavior ships reads as a project that does not know what it has built.
 Larger reworks of delivered behavior are proposals, not backlog items, and are tracked
