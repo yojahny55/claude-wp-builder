@@ -241,6 +241,7 @@ server, the network or real traffic shapes needs production.
 | keyboard menu behaviour, form validation, layout shift (CLS) | `robots.txt`, `sitemap.xml` and `llms.txt` as served |
 | rendered head, schema graph, heading order, alt text, DOM structure | server rules (`.htaccess` vs nginx), redirects, TLS, HTTP version |
 | theme source, `$WP` options, postmeta, plugin list, file permissions | CDN and page-cache behaviour, compression |
+| trackers, cookies and the consent notice before a choice (SEC-047 to SEC-049), unless the plugin that loads them is clone-suppressed | the same three checks when it is |
 | link targets resolved through `resolve-link-targets.php` | real analytics, Search Console, field data (CrUX) |
 
 **Timing and transfer-size metrics measured on the clone inherit the clone's serving layer.** A

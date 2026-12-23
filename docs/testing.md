@@ -26,6 +26,8 @@ runs every check that has a browser half, except `demo-verify-engines.sh`, which
 Firefox build that the runner does not have. A new check of that kind goes in that job and in the
 `browser_owned` list of the contract job, not in `skip_here`: `/autofix` reads `skip_here`, and would
 stop running the static half. `ci-skip-accounting.sh` fails when a listed check runs in no job.
+`audit-consent-probe.sh` is one of them: its fixture server answers for `*.localhost` names, which
+Chromium resolves to loopback, so third parties are tested without leaving the machine.
 
 `tests/checks/wp-polylang-live.sh` is the only test that touches a real site; it exits 0 with
 `SKIP` unless `PLL_TEST_SITE` points at a WordPress root with Polylang active

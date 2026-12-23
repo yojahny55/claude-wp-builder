@@ -60,6 +60,14 @@ export const TOOLS = {
     2: 'no playwright-core or no browser',
     3: 'crash, or the composition has no section.html/section.css',
   },
+  'consent-probe.mjs': {
+    0: 'ran, no finding (a check can still be UNMEASURED in the report; --help)',
+    1: 'findings (in the JSON)',
+    2: 'could not measure: no playwright-core, no Chromium, or no page answered',
+    3: 'crash',
+    6: 'a public host outside bin/prod-gate.sh; nothing was sent',
+    64: 'usage',
+  },
   'contrast-propose.mjs': {
     0: 'proposals printed',
     2: 'usage or unusable colour input',

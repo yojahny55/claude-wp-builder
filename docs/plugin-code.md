@@ -48,6 +48,10 @@ load-bearing gates rather than helpers:
 - `ux-probe.mjs` — the usability audit's page harness: one browser launch per run, built-in DOM
   probes, site probes from a module, and the 3-launch / 15-minute / 2-attempt budget enforced
   through a state file.
+- `consent-probe.mjs` — the security audit's first-visit probe (SEC-047 to SEC-049): trackers,
+  cookies and storage before the visitor answers the cookie notice, and whether the notice can be
+  refused. Records and stops tracker requests, presses nothing, and refuses a public host outside
+  `prod-gate.sh`. The lists are `bin/lib/trackers.json`, the rules `bin/lib/consent.mjs`.
 - `style-diff.mjs` — before/after computed-style snapshots and diff with a two-baseline noise
   filter: the measurement behind "a tag swap is a visual change".
 - `section-diff.mjs` — one built section against its demo section, pixel by pixel per viewport
