@@ -49,6 +49,7 @@ for bad in '' 9.10 v9.10.0 9.010.0; do
   [ "$rc" = 64 ] || fail "release.sh '$bad' exited $rc, not 64"
 done
 refuses 'not on release/9.11.0' 9.11.0
+refuses '2026-02-30 is not a date' 9.10.0 2026-02-30
 git checkout -qb release/9.8.9;  refuses 'is not later than the current 9.9.0' 9.8.9
 git checkout -qb release/9.9.0;  refuses 'is not later than the current 9.9.0' 9.9.0
 git checkout -q release/9.10.0

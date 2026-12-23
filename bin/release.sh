@@ -27,6 +27,11 @@ num='(0|[1-9][0-9]*)'
 [[ "$ver" =~ ^$num\.$num\.$num$ ]] || usage
 [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || usage
 
+# BACKLOG.md's gate reads "Month D, YYYY", not an ISO date. BSD date has no -d.
+human=$(LC_ALL=C date -d "$date" '+%B %-d, %Y' 2>/dev/null \
+  || LC_ALL=C date -j -f %Y-%m-%d "$date" '+%B %e, %Y' 2>/dev/null | tr -s ' ') || human=
+[ -n "$human" ] || refuse "$date is not a date"
+
 plugin=.claude-plugin/plugin.json
 market=.claude-plugin/marketplace.json
 
@@ -93,8 +98,6 @@ echo "Left to do, in this order:"
 if bash tests/checks/backlog-freshness.sh >/dev/null 2>&1 && [ "$(grep -cF "v$ver" <<< "$recon" || true)" -gt 0 ]; then
   echo "  1. BACKLOG.md: already reconciled against v$ver."
 else
-  # The gate reads "Month D, YYYY" there, not an ISO date. BSD date has no -d.
-  human=$(LC_ALL=C date -d "$date" '+%B %-d, %Y' 2>/dev/null || LC_ALL=C date -j -f %Y-%m-%d "$date" '+%B %e, %Y' | tr -s ' ')
   echo "  1. BACKLOG.md: PENDING. Check it against this release, then start its paragraph with"
   echo "     '**Reconciled** on $human against \`main\` at v$ver.' This script does not write it."
 fi
