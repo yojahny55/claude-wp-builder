@@ -276,7 +276,7 @@ repository may not want another tool's config in it.
 
 Then run `node ${CLAUDE_PLUGIN_ROOT}/bin/wp-config.mjs gitignore-check <root>`. It lists the
 plugin's own working-state files (the audit ledger and `.wp-audit/` reports, the local secrets
-override, manifest backups) that git would commit; exit `4` means some are missing. Do not edit `.gitignore` yourself.
+override, manifest backups) that git would commit; exit `4` means some are missing, and exit `1` that git could not be asked: quote its line and go on. Do not edit `.gitignore` yourself.
 The sole exception is those plugin-owned entries, and only after the operator says yes to a single AskUserQuestion (default yes) that names the
 exact lines. Never add or reorder anything else in the file.
 

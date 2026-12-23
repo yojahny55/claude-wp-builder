@@ -26,7 +26,9 @@ a noisy plugin prints on stdout, keeping its exit code).
 Node tools a command runs and reads the exit code of. These carry real logic, and several are
 load-bearing gates rather than helpers:
 
-- `wp-config.mjs` — the single definition of a valid `.wp-create.json`.
+- `wp-config.mjs` — the single definition of a valid `.wp-create.json`. `doctor <project>` runs all
+  its read-only checks in one call (manifest, generated context block, drift, tool state not in
+  `.gitignore`, files a killed writer left) and names the fix for each row that is not `ok`.
 - `demo-verify.mjs` — the browser walk behind `/wp-demo-verify` and craft mode's probe,
   Chromium plus an existing Firefox; `css-contour-lint.mjs` is its static cross-engine companion.
 - `css-leak-check.mjs` — the parity gate's CSS collision scan: the same class defined in two

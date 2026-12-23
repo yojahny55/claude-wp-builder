@@ -215,7 +215,7 @@ export function manifestDrift(manifest, probe, root) {
     out.push(`theme.slug "${slug}" is not the active theme "${probe.stylesheet}"`);
   }
   const active = probe.plugins.filter((p) => p.active).map((p) => p.slug);
-  const claimed = manifest.plugins?.installed ?? [];
+  const claimed = (manifest.plugins?.installed ?? []).map(pluginSlug);
   // A plugin the operator turned off on purpose (a security plugin disabled on a local copy)
   // is recorded in plugins.intentionally_inactive and is not a disagreement.
   const parked = manifest.plugins?.intentionally_inactive ?? [];
@@ -234,6 +234,9 @@ export function manifestDrift(manifest, probe, root) {
   if (manifest.project?.source === 'blank' && active.length) out.push('project.source is "blank" but the site has active plugins');
   return out;
 }
+
+// An entry of plugins.installed: a slug, or `{ slug, version }` in some manifests.
+export const pluginSlug = (x) => x?.slug ?? x;
 
 // A drift line that only says the plugin list changed (an owner deactivated or installed
 // plugins) is measured fact the probe can refresh; every other line says the manifest

@@ -7,6 +7,8 @@
  * validates but no longer describes the site. `gitignore-check` also uses 4: tool state
  * paths are listed that git would commit; `git-init` uses 4 when the dry-run summary found secret-looking files. `require-origin` adds 5: the site is adopted
  * (a third-party theme this plugin did not build) and the calling builder must stop.
+ * `doctor` runs every read-only check in one call and uses the same numbers, worst first:
+ * 3, 1, 4, 2, 0.
  */
 import './lib/stdio-blocking.mjs';
 import {
@@ -24,7 +26,7 @@ import {
 } from './lib/manifest.mjs';
 import {
   detectWrapper, runProbe, buildManifest, isWordPressRoot, manifestDrift, isTransientWrapper,
-  isPluginListDrift, isScaffoldManifest, carryOver, detectStack, refreshManifest, needsCodeHome, planCodeHome,
+  isPluginListDrift, pluginSlug, isScaffoldManifest, carryOver, detectStack, refreshManifest, needsCodeHome, planCodeHome,
   themeModsSteps, CODE_HOME_KINDS, stackWithParked, STACK_SIGNATURES,
   readEnvsyncEnvironments, proposeEnvironments, envsyncActive,
 } from './lib/adopt.mjs';
@@ -622,9 +624,9 @@ function cmdKeepInactive(projectPath, slug, flags) {
   }
   const next = structuredClone(manifest);
   const list = new Set(next.plugins?.intentionally_inactive ?? []);
-  const installed = new Set(next.plugins?.installed ?? []);
-  if (flags.unset) { list.delete(slug); } else { list.add(slug); installed.add(slug); }
-  next.plugins = { ...next.plugins, installed: [...installed], intentionally_inactive: [...list] };
+  const installed = [...(next.plugins?.installed ?? [])];
+  if (flags.unset) { list.delete(slug); } else { list.add(slug); if (!installed.some((x) => pluginSlug(x) === slug)) installed.push(slug); }
+  next.plugins = { ...next.plugins, installed, intentionally_inactive: [...list] };
   // A known stack plugin kept off on purpose still owns its concern: with the slug in the
   // detection table, an adopted manifest records it in the stack (when nothing else owns that
   // concern) and lists the key in stack_inactive_locally, so an audit neither offers a second
@@ -706,8 +708,8 @@ function cmdRemovePlugin(projectPath, slug) {
   const next = structuredClone(manifest);
   const paths = [`wp-content/plugins/${slug}`, `wp-content/plugins/${slug}.php`];
   const dropped = [];
-  const without = (arr, keep) => (Array.isArray(arr) ? arr.filter((x) => { const k = keep(x); if (!k) dropped.push(x); return k; }) : arr);
-  if (next.plugins?.installed) next.plugins.installed = without(next.plugins.installed, (x) => x !== slug);
+  const without = (arr, keep) => (Array.isArray(arr) ? arr.filter((x) => { const k = keep(x); if (!k) dropped.push(pluginSlug(x)); return k; }) : arr);
+  if (next.plugins?.installed) next.plugins.installed = without(next.plugins.installed, (x) => pluginSlug(x) !== slug);
   if (next.plugins?.intentionally_inactive) next.plugins.intentionally_inactive = without(next.plugins.intentionally_inactive, (x) => x !== slug);
   if (next.code_scope) {
     next.code_scope.editable = without(next.code_scope.editable, (x) => !paths.includes(x));
@@ -885,14 +887,19 @@ function cmdRequireOrigin(projectPath, flags) {
 
 // Which TOOL_STATE_PATHS would git commit? Prints one `missing:` line per unignored entry.
 // Exit 0 nothing missing (or the root is not in a git work tree), 4 entries missing,
-// 1 the root does not exist. Never edits .gitignore: the caller asks first.
+// 1 the root does not exist, or git cannot read the repository. Never edits .gitignore: the caller asks first.
 function cmdGitignoreCheck(projectPath) {
   const root = resolve(projectPath);
   if (!existsSync(root)) { warn(`no such directory: ${root}`); process.exit(1); }
-  const git = (args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  const git = (args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
   const inside = git(['rev-parse', '--is-inside-work-tree']);
   if (inside.error || inside.status === null) {
     warn(`git unavailable; cannot check tool state ignores: ${inside.error?.message ?? 'git did not exit'}`);
+    process.exit(1);
+  }
+  // A repository git refuses to read (another owner, a broken .git) is not the same as none.
+  if (inside.status !== 0 && (existsSync(join(root, '.git')) || !/not a git repository/.test(inside.stderr))) {
+    warn(`git cannot read this repository; tool state ignores not checked: ${inside.stderr.split('\n')[0]}`);
     process.exit(1);
   }
   if (inside.status !== 0) {
@@ -912,6 +919,103 @@ function cmdGitignoreCheck(projectPath) {
   if (!missing.length) { say('ok: every tool state path is ignored'); return; }
   for (const e of missing) say(`missing: ${e.rule}  # ${e.why}`);
   process.exit(4);
+}
+
+// What a killed writer leaves beside the manifest. The ages are the ones withLock and
+// sweepOrphans use to call a file dead, so a write in progress is never reported.
+function manifestLeftovers(root) {
+  const lock = `${MANIFEST_NAME}.lock`;
+  const maxAge = (n) => {
+    if (n === lock) return 30000;
+    return n.startsWith(`${lock}.stale.`) || (n.startsWith(`${MANIFEST_NAME}.`) && n.endsWith('.tmp')) ? 60000 : null;
+  };
+  return readdirSync(root).filter((n) => {
+    const max = maxAge(n);
+    if (max === null) return false;
+    try { return Date.now() - statSync(join(root, n)).mtimeMs > max; } catch { return false; /* its owner finished */ }
+  });
+}
+
+// Every read-only check in one call: the manifest, the generated block of .claude/CLAUDE.md,
+// drift against the site, tool state git would commit, and files a killed writer left. Writes
+// nothing and repairs nothing: each row that is not `ok` names the command that does. One failing
+// row never hides the next. Exit: 3 no manifest, else 1 something is invalid or could not be
+// checked, else 4 something needs attention, else 2 only a migration is pending, else 0.
+function cmdDoctor(projectPath) {
+  const root = resolve(projectPath);
+  if (!existsSync(root) || !statSync(root).isDirectory()) { warn(`no such directory: ${root}`); process.exit(1); }
+  const codes = new Set();
+  const row = (code, name, text, fix) => {
+    codes.add(code);
+    say(`${({ 0: 'ok', 1: 'FAIL', 2: 'warn', 3: 'FAIL', 4: 'warn' })[code].padEnd(4)}  ${name.padEnd(9)}  ${text}`);
+    if (fix) say(`                 fix: ${fix}`);
+  };
+  // `drift` and `gitignore-check` end the process with their answer, so each runs as itself.
+  const self = (sub) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), sub, root], { encoding: 'utf8' });
+    const lines = (text) => (text ?? '').split('\n').filter(Boolean);
+    return { code: r.status, out: lines(r.stdout), err: lines(r.stderr) };
+  };
+  const notRun = (r) => r.err[0] ?? `it ended with ${r.code ?? 'a signal'}`;
+
+  const file = join(root, MANIFEST_NAME);
+  let manifest;
+  if (!existsSync(file)) row(3, 'manifest', `no ${MANIFEST_NAME}`, '/wp-create for a new site, /wp-adopt for an existing one');
+  else {
+    try { manifest = JSON.parse(readFileSync(file, 'utf8')); } catch (err) {
+      row(1, 'manifest', `not valid JSON ${jsonParseErrorLocation(err)}`, 'correct it by hand');
+    }
+  }
+  let usable = false;
+  // `null` or `0` parses too, and validateManifest is what refuses it.
+  if (manifest !== undefined) {
+    const version = detectVersion(manifest);
+    const problems = version > CURRENT_VERSION
+      ? [`manifest_version ${version} is newer than this plugin understands (${CURRENT_VERSION}): update the plugin`]
+      : validateManifest(manifest);
+    for (const p of problems) row(1, 'manifest', p);
+    usable = !problems.length;
+    if (usable && version < CURRENT_VERSION) row(2, 'manifest', `valid at version ${version}, ${CURRENT_VERSION} is current`, 'wp-config.mjs migrate');
+    else if (usable) row(0, 'manifest', `valid at version ${version}`);
+  }
+
+  if (!usable) say('skip  context    needs a valid manifest');
+  else {
+    // Read rather than existsSync, which also answers false for a directory it may not enter.
+    let text = '';
+    let failed = null;
+    try { text = readFileSync(claudeMdPath(root), 'utf8'); } catch (err) { failed = err.code; }
+    const off = failed ? null : contextDrift(text, manifest);
+    if (failed === 'ENOENT') row(0, 'context', 'no .claude/CLAUDE.md, so no generated block to compare');
+    else if (failed) row(1, 'context', `not checked: .claude/CLAUDE.md is unreadable (${failed})`);
+    else if (!off) row(0, 'context', 'the generated block matches the manifest');
+    else if (off.startsWith('malformed wp-create markers')) row(1, 'context', off, 'correct the markers in .claude/CLAUDE.md by hand');
+    else row(1, 'context', off, 'wp-config.mjs render-context, or correct the manifest it came from');
+  }
+
+  if (!usable) say('skip  drift      needs a valid manifest');
+  else {
+    const r = self('drift');
+    const off = r.out.filter((l) => l.startsWith('drift: ')).map((l) => l.slice(7));
+    if (r.code === 0) row(0, 'drift', 'the manifest matches the site');
+    else if (r.code === 4 && off.length) {
+      for (const l of off) row(4, 'drift', l, isPluginListDrift(l) ? 'wp-config.mjs refresh' : 'correct the manifest or the site; for a site restored over this one, /wp-adopt --replace');
+    } else row(1, 'drift', `not checked: ${notRun(r)}`);
+  }
+
+  const ignores = self('gitignore-check');
+  const missing = ignores.out.filter((l) => l.startsWith('missing: ')).map((l) => l.slice(9));
+  if (ignores.code === 0) row(0, 'gitignore', ignores.out[0].replace(/^ok: /, ''));
+  else if (ignores.code === 4 && missing.length) row(4, 'gitignore', `not ignored, so git would commit them: ${missing.map((l) => l.split('  # ')[0]).join(' ')}`, 'add those rules to .gitignore');
+  else row(1, 'gitignore', `not checked: ${notRun(ignores)}`);
+
+  let left = [];
+  let listed = true;
+  try { left = manifestLeftovers(root); } catch (err) { listed = false; row(1, 'locks', `not checked: the directory is unreadable (${err.code})`); }
+  if (listed && !left.length) row(0, 'locks', 'nothing left by a killed writer');
+  for (const n of left) row(4, 'locks', `${n} was left by a writer that died`, 'the next write to the manifest removes it');
+
+  process.exit([3, 1, 4, 2].find((c) => codes.has(c)) ?? 0);
 }
 
 // Register one named remote environment. Read-only toward the site: it only edits the manifest.
@@ -1116,6 +1220,7 @@ else if (cmd === 'set' && process.argv.length > 6) { warn('set takes exactly <pr
 else if (cmd === 'set' && target && process.argv[4] && process.argv[5] !== undefined) cmdSet(target, process.argv[4], process.argv[5]);
 else if (cmd === 'require-origin' && target) cmdRequireOrigin(target, parseFlags(cmd, process.argv.slice(4)));
 else if (cmd === 'gitignore-check' && target) cmdGitignoreCheck(target);
+else if (cmd === 'doctor' && target) cmdDoctor(target);
 else if (cmd === 'git-init' && target) cmdGitInit(target, parseFlags(cmd, process.argv.slice(4)));
 else if (cmd === 'env-set' && target) {
   const envFlags = parseFlags(cmd, process.argv.slice(4));
@@ -1123,6 +1228,6 @@ else if (cmd === 'env-set' && target) {
 }
 else if (cmd === 'adopt' && target) cmdAdopt(target, parseFlags(cmd, process.argv.slice(4)));
 else {
-  warn('usage: wp-config.mjs <validate|migrate|render-context|get|set|validate-profile|adopt|drift|refresh|keep-inactive|remove-plugin|code-home|code-scope|env-detect|gitignore-check|git-init|env-set|require-origin> <project-path> [key [value]|wp-version|adopt flags]');
+  warn('usage: wp-config.mjs <validate|migrate|render-context|get|set|validate-profile|adopt|drift|refresh|keep-inactive|remove-plugin|code-home|code-scope|env-detect|gitignore-check|doctor|git-init|env-set|require-origin> <project-path> [key [value]|wp-version|adopt flags]');
   process.exit(1);
 }

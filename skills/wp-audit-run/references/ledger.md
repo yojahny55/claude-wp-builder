@@ -204,7 +204,8 @@ When the ledger is written (and before the first write on a project), run:
 node ${CLAUDE_PLUGIN_ROOT}/bin/wp-config.mjs gitignore-check <site-root>
 ```
 
-Exit `0` means nothing to do (or the root is not a git work tree). Exit `4` lists the
+Exit `0` means nothing to do (or the root is not a git work tree). Exit `1` means git could not be
+asked: report its line and go on. Exit `4` lists the
 entries git would commit, one `missing:` line each, from `TOOL_STATE_PATHS` in
 `bin/wp-config.mjs`. Then warn in one line ("the audit ledger and reports are not ignored by
 git") and ask with AskUserQuestion, default **yes**, whether to append the missing entries
