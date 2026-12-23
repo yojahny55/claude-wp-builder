@@ -2,6 +2,60 @@
 
 ## [Unreleased]
 
+## [1.49.1] - 2026-12-23
+
+### Fixed
+
+- **The audit's own focus-trap fix let Tab out of the overlay.** The example that `/wp-audit`
+  applies for A11Y-031 (critical) chose the first and last control with `offsetParent`. That is
+  `null` on a visible `position: fixed` control, so such a control was left out of the round, and
+  it is set on a `visibility: hidden` link and on what a closed `<details>` holds, so the trap
+  waited on a last control that never takes the focus. The example now uses the same test as the
+  starter theme's mobile menu, and Shift+Tab from a heading focused on open stays inside.
+
+- **SEC-040 is a `WARNING` on a local clone.** The audit's severity ceiling already capped what is
+  read from a copy's database, but the check's own procedure and catalog row said `CRITICAL` with no
+  exception, so a copy's stored gateway key led the report as critical. It now says `confirm on prod`.
+
+- **The report no longer prints the agents' own notes.** Whatever an agent wrote in `notes` about how
+  the scan went landed in the client's "Scope and coverage", in the agent's language. Those notes now
+  stay in the console and in the sidecar (`agent_notes`). What the reader has to know goes in the new
+  `scope_notes`, printed like `vendor_notes`. A paragraph added with `--rerender --notes` was lost on the
+  next `--rerender`, and is now kept. A Spanish report also said "same cause" for folded findings, and now says "misma causa".
+
+- **The audit no longer silences vendor handlers any account can call (SEC-051).** On an adopted
+  site, pattern hits in read-only code are notes and not findings, and that rule also hid real holes:
+  AJAX actions of a theme's companion plugin that any customer of the store could call to change its
+  settings. A check of their own, SEC-051, asks who can call each handler and what it changes.
+  `list-request-handlers.php` prints the handlers the site really registers, with every callback in
+  order, so a module that is switched off or a guard in the child theme is not reported as a hole.
+
+- **A generated Tailwind header could ship a dead menu button.** The starter's script finds the
+  mobile menu by `.menu-toggle` and `.mobile-menu`, and `/wp-header` named neither, while the
+  demo's button is `.header__hamburger`. The menu, its Escape key and its focus trap worked only
+  when the agent happened to read the script and adapt one side to the other. The two classes are
+  now part of the header contract, on the building and on the styling dispatch, and
+  `/wp-header` compiles the script when the header build had to change it.
+
+- **`--reconcile` closed findings nobody had looked at again.** One report listing a check in
+  `checks_executed` was enough to resolve every open entry of that check. A shard that read part of
+  the plugins therefore closed the findings of all of them: in one real audit, 19 of 34 re-read by
+  hand were still there. Agents now return `paths_covered`, and an entry about a theme or plugin
+  file closes only when a report that ran its check read that file. A path with no theme or plugin
+  in it (`inc/x.php`) is looked up on disk, and stays open unless every place it can be was read;
+  agents are now asked for the path from the site root. A shard that declares no paths
+  closes no file, and the render says so. The report's comparison follows the same rule. Entries
+  filed under a code before the catalog gave that code to another check are no longer closed or
+  merged by the new check; `bin/lib/check-since.json` holds the day each id entered its catalog.
+
+- **SEC-046 and SEC-050 gave results their measurement did not support.** The endpoint probe read a
+  `400` as proof that an anonymous request got past authentication, but WordPress validates
+  parameters before it checks permission: a `400` is now inconclusive. The sender list missed the
+  address an SMTP plugin forces when that plugin is off in the copy, and FluentSMTP's always. The new
+  `list-mail-senders.php` script applies the rules of WP Mail SMTP, Easy WP SMTP and FluentSMTP. `bin/mail-dns.mjs` passed an SPF record with `redirect=` without reading the
+  record it names; it now follows it, and a target with no SPF record is a failure. The procedure
+  also says where the copy's local sender goes when a real domain was already measured.
+
 ## [1.49.0] - 2026-12-23
 
 ### Added
