@@ -180,6 +180,7 @@ If the user provided an issue description (the command argument), scan it for ke
 | "404", "permalink", "not found" | Flush rewrite rules: `bash -c "$WP rewrite flush"`. Check permalink structure: `bash -c "$WP option get permalink_structure"`. Check server config for rewrite support (Nginx: check for `try_files`; Apache: check `mod_rewrite` and `.htaccess`). |
 | "email", "mail", "smtp" | Test email sending: `bash -c "$WP eval \"var_dump(wp_mail('test@example.com', 'WP Debug Test', 'Testing mail from wp-debug'));\""`. Check if Mailpit is running (Docker): `bash -c "curl -s http://localhost:8025/api/v1/messages 2>/dev/null | head -1 || echo 'Mailpit not reachable'"`. Check for mail plugins: `bash -c "$WP plugin list --format=table" | grep -i mail`. |
 | "SSL", "https", "mixed content", "certificate" | Check URL options for http vs https: compare `siteurl` and `home` from Step 1. Suggest search-replace if needed: `bash -c "$WP search-replace 'http://' 'https://' --dry-run --report-changed-only"`. Check certificate validity (native): `bash -c "openssl s_client -connect <domain>:443 -servername <domain> </dev/null 2>/dev/null | openssl x509 -noout -dates"`. |
+| "does not open", "not loading", "connection refused", "502", "503", "bad gateway", "certificate", "domain" | **Native environment only.** Run `bash -c "${CLAUDE_PLUGIN_ROOT}/bin/wp-env-setup.sh doctor --domain='<domain>'"`, with `project.domain` from the manifest. It reads the vhost, whether the server loads it, its certificate and key, the hosts entry and the PHP-FPM address the vhost names. It changes nothing and needs no sudo. Exit `0`: nothing failed. Exit `1`: report each `[ERROR]` line as `[FAIL]`. Exit `2`: something could not be read without root; report it as `[INFO] not measured`, never as a failure. |
 | "CSS not applying", "my change doesn't show", "stale styles", "old CSS", "have to hard refresh" | **Read the version argument of every `wp_enqueue_style`/`wp_enqueue_script` in `functions.php` before anything else.** A static theme constant there means the URL never changes when the file does, so browsers keep serving the copy they cached. Check it: `bash -c "grep -n 'wp_enqueue_\(style\|script\)' -A4 \"$($WP eval "echo get_stylesheet_directory();")/functions.php\""` — a `_VERSION` constant or a literal string is the bug, `filemtime()` is the fix. Confirm from the other side by comparing the `?ver=` in the served HTML against the file's mtime. Only once the version is dynamic is it worth looking at object cache, a caching plugin, or a CDN. |
 
 Multiple keyword matches are allowed — run all matching extra checks.
@@ -296,7 +297,7 @@ bash -c "$WP rewrite flush"
 
 **Fix file permissions** (when uploads directory is not writable):
 ```bash
-bash -c "bin/wp-env-setup.sh permissions --path=<project-path> --web-user=<web-user>"
+bash -c "${CLAUDE_PLUGIN_ROOT}/bin/wp-env-setup.sh permissions --path=<project-path> --web-user=<web-user>"
 ```
 Where `<web-user>` is `nginx`, `www-data`, or `apache` depending on the environment.
 

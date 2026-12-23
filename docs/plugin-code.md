@@ -12,7 +12,8 @@ contract.
 
 ## `bin/*.sh`
 
-Env setup, ffmpeg wrappers and gate scripts, invoked by commands: `wp-env-setup`,
+Env setup, ffmpeg wrappers and gate scripts, invoked by commands: `wp-env-setup`
+(its `doctor` is the read-only half: why a local site does not open),
 `wp-cinematic-encode`, `composition-gate`, `doc-sync-check`, `geo-scan`,
 `tailwind-native-check`, `tailwind-rebuild`, `design-md-index`, `domains-import`,
 `store-kit-sync`, `changelog-release` (compiles `changes/*.md` at release), `audit-suite`

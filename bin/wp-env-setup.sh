@@ -681,6 +681,417 @@ cmd_native_remove() {
 }
 
 ##############################################################################
+# doctor — Why a local site does not open (read only, no sudo required)
+#
+# Reads what the web server reads: starting at its main config it follows the
+# includes, finds the block that serves the domain, and checks the certificate,
+# key and PHP-FPM address that block names. What cannot be read without root is
+# `unmeasured`, never `fail`.
+# Exit: 0 nothing failed, 1 a check failed (or usage), 2 nothing failed but
+# something could not be measured.
+##############################################################################
+
+# Config tree doctor reads; overridable so a test can build its own.
+DOCTOR_ETC="${WP_ENV_DOCTOR_ETC:-/etc}"
+SEP=$'\037'
+
+# Prints "exists", "missing" or "unknown" (a parent directory cannot be entered).
+path_state() {
+    local dir="$1"
+    if [[ -e "$1" ]]; then echo "exists"; return; fi
+    while [[ "$dir" != "/" && "$dir" != "." ]]; do
+        dir=$(dirname -- "$dir")
+        if [[ -d "$dir" ]]; then
+            if [[ -x "$dir" ]]; then echo "missing"; else echo "unknown"; fi
+            return
+        fi
+    done
+    echo "missing"
+}
+
+# Include patterns named by the given config files, one per line.
+doctor_include_patterns() {
+    local server="$1"; shift
+    awk -v server="$server" '
+        { sub(/^[ \t]+/, ""); sub(/(^|[ \t])#.*/, "") }
+        server == "apache" && tolower($1) ~ /^include(optional)?$/ { sub(/^[^ \t]+[ \t]+/, ""); print_it($0) }
+        server == "caddy" && $1 == "import" { print_it($2) }
+        server == "nginx" {
+            line = $0
+            while (match(line, /(^|[ \t{;])include[ \t]+[^;]+;/)) {
+                inc = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
+                sub(/^.?include[ \t]+/, "", inc); sub(/^[ \t]+/, "", inc); sub(/;$/, "", inc); print_it(inc)
+            }
+        }
+        function print_it(p) { gsub(/^["'\'']|["'\'' \t\r]+$/, "", p); if (p != "") print p }
+    ' "$@" 2>/dev/null || true
+}
+
+# Sets DOCTOR_LOADED to every config file the server loads, main config first, and
+# DOCTOR_UNREADABLE to how many files or directories on the way could not be read.
+doctor_loaded_files() {
+    local server="$1" main="$2" root="$3"
+    local seen=$'\n' pattern file dir depth
+    local level=("$main") next=()
+    DOCTOR_LOADED=(); DOCTOR_UNREADABLE=0
+    for depth in 1 2 3 4 5 6; do
+        next=()
+        for file in "${level[@]}"; do
+            case "$seen" in *$'\n'"$file"$'\n'*) continue;; esac
+            seen+="$file"$'\n'
+            if [[ -r "$file" ]]; then
+                DOCTOR_LOADED+=("$file"); next+=("$file")
+            else
+                DOCTOR_UNREADABLE=$((DOCTOR_UNREADABLE + 1))
+            fi
+        done
+        [[ ${#next[@]} -eq 0 || $depth -eq 6 ]] && break
+        level=()
+        while IFS= read -r pattern; do
+            case "$pattern" in
+                /etc/*) pattern="$DOCTOR_ETC/${pattern#/etc/}";;
+                /*) ;;
+                *) pattern="$root/$pattern";;
+            esac
+            [[ -d "$pattern" ]] && pattern="${pattern%/}/*"
+            dir=$(dirname -- "$pattern")
+            if [[ "$dir" != *[*?[]* && "$(path_state "$dir")" == "unknown" ]] || [[ -d "$dir" && ! ( -r "$dir" && -x "$dir" ) ]]; then
+                DOCTOR_UNREADABLE=$((DOCTOR_UNREADABLE + 1))
+                continue
+            fi
+            while IFS= read -r file; do
+                [[ -f "$file" || ( -e "$file" && ! -r "$file" ) ]] && level+=("$file")
+            done < <(compgen -G "$pattern" || true)
+        done < <(doctor_include_patterns "$server" "${next[@]}")
+        [[ ${#level[@]} -eq 0 ]] && break
+    done
+    return 0
+}
+
+# Prints one line per site block that serves the domain, fields split by SEP:
+# file, exact (1) or wildcard (0) name, TLS (1/0), has an include (1/0), certificate,
+# key, PHP-FPM address as unix:<path>, tcp:<host>:<port> or raw:<text>.
+doctor_blocks() {
+    local server="$1" domain="$2"; shift 2
+    awk -v server="$server" -v domain="$domain" -v SEP="$SEP" '
+        function unquote(s) { gsub(/^[ \t"'\'']+|["'\'' \t\r]+$/, "", s); return s }
+        function reset() { inb = 0; exact = 0; wild = 0; tls = 0; inc = 0; cert = ""; key = ""; fpm = "" }
+        function flush() {
+            if (inb && (exact || wild))
+                print cur SEP (exact ? 1 : 0) SEP (tls ? 1 : 0) SEP (inc ? 1 : 0) SEP cert SEP key SEP fpm
+            reset()
+        }
+        function name(h,   suffix) {
+            h = tolower(unquote(h)); sub(/^[a-z]+:\/\//, "", h); sub(/:[0-9]+$/, "", h)
+            if (h == domain) { exact = 1; return }
+            if (h ~ /^\*?\../) {
+                suffix = h; sub(/^\*/, "", suffix)
+                if (h !~ /^\*/ && domain == substr(h, 2)) { exact = 1; return }
+                if (length(domain) > length(suffix) && substr(domain, length(domain) - length(suffix) + 1) == suffix) wild = 1
+            }
+        }
+        function address(a) {
+            a = unquote(a)
+            if (a ~ /^unix\//) sub(/^unix\//, "unix:", a)
+            if (a ~ /^unix:/) { sub(/:$/, "", a); return (a ~ /\$/ ? "raw:" a : a) }
+            if (a ~ /^([A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\]):[0-9]+$/) return "tcp:" a
+            return "raw:" a
+        }
+        function first(old, new) { return old == "" ? new : old }
+
+        function apache(line,   word, rest) {
+            sub(/^[ \t]+/, "", line); sub(/^#.*/, "", line)
+            word = line; sub(/[ \t].*/, "", word); word = tolower(word)
+            rest = line; if (!sub(/^[^ \t]+[ \t]+/, "", rest)) rest = ""
+            if (word ~ /^<virtualhost/) { reset(); inb = 1; return }
+            if (word ~ /^<\/virtualhost/) { flush(); return }
+            if (!inb) return
+            if (word == "servername" || word == "serveralias") { n = split(rest, w, /[ \t]+/); for (i = 1; i <= n; i++) name(w[i]) }
+            else if (word == "sslengine") { if (tolower(unquote(rest)) == "on") tls = 1 }
+            else if (word == "sslcertificatefile") cert = first(cert, unquote(rest))
+            else if (word == "sslcertificatekeyfile") key = first(key, unquote(rest))
+            else if (word ~ /^include(optional)?$/ || word == "use") inc = 1
+            else if (match(line, /unix:[^|"'\'' \t]+/)) fpm = first(fpm, address(substr(line, RSTART, RLENGTH)))
+            else if (match(line, /fcgi:\/\/[^\/"'\'' \t]+/)) fpm = first(fpm, address(substr(line, RSTART + 7, RLENGTH - 7)))
+        }
+
+        # nginx is read by statement, not by line: server_name may span lines, a block may fit in one.
+        function statement(s, end) {
+            n = split(s, w, /[ \t]+/); i = (n && w[1] == "") ? 2 : 1
+            if (n && w[n] == "") n--
+            if (end == "{") { depth++; if (!inb && w[i] == "server" && i == n) { reset(); inb = depth }; return }
+            if (end == "}") { if (inb && depth == inb) flush(); depth--; return }
+            if (!inb) return
+            if (w[i] == "server_name") { for (j = i + 1; j <= n; j++) name(w[j]) }
+            else if (w[i] == "listen") { for (j = i + 1; j <= n; j++) if (w[j] == "ssl" || w[j] == "quic") tls = 1 }
+            else if (w[i] == "ssl" && w[i + 1] == "on") tls = 1
+            else if (w[i] == "ssl_certificate") cert = first(cert, unquote(w[i + 1]))
+            else if (w[i] == "ssl_certificate_key") key = first(key, unquote(w[i + 1]))
+            else if (w[i] == "fastcgi_pass") fpm = first(fpm, address(w[i + 1]))
+            else if (w[i] == "include") inc = 1
+        }
+        function nginx(line,   q) {
+            sub(/(^|[ \t])#.*/, "", line)
+            gsub(/\$\{[^}]*\}/, "$v", line)
+            while (match(line, /"[^"]*[;{}][^"]*"/)) {   # braces and semicolons inside quotes are text
+                q = substr(line, RSTART, RLENGTH); gsub(/[;{}]/, "_", q)
+                line = substr(line, 1, RSTART - 1) q substr(line, RSTART + RLENGTH)
+            }
+            buf = buf " " line
+            while (match(buf, /[;{}]/)) {
+                q = substr(buf, RSTART, 1); line = substr(buf, 1, RSTART - 1); buf = substr(buf, RSTART + 1)
+                statement(line, q)
+            }
+        }
+
+        function caddy(line,   open) {
+            sub(/(^|[ \t])#.*/, "", line); gsub(/^[ \t]+|[ \t\r]+$/, "", line)
+            if (line == "") return
+            if (line == "}") { depth--; if (depth <= 0) { depth = 0; flush() } return }
+            open = (line ~ /(^|[ \t])\{$/); if (open) sub(/[ \t]*\{$/, "", line)
+            if (depth == 0 && !inb) {
+                if (open) depth = 1
+                if (line == "" || line ~ /^(\(|import[ \t])/) return
+                reset(); inb = 1; n = split(line, w, /[, \t]+/); for (i = 1; i <= n; i++) name(w[i])
+                return
+            }
+            if (open) depth++
+            n = split(line, w, /[ \t]+/)
+            if (w[1] == "tls" && n == 3) { tls = 1; cert = first(cert, unquote(w[2])); key = first(key, unquote(w[3])) }
+            else if (w[1] == "php_fastcgi" && n > 1) fpm = first(fpm, address(w[n]))
+            else if (w[1] == "import") inc = 1
+        }
+
+        FNR == 1 { flush(); cur = FILENAME; depth = 0; buf = "" }
+        { if (server == "apache") apache($0); else if (server == "nginx") nginx($0); else caddy($0) }
+        END { flush() }
+    ' "$@" 2>/dev/null || true
+}
+
+# Reads one server. Sets DR_RANK (0 no config here, 1 domain absent, 2 could not tell,
+# 3 vhost found but not known to be loaded, 4 loaded) and the DR_* facts of the vhost.
+doctor_scan() {
+    local server="$1" domain="$2"
+    local root main="" file candidate line lines="" exact files=()
+    DR_RANK=0; DR_FILE=""; DR_LOADED="no"; DR_TLS=0; DR_INC=0; DR_CERT=""; DR_KEY=""; DR_FPM=""; DR_ROOT=""
+
+    case "$server" in
+        nginx)  set -- "$DOCTOR_ETC/nginx/nginx.conf";;
+        apache) set -- "$DOCTOR_ETC/httpd/conf/httpd.conf" "$DOCTOR_ETC/apache2/apache2.conf";;
+        caddy)  set -- "$DOCTOR_ETC/caddy/Caddyfile";;
+    esac
+    for candidate in "$@"; do
+        if [[ "$(path_state "$candidate")" != "missing" ]]; then main="$candidate"; break; fi
+    done
+    [[ -z "$main" ]] && return 0
+    root=$(dirname -- "$main"); [[ "$root" == */httpd/conf ]] && root=$(dirname -- "$root")
+    DR_ROOT="$root"
+
+    doctor_loaded_files "$server" "$main" "$root"
+    if [[ ${#DOCTOR_LOADED[@]} -gt 0 ]]; then
+        lines=$(doctor_blocks "$server" "$domain" "${DOCTOR_LOADED[@]}")
+    fi
+    if [[ -n "$lines" ]]; then
+        DR_RANK=4; DR_LOADED="yes"
+    else
+        [[ $DOCTOR_UNREADABLE -gt 0 ]] && DR_LOADED="unknown"
+        for file in "$root"/conf.d/* "$root"/conf/extra/* "$root"/sites-available/*; do
+            [[ -f "$file" && -r "$file" ]] && files+=("$file")
+        done
+        [[ ${#files[@]} -gt 0 ]] && lines=$(doctor_blocks "$server" "$domain" "${files[@]}")
+        if [[ -n "$lines" ]]; then DR_RANK=3
+        elif [[ "$DR_LOADED" == "unknown" ]]; then DR_RANK=2
+        else DR_RANK=1; fi
+    fi
+    [[ -z "$lines" ]] && return 0
+
+    # A block naming the domain wins over a wildcard one; the redirect and the TLS block of one
+    # site are read together, each fact from the first block that states it.
+    exact=0
+    while IFS="$SEP" read -r _ line _; do [[ "$line" == 1 ]] && exact=1; done <<<"$lines"
+    local f_file f_exact f_tls f_inc f_cert f_key f_fpm
+    while IFS="$SEP" read -r f_file f_exact f_tls f_inc f_cert f_key f_fpm; do
+        [[ "$f_exact" == "$exact" ]] || continue
+        [[ -z "$DR_FILE" ]] && DR_FILE="$f_file"
+        [[ "$f_tls" == 1 ]] && DR_TLS=1
+        [[ "$f_inc" == 1 ]] && DR_INC=1
+        [[ -z "$DR_CERT" && -n "$f_cert" ]] && { DR_CERT="$f_cert"; DR_KEY="$f_key"; }
+        [[ -z "$DR_FPM" ]] && DR_FPM="$f_fpm"
+    done <<<"$lines"
+    return 0
+}
+
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"; s="${s//\"/\\\"}"
+    printf '%s' "$s" | tr '\000-\037' ' '
+}
+
+# Records one result: name, status (ok, warn, skip, fail, unmeasured), detail.
+doctor_result() {
+    DOCTOR_JSON+="${DOCTOR_JSON:+,}"$'\n'"    { \"name\": \"$1\", \"status\": \"$2\", \"detail\": \"$(json_escape "$3")\" }"
+    case "$2" in
+        ok)         print_success "$1: $3";;
+        warn)       print_warning "$1: $3";;
+        skip)       print_status "$1: not applicable, $3";;
+        fail)       DOCTOR_FAILED=true; print_error "$1: $3";;
+        unmeasured) DOCTOR_UNMEASURED=true; print_warning "$1: not measured, $3";;
+    esac
+}
+
+doctor_certificate() {
+    local cert="$1" domain="$2" until match
+    case "$(path_state "$cert")" in
+        missing) doctor_result certificate fail "$cert does not exist"; return 0;;
+        unknown) doctor_result certificate unmeasured "$cert is in a directory this user cannot read"; return 0;;
+    esac
+    if [[ ! -r "$cert" ]]; then
+        doctor_result certificate unmeasured "this user cannot read $cert"; return 0
+    fi
+    if ! command -v openssl &>/dev/null; then
+        doctor_result certificate unmeasured "openssl is not installed"; return 0
+    fi
+    if ! until=$(openssl x509 -in "$cert" -noout -enddate 2>/dev/null); then
+        doctor_result certificate fail "$cert is not a readable PEM certificate"; return 0
+    fi
+    until="${until#notAfter=}"
+    if ! openssl x509 -in "$cert" -noout -checkend 0 &>/dev/null; then
+        doctor_result certificate fail "$cert expired on $until"
+    elif ! openssl x509 -in "$cert" -noout -checkend 2592000 &>/dev/null; then
+        doctor_result certificate warn "$cert expires in less than 30 days, on $until"
+    else
+        doctor_result certificate ok "$cert is valid until $until"
+    fi
+    # openssl reports the verdict in words; its exit code is 0 either way on older versions.
+    match=$(openssl x509 -in "$cert" -noout -checkhost "$domain" 2>/dev/null || true)
+    case "$match" in
+        *"does match"*)     doctor_result certificate-domain ok "the certificate covers $domain";;
+        *"does NOT match"*) doctor_result certificate-domain fail "$cert does not cover $domain";;
+        *)                  doctor_result certificate-domain unmeasured "this openssl cannot check a host name";;
+    esac
+}
+
+doctor_key() {
+    case "$(path_state "$1")" in
+        exists)  doctor_result certificate-key ok "$1 exists";;
+        missing) doctor_result certificate-key fail "$1 does not exist";;
+        *)       doctor_result certificate-key unmeasured "$1 is in a directory this user cannot read";;
+    esac
+}
+
+doctor_hosts() {
+    local domain="$1" address
+    if [[ ! -r "$HOSTS_FILE" ]]; then
+        doctor_result hosts unmeasured "this user cannot read $HOSTS_FILE"; return 0
+    fi
+    # First match wins, as in the resolver. The name may be anywhere in the line, an alias included.
+    address=$(awk -v d="$domain" '{ sub(/#.*/, ""); for (i = 2; i <= NF; i++) if (tolower($i) == d && !found) { found = 1; print $1 } }' "$HOSTS_FILE")
+    case "$address" in
+        127.*|::1) doctor_result hosts ok "$domain points to $address in $HOSTS_FILE";;
+        "")        doctor_result hosts fail "$HOSTS_FILE has no line for $domain";;
+        *)         doctor_result hosts fail "$HOSTS_FILE points $domain to $address, not to this machine";;
+    esac
+}
+
+doctor_fpm() {
+    local fpm="$1" host port
+    case "$fpm" in
+        unix:*)
+            fpm="${fpm#unix:}"
+            case "$(path_state "$fpm")" in
+                missing) doctor_result php-fpm fail "socket $fpm does not exist: PHP-FPM is stopped or runs another version";;
+                unknown) doctor_result php-fpm unmeasured "$fpm is in a directory this user cannot read";;
+                *)  if [[ -S "$fpm" ]]; then doctor_result php-fpm ok "socket $fpm exists"
+                    else doctor_result php-fpm fail "$fpm is not a socket"; fi;;
+            esac;;
+        tcp:127.*|tcp:localhost:*|"tcp:[::1]:"*)
+            fpm="${fpm#tcp:}"; port="${fpm##*:}"; host="${fpm%:*}"; host="${host#[}"; host="${host%]}"
+            if (exec 3<>"/dev/tcp/$host/$port") 2>/dev/null; then doctor_result php-fpm ok "$fpm accepts connections"
+            else doctor_result php-fpm fail "nothing listens on $fpm"; fi;;
+        *) doctor_result php-fpm unmeasured "the vhost names '${fpm#*:}', which is not a local socket or port";;
+    esac
+}
+
+cmd_doctor() {
+    local domain="" web_server="" arg
+    local usage="Usage: wp-env-setup.sh doctor --domain=example.local.com [--web-server=nginx|apache|caddy] [--json]"
+    for arg in "$@"; do
+        case $arg in
+            --domain=*) domain="${arg#*=}";;
+            --web-server=*) web_server="${arg#*=}"; validate_web_server "$web_server";;
+            "") ;;
+            *) print_error "Unknown option '$arg'. $usage"; exit 1;;
+        esac
+    done
+    [[ -z "$domain" ]] && { print_error "$usage"; exit 1; }
+    validate_domain "$domain"
+
+    # Without --web-server, the server that knows most about the domain is the one reported.
+    local server best="" best_rank=0
+    if [[ -z "$web_server" ]]; then
+        for server in nginx apache caddy; do
+            doctor_scan "$server" "$domain"
+            if [[ $DR_RANK -gt $best_rank ]]; then best="$server"; best_rank=$DR_RANK; fi
+        done
+    else
+        best="$web_server"
+    fi
+    DR_RANK=0; DR_FILE=""; DR_LOADED="no"; DR_TLS=0; DR_INC=0; DR_CERT=""; DR_KEY=""; DR_FPM=""; DR_ROOT=""
+    [[ -n "$best" ]] && doctor_scan "$best" "$domain"
+
+    DOCTOR_JSON=""; DOCTOR_FAILED=false; DOCTOR_UNMEASURED=false
+
+    case "$DR_RANK" in
+        0) doctor_result vhost unmeasured "no ${best:-web server} configuration under $DOCTOR_ETC";;
+        1) doctor_result vhost fail "no $best vhost names $domain";;
+        2) doctor_result vhost unmeasured "no readable $best file names $domain, and $DOCTOR_UNREADABLE could not be read";;
+        *) doctor_result vhost ok "$DR_FILE serves $domain ($best)"
+           case "$DR_LOADED" in
+               yes)     doctor_result vhost-enabled ok "$best loads it";;
+               unknown) doctor_result vhost-enabled unmeasured "part of the $best configuration cannot be read by this user";;
+               *)       doctor_result vhost-enabled fail "no include in the $best configuration loads $DR_FILE";;
+           esac;;
+    esac
+
+    # The certificate that matters is the one the vhost names. With no vhost to read, look where
+    # ssl-generate writes.
+    if [[ -n "$DR_CERT" || -z "$DR_FILE" ]]; then
+        local cert="${DR_CERT:-$DOCTOR_ETC/ssl/certs/$domain.crt}" key="$DR_KEY"
+        [[ -z "$DR_CERT" ]] && key="$DOCTOR_ETC/ssl/private/$domain.key"
+        [[ "$cert" == /* || -z "$DR_CERT" ]] || cert="$DR_ROOT/$cert"
+        [[ -z "$key" || "$key" == /* ]] || key="$DR_ROOT/$key"
+        if [[ "$cert" == *'$'* ]]; then
+            doctor_result certificate unmeasured "the vhost builds the path from a variable: $cert"
+        else
+            doctor_certificate "$cert" "$domain"
+        fi
+        if [[ -z "$key" ]]; then doctor_result certificate-key skip "the vhost names no separate key file"
+        elif [[ "$key" == *'$'* ]]; then doctor_result certificate-key unmeasured "the vhost builds the path from a variable: $key"
+        else doctor_key "$key"; fi
+    elif [[ "$DR_TLS" == 1 ]]; then
+        doctor_result certificate unmeasured "the vhost uses TLS but its certificate is named in another file"
+        doctor_result certificate-key unmeasured "the vhost uses TLS but its key is named in another file"
+    else
+        doctor_result certificate skip "the vhost names no certificate file"
+        doctor_result certificate-key skip "the vhost names no key file"
+    fi
+
+    doctor_hosts "$domain"
+
+    if [[ -z "$DR_FILE" ]]; then doctor_result php-fpm skip "there is no vhost to read its address from"
+    elif [[ -n "$DR_FPM" ]]; then doctor_fpm "$DR_FPM"
+    elif [[ "$DR_INC" == 1 ]]; then doctor_result php-fpm unmeasured "the vhost includes other files, which may name it"
+    else doctor_result php-fpm skip "the vhost names no PHP-FPM address"; fi
+
+    if [[ "$JSON_OUTPUT" == "true" ]]; then
+        printf '{\n  "domain": "%s",\n  "web_server": "%s",\n  "checks": [%s\n  ]\n}\n' "$domain" "$best" "$DOCTOR_JSON"
+    fi
+    [[ "$DOCTOR_FAILED" == "true" ]] && exit 1
+    [[ "$DOCTOR_UNMEASURED" == "true" ]] && exit 2
+    exit 0
+}
+
+##############################################################################
 # Main dispatcher
 ##############################################################################
 
@@ -693,6 +1104,8 @@ Usage: wp-env-setup.sh <command> [options]
 Commands (no sudo):
   detect                Detect available tools, output JSON
   php-list              List available PHP versions
+  doctor                Say why a local site does not open: vhost, certificate,
+                        hosts entry, PHP-FPM (--domain=, [--web-server=])
 
 Commands (requires sudo):
   native-setup          Install vhost + SSL + hosts entry
@@ -730,6 +1143,7 @@ main() {
     case "$cmd" in
         detect)         cmd_detect "${remaining[@]:-}";;
         php-list)       cmd_php_list "${remaining[@]:-}";;
+        doctor)         cmd_doctor "${remaining[@]:-}";;
         ssl-generate)   cmd_ssl_generate "${remaining[@]}";;
         hosts-add)      cmd_hosts_add "${remaining[@]}";;
         hosts-remove)   cmd_hosts_remove "${remaining[@]}";;
