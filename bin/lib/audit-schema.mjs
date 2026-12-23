@@ -196,8 +196,9 @@ export function pathsRead(resource, paths, siteRoot) {
 
 // `inc/hooks.php:12` does not say which theme it is in, so the disk decides, and only with proof:
 // every theme of the declared family (child and parent) that has the file must be declared. A path
-// only a plugin has is that plugin's. One nobody has is a deleted theme file when its directory is
-// still in a declared theme. With no wp-content under `siteRoot` nothing is proved.
+// only a theme outside the family has was not read, and one only a plugin has is that plugin's, a
+// loose file (`plugins/hello.php`) included. One nobody has is a deleted theme file when its
+// directory is still in a declared theme. With no wp-content under `siteRoot` nothing is proved.
 function themeFileRead(path, declared, siteRoot) {
   const content = join(siteRoot || '.', 'wp-content');
   const list = (kind) => (existsSync(join(content, kind)) ? readdirSync(join(content, kind)) : []);
@@ -212,7 +213,8 @@ function themeFileRead(path, declared, siteRoot) {
   const family = themes.filter((name) => read.includes(name) || read.includes(parentOf(name)) || read.some((one) => parentOf(one) === name));
   const owners = family.filter((name) => has('themes', name, path));
   if (owners.length) return owners.every((name) => read.includes(name));
-  const plugins = ['plugins', 'mu-plugins'].flatMap((kind) => list(kind).filter((name) => has(kind, name, path)).map((name) => [kind, name]));
+  if (themes.some((name) => has('themes', name, path))) return false;
+  const plugins = ['plugins', 'mu-plugins'].flatMap((kind) => list(kind).filter((name) => name === path || has(kind, name, path)).map((name) => [kind, name]));
   if (plugins.length) return plugins.every(([kind, name]) => isDeclared(kind, name));
   return read.some((name) => has('themes', name, dirname(path)));
 }

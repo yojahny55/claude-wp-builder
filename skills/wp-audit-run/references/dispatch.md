@@ -188,6 +188,9 @@ its list is empty; `findings` holds FAIL rows only, one object per defect and re
 check in `checks_executed`, as `wp-content/plugins/<slug>`. Leave out one you only sampled or never
 opened: an old finding there stays open, where listing it would close a defect nobody looked at. Drop
 the key only when your category reads no source.
+Write the `resource` of a code file from the site root too: `wp-content/themes/<slug>/inc/x.php:12`,
+never `inc/x.php:12`. The short form does not say which theme or plugin it is in, and the ledger
+then has to leave the entry open or guess.
 `measurements` holds one row per counted check you ran ("Counted checks" in
 skills/wp-audit-standards/SKILL.md) and is `[]` when your category has none. `total`, `measured` and
 `failing` are whole numbers, with failing <= measured <= total; a row in any other shape is refused.

@@ -7,6 +7,7 @@ set -euo pipefail
 . "$(dirname "$0")/../lib/assert.sh"
 cd "$(dirname "$0")/../.." || exit 1
 need_token skills/wp-audit-run/references/dispatch.md 'paths_covered' "the dispatch prompt does not ask for paths_covered"
+need_token skills/wp-audit-run/references/dispatch.md 'never `inc/x.php:12`' "the dispatch prompt does not ask for code files from the site root"
 need_token skills/wp-audit-standards/SKILL.md 'paths_covered' "the report contract does not define paths_covered"
 need_token skills/wp-audit-run/references/ledger.md 'paths_covered' "ledger.md does not say a path outside the run stays open"
 need_token skills/wp-audit-run/references/ledger.md 'check-since.json' "ledger.md does not explain entries older than their check"
@@ -30,6 +31,8 @@ if (twice.length || bad.length) { console.log("check-since.json: repeated ids or
 cd "$tmp"
 mkdir -p site/wp-content/themes/{child,parent}/inc site/wp-content/themes/stock site/wp-content/plugins/skipped/includes agents
 touch site/wp-content/themes/{child/inc/mine,parent/inc/theirs,child/both,parent/both,child/own,stock/own}.php site/wp-content/plugins/skipped/includes/p.php
+mkdir site/wp-content/mu-plugins
+touch site/wp-content/themes/stock/old.php site/wp-content/mu-plugins/loader.php site/wp-content/plugins/{hello,seen}.php
 printf '/*\nTheme Name: Child\nTemplate: parent\n*/\n' >site/wp-content/themes/child/style.css
 st() { node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1]));const e=l.findings.find(e=>e.check+":"+e.resource==process.argv[2]);console.log(e?e.status:"absent")' "$1" "$2"; }
 expect() { local got; got=$(st "$1" "$2"); [ "$got" = "$3" ] || fail "$4 ($2 is $got, expected $3)"; }
@@ -46,6 +49,10 @@ cat >base.json <<'JSON'
 {"check":"SEC-003","resource":"includes/p.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"both.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"own.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"old.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"loader.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"hello.php:3","status":"new","severity":"WARNING"},
+{"check":"SEC-003","resource":"seen.php:3","status":"new","severity":"WARNING"},
 {"check":"SEC-003","resource":"inc/theirs.php:prefix_init","status":"new","severity":"WARNING"},
 {"check":"SEC-007","resource":"wp-config.php:73","status":"new","severity":"WARNING"},
 {"check":"SEC-036","resource":"wp_options.siteurl","status":"new","severity":"WARNING"}]}
@@ -55,7 +62,7 @@ cat >agents/wp-audit-security-editable.json <<'JSON'
 {"category":"security","checks_executed":["SEC-003","SEC-007","SEC-036"],"paths_covered":["wp-content/themes/child/"],"findings":[]}
 JSON
 cat >agents/wp-audit-security-vendor.json <<'JSON'
-{"category":"security","checks_executed":["SEC-003"],"paths_covered":["wp-content/plugins/read"],"findings":[]}
+{"category":"security","checks_executed":["SEC-003"],"paths_covered":["wp-content/plugins/read","wp-content/plugins/seen.php"],"findings":[]}
 JSON
 run() { node "$R" --run "${3:-meta.json}" --agents agents --out "$1" --ledger "$2" --site-root site --lang en --reconcile >"$1.log" 2>&1 || fail "render $1 failed: $(cat "$1.log")"; }
 /bin/cp -f base.json l1.json; run o1 l1.json
@@ -69,6 +76,10 @@ expect l1.json 'SEC-003:inc/deleted.php:3' resolved "a deleted theme file was no
 expect l1.json 'SEC-003:includes/p.php:3' new "a file only an unread plugin has was closed as a deleted theme file"
 expect l1.json 'SEC-003:both.php:3' new "a file the unread parent theme also has was closed"
 expect l1.json 'SEC-003:own.php:3' resolved "an unrelated theme on disk kept an entry open"
+expect l1.json 'SEC-003:old.php:3' new "a file only an undeclared theme has was closed as a deleted theme file"
+expect l1.json 'SEC-003:loader.php:3' new "a loose must-use plugin nobody read was closed as a deleted theme file"
+expect l1.json 'SEC-003:hello.php:3' new "a loose plugin file nobody read was closed as a deleted theme file"
+expect l1.json 'SEC-003:seen.php:3' resolved "a loose plugin file that was read did not close"
 expect l1.json 'SEC-003:inc/theirs.php:prefix_init' new "a file named with a function was not seen as a file"
 expect l1.json 'SEC-007:wp-config.php:73' resolved "a root file is not part of the declared code and must close"
 expect l1.json 'SEC-036:wp_options.siteurl' resolved "an option entry must not depend on paths"

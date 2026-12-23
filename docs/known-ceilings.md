@@ -364,6 +364,8 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   uninstalled stays open, because no run can list a directory that is gone; `--mark-fixed` it.
   In a sharded run, so does a finding measured on the page whose resource is a file of a plugin the
   `editable` shard did not read: the paths limit every check of a report, not only the source ones.
+  Older entries spell a theme file without its theme (`inc/x.php:12`). They never pair with the full
+  path agents write now, so such a finding, an `accepted` one included, comes back once as new.
   **`bin/lib/check-since.json` is a stored list on purpose**, unlike the catalogs: a date cannot be
   read from the catalog itself. `audit-ledger-coverage.sh` fails when an id is missing. It compares
   days, so a site audited with an older plugin after an id was added is not detected, and an
