@@ -1075,22 +1075,26 @@ function printSummary(opts, outDir) {
   const ledger = loadLedger(resolveLedgerPath(opts.ledger, opts.siteRoot), { required: false });
   let source = 'ledger';
   let path = ledger.path;
-  let rows = ledger.data.findings;
+  // One row per defect, as the report counts: an older ledger can hold one page under two names.
+  configureSiteHosts(opts.siteRoot, null);
+  let rows = [...entriesById(ledger.data.findings).values()];
+  let entries = ledger.data.findings.length;
   if (!ledger.exists) {
     const sidecar = newestSidecar(outDir);
     if (!sidecar) die(1, `audit-report: no ledger at ${ledger.path} and no sidecar in ${outDir} -- nothing to summarise`);
     source = 'sidecar';
     path = sidecar.path;
     rows = sidecar.data.findings.filter((f) => !f.not_remeasured).map((f) => ({ ...f, status: f.status || 'open' }));
+    entries = rows.length;
   }
   const table = statusTable(rows);
-  const result = { source, path: resolve(path), total: rows.length, ...table };
+  const result = { source, path: resolve(path), total: rows.length, entries, ...table };
   if (opts.json) {
     console.log(JSON.stringify(result, null, 2));
     return;
   }
   const pad = (v, n) => String(v).padEnd(n);
-  console.log(`audit-report: ${source} ${resolve(path)} -- ${rows.length} entries`);
+  console.log(`audit-report: ${source} ${resolve(path)} -- ${rows.length} entries${entries > rows.length ? ` (${entries} in the file: one resource under two names counts once)` : ''}`);
   console.log(`${pad('status', 18)}${pad('CRITICAL', 10)}${pad('WARNING', 9)}${pad('INFO', 6)}${pad('other', 7)}total`);
   const line = (label, b) => console.log(`${pad(label, 18)}${pad(b.CRITICAL, 10)}${pad(b.WARNING, 9)}${pad(b.INFO, 6)}${pad(b.other, 7)}${b.total}`);
   for (const [status, bucket] of Object.entries(table.by_status)) line(status, bucket);
@@ -1919,19 +1923,31 @@ const UNSEEN = {
 // classification the report's comparison already uses (presence()). Found: new, or
 // still_failing with first_seen kept; a fixed_unverified one that failed again loses its fix
 // fields. Not found: resolved only when this run measured that check on that resource,
-// otherwise untouched. `accepted` is never moved. Prints one line per transition.
+// otherwise untouched. `accepted` is never moved, and an open entry
+// for the same resource under another spelling takes its decision. Prints one line per transition.
 function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
   const { unseen } = presence(folded, scope);
   const categories = new Map([...(previous?.findings || []), ...folded].map((f) => [matchId(f), f.category]));
   const at = nowIso();
   const byId = entriesById(ledger.data.findings);
+  const byCheck = {};
+  const tally = { new: 0, still_failing: 0, resolved: 0, reopened: 0, untouched: 0 };
+  const line = (verb, id, extra = '') => say(`audit-report: reconcile ${verb} ${id}${extra}`);
+  // A decision on one spelling of a resource speaks for the others, in the report already. It is
+  // written on them too, because /wp-status and the agents read the ledger entry by entry.
+  for (const entry of ledger.data.findings) {
+    const decided = byId.get(matchId(entry));
+    if (decided.status !== 'accepted' || ['accepted', 'resolved'].includes(entry.status)) continue;
+    entry.previous_status = entry.status || 'still_failing';
+    entry.status = 'accepted';
+    entry.accepted_reason = decided.accepted_reason || '';
+    entry.accepted_at = decided.accepted_at || at;
+    line('accepted', identity(entry), ` (the same resource as ${identity(decided)}, which is accepted)`);
+  }
   const openTwins = new Map();
   for (const entry of ledger.data.findings) {
     if (entry.status !== 'resolved') openTwins.set(matchId(entry), [...(openTwins.get(matchId(entry)) || []), entry]);
   }
-  const byCheck = {};
-  const tally = { new: 0, still_failing: 0, resolved: 0, reopened: 0, untouched: 0 };
-  const line = (verb, id, extra = '') => say(`audit-report: reconcile ${verb} ${id}${extra}`);
   // Every identity found, a folded finding's also_affects included, with the finding that carries it.
   const found = new Map();
   for (const f of folded) {

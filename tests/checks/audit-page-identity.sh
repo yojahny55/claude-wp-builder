@@ -42,6 +42,7 @@ cat >ledger.json <<'JSON'
 {"check":"UX-006","resource":"page:home/","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-009","resource":"page:shop/x/","status":"accepted","severity":"WARNING","accepted_reason":"decided"},
 {"check":"UX-009","resource":"page:/shop/x/","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
+{"check":"UX-009","resource":"page:shop/x","status":"resolved","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-014","resource":"page:shop/x/","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-014","resource":"page:/shop/x/","status":"still_failing","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
 {"check":"UX-014","resource":"page:shop/x","status":"resolved","severity":"WARNING","first_seen":"2026-10-01T00:00:00Z"},
@@ -62,6 +63,10 @@ cat >agents/wp-audit-seo.json <<'JSON'
 JSON
 echo "{\"site\":\"demo\",\"date\":\"2026-10-08\",\"findings\":[$(f UX-006 page:shop/x/ measured ',"category":"usability","design_impact":false,"measured":true'),$(f UX-052 site m ',"category":"seo","measured":true'),$(f UX-055 site m ',"category":"seo","measured":true')]}" >suite.json
 echo '{"site":"demo","date":"2026-10-08"}' >run.json
+# --summary counts a page held under two spellings once, by the entry the report goes by: the
+# accepted one over its open twin, an open one over its closed twin.
+sum() { node "$R" --summary --json --ledger ledger.json --out out | node -e 'const s=JSON.parse(require("fs").readFileSync(0));console.log([s.total,s.entries,s.by_status.accepted.total,s.by_status.resolved.total,s.open.total].join(" "))'; }
+[ "$(sum)" = '9 13 1 0 8' ] || fail "--summary counts one page twice: $(sum)"
 node "$R" --run run.json --merge suite.json --agents agents --ledger ledger.json --out out --format md --reconcile >log.txt \
   || fail "--reconcile exited non-zero"
 st() { node -e 'const e=JSON.parse(require("fs").readFileSync("ledger.json")).findings.filter(e=>e.check+":"+e.resource===process.argv[1]);console.log(e.map(x=>x.status).join("+")||"absent")' "$1"; }
@@ -74,6 +79,11 @@ is UX-038:'page:8 paginas' still_failing
 is UX-052:page:_sitio-g2 still_failing
 is UX-055:page:shop/x/ still_failing          # a site-level criterion that failed on one page
 is UX-009:page:shop/x/ accepted
+is UX-009:page:/shop/x/ accepted              # the decision on one spelling reaches the open other
+grep -Fq 'reconcile accepted UX-009:page:/shop/x/' log.txt || fail "an entry took a decision and no line says so"
+node -e 'const e=JSON.parse(require("fs").readFileSync("ledger.json")).findings.find(e=>e.check==="UX-009"&&e.resource==="page:/shop/x/");process.exit(e.accepted_reason==="decided"&&e.previous_status==="still_failing"?0:1)' \
+  || fail "the twin took the decision without its reason, or without the status --unaccept restores"
+is UX-009:page:shop/x resolved                # a closed one is not reopened by the decision
 is UX-014:page:shop/x/ still_failing
 is UX-014:page:/shop/x/ still_failing
 is SEO-031:page:shop/x/ still_failing         # its page is among the ones the count missed
@@ -95,6 +105,7 @@ if(acc.length!==1||acc[0].status!=="accepted"){console.error("UX-009 "+JSON.stri
 # --- a decision reaches the entry whichever spelling is typed ---
 node "$R" --unaccept 'UX-009:page:/shop/x/' --ledger ledger.json --out out >/dev/null || fail "--unaccept refused the id the report prints"
 is UX-009:page:shop/x/ still_failing
+is UX-009:page:/shop/x/ still_failing
 node "$R" --accept 'UX-006:page:/' --reason r --ledger ledger.json --out out >/dev/null || fail "--accept refused the id the report prints"
 is UX-006:page:home accepted
 is UX-006:page:/ absent
