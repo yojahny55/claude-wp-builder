@@ -92,7 +92,7 @@ export const TOOLS = {
   },
   'demo-verify.mjs': {
     0: 'clean (also --probe ok and --help)',
-    1: 'blocking findings, a page crashed, no pages, or usage',
+    1: 'blocking findings (with --baseline, new ones), a page crashed, no pages, or usage',
     2: 'no playwright-core or no browser',
     3: 'the walk crashed',
   },

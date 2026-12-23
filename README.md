@@ -466,7 +466,7 @@ Full arguments, inputs and outputs per command: **[docs/commands.md](docs/comman
 | `/wp-webp upload on\|off\|status` / `migrate` | all | optional | New PNG and JPEG uploads converted to WebP before their sizes are made, above a PSNR floor; an existing PNG library migrated in place |
 | `/wp-seed [file]` | B | required for content | Pages, media, fields, menus from the demo |
 | `/wp-finalize` | all | recommended | Pre-delivery checklist |
-| `/wp-demo-verify <path-or-url> [--positions N] [--no-motion]` | all | recommended | Scroll-walk a demo dir or live page, impeccable detector, screenshots per section and viewport, seven-line critique into demo/VERIFY.md |
+| `/wp-demo-verify <path-or-url> [--positions N] [--no-motion] [--baseline <file>]` | all | recommended | Scroll-walk a demo dir or live page, impeccable detector, screenshots per section and viewport, seven-line critique into demo/VERIFY.md |
 | `/wp-responsive-check <url>` | all | recommended | Alias, dispatches `/wp-demo-verify` (5-viewport layout check is now one part of what it walks) |
 | `/wp-audit [flags]` | all | optional | Security, SEO, a11y, performance, best practices, GEO |
 | `/wp-polylang <src> <dst>` | all | polylang only | Translate the site through Polylang |

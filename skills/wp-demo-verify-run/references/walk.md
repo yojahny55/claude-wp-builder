@@ -31,6 +31,19 @@ never inferred: a converted plugin page that lost its engine must still fail, so
 for a page `/wp-demo` or `/wp-yolo` built. A URL page with zero `[data-motion]` elements and no
 flag prints one line suggesting it.
 
+**`--baseline <findings.json>`.** For a site that already has defects, where every walk exits 1
+and says nothing about the change just made: only a blocking finding that is not in that earlier
+file exits 1. Pass it only when the user asks to see what a change broke. Walk first, copy
+`findings.json` out of `.verify/`, make the change, then walk again with the same `--widths`,
+`--positions`, `--no-motion` and `--no-gaps`; a file walked otherwise is refused, and so is the one
+this walk is about to write. Findings are matched by page path, kind, width and section, text or
+box, not by position, so the earlier walk may come from another host. The second section or box
+of one name is `name [2]`, so adding a sibling before an old defect can make it read as new: look
+at the sheet before calling it one. Known findings are printed
+with `[known]` and counted: report them as defects still there, never as a clean run. Nothing
+updates the baseline. Never pass it for a page `/wp-demo` or `/wp-yolo` built, nor from
+`/wp-finalize`: a new build has no old defects, and the flag would only hide its own.
+
 A directory target walks every page. Output lands in
 `<dir>/.verify/[<page>/]<width>/`, with `findings.json` and, per width, both
 `sheet.png` (full resolution, for a human who opens it directly) and `sheet.jpg`

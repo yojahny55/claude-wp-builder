@@ -7,17 +7,21 @@
  * nothing about the twelve positions in between, which is where dead scroll,
  * half-faded headlines and clipped copy live.
  *
+ * --baseline <findings.json>: an earlier walk of the same pages. Only a blocking finding that
+ * is not in it exits 1; the known ones are still printed and counted, never called clean.
+ *
  * Exit codes: 0 clean, 1 findings, 2 no usable browser (distinct on purpose, so
  * the caller can fall back to MCP screenshot tools rather than reporting a failure),
  * 3 the walk itself crashed (not a findings report).
  */
 import './lib/stdio-blocking.mjs';
-import { existsSync, mkdirSync, writeFileSync, readdirSync, statSync, createReadStream, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, createReadStream, realpathSync } from 'node:fs';
 import { resolve, join, dirname, basename, extname, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { findBrowser } from './lib/browsers.mjs';
+import { baselineProblem, compareToBaseline } from './lib/findings-baseline.mjs';
 
 // Advisory kinds report what the harness could not see, not what the page got
 // wrong, so they are printed and written to findings.json but never raise the
@@ -39,7 +43,7 @@ const TLS = { ignoreHTTPSErrors: true };
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
   console.log(
-    'usage: demo-verify.mjs [file-or-dir-or-url] [--out DIR] [--positions N] [--widths 1440x900,390x844] [--no-firefox] [--no-gaps] [--no-motion]\n' +
+    'usage: demo-verify.mjs [file-or-dir-or-url] [--out DIR] [--positions N] [--widths 1440x900,390x844] [--no-firefox] [--no-gaps] [--no-motion] [--baseline findings.json]\n' +
     '       demo-verify.mjs --probe     exit 0 if playwright-core and a Chrome are usable, else 2'
   );
   process.exit(0);
@@ -63,7 +67,7 @@ const noMotionHinted = new Set();
 // The target is the first argument that is neither a flag nor a flag's value.
 // Testing args[0] alone silently dropped the target in
 // `demo-verify.mjs --positions 6 other.html` and verified the default instead.
-const VALUE_FLAGS = new Set(['--out', '--positions', '--widths']);
+const VALUE_FLAGS = new Set(['--out', '--positions', '--widths', '--baseline']);
 const positional = () => {
   for (let i = 0; i < args.length; i++) {
     if (VALUE_FLAGS.has(args[i])) {
@@ -93,7 +97,7 @@ const usageFail = (msg) => {
   console.error('demo-verify: ' + msg);
   process.exit(1);
 };
-for (const f of ['--widths', '--out']) {
+for (const f of ['--widths', '--out', '--baseline']) {
   const i = args.indexOf(f);
   if (i !== -1 && (i === args.length - 1 || args[i + 1].startsWith('--'))) usageFail(f + ' needs a value');
 }
@@ -128,6 +132,24 @@ if (!PROBE && !targetIsUrl) {
 const outDir = resolve(
   opt('--out', targetIsUrl ? '.verify' : join(targetIsDir ? resolve(target) : dirname(resolve(target)), '.verify'))
 );
+
+const run = { widths: widths.map((w) => w.width + 'x' + w.height).join(','), positions, motion: !NO_MOTION, gaps: !args.includes('--no-gaps') };
+// Read before the walk: by default the walk writes to demo/.verify/findings.json, the file a
+// caller is likeliest to name. Refused when it is that very file, because each run would then
+// take in the defects of the one before it and report nothing new, ever.
+const baselineFile = opt('--baseline', null);
+let baseline = null;
+if (baselineFile && !PROBE) {
+  const real = (f) => { try { return realpathSync(f); } catch { return resolve(f); } };
+  if (real(baselineFile) === real(join(outDir, 'findings.json'))) usageFail('--baseline is the file this walk writes (' + baselineFile + '); copy it elsewhere first, or pass another --out');
+  try {
+    baseline = JSON.parse(readFileSync(baselineFile, 'utf8'));
+  } catch (err) {
+    usageFail('--baseline ' + baselineFile + ' is unreadable: ' + err.message);
+  }
+  const problem = baselineProblem(baseline, run);
+  if (problem) usageFail('--baseline ' + baselineFile + ' cannot be compared: ' + problem);
+}
 
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
   '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
@@ -537,6 +559,7 @@ const probe = (idx) => {
     clipped,
     overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
     culprits: culprits.slice(0, 5),
+    boxes: culprits.map((c) => c.selector),
     scrollHeight: document.documentElement.scrollHeight,
   };
 };
@@ -788,7 +811,7 @@ async function launchInGap(edge) {
   return null;
 }
 
-async function gapPass(browser, url, outDir) {
+async function gapPass(browser, url, outDir, unmeasured) {
   const findings = [];
   let edges;
   const probeCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...TLS });
@@ -817,6 +840,7 @@ async function gapPass(browser, url, outDir) {
     const landed = await launchInGap(edge);
     if (!landed) {
       console.error('demo-verify: breakpoint gap ' + edge + '-' + (edge + 1) + 'px skipped: could not land a viewport inside it');
+      unmeasured.push(edge);
       continue;
     }
     try {
@@ -852,6 +876,7 @@ async function gapPass(browser, url, outDir) {
             kind: 'breakpoint-gap', pass: 'normal', width: edge, gap: [edge, edge + 1],
             viewport: Number(gap.vw.toFixed(2)), overflow: overflow ? gap.sw : false,
             culprits: culprits.sort((x, y) => y.width - x.width).slice(0, 5),
+            boxes: culprits.map((c) => c.selector),
           });
         }
       } finally {
@@ -868,7 +893,7 @@ let browser;
 let ffBrowser = null;
 let http = null;
 let exitCode = 0;
-const report = { pages: [] };
+const report = { run, pages: [] };
 
 try {
   browser = await chromium.launch({ executablePath, args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -921,7 +946,7 @@ try {
   // See the container-noop block below for why a single width cannot decide it.
   const containerNoop = [];
   const clippedSeen = new Set();
-  const overflowSeen = new Set();
+  const overflowSeen = new Map();
   let containFreeze = null;
   let mix = null;
 
@@ -1031,6 +1056,7 @@ try {
       const SCRUB = ['pin', 'pan', 'kinetic', 'wipe', 'drift'];
       const els = document.querySelectorAll('section, [data-motion]');
       const out = [];
+      const names = new Map();
       els.forEach((el, i) => {
         const r = el.getBoundingClientRect();
         // A zero-height element (a display:none mobile-only section at desktop
@@ -1041,8 +1067,12 @@ try {
         const scrub = SCRUB.some(
           (d) => el.matches('[data-motion="' + d + '"]') || el.querySelector('[data-motion="' + d + '"]')
         );
+        const id = el.id || el.className.toString().split(' ')[0] || 'section';
+        names.set(id, (names.get(id) ?? 0) + 1);
         out.push({
-          id: el.id || el.className.toString().split(' ')[0] || 'section',
+          id,
+          // Which one of that name: a class is not unique, and --baseline must tell them apart.
+          nth: names.get(id),
           top: r.top + window.scrollY,
           height: r.height,
           scrub,
@@ -1123,11 +1153,14 @@ try {
         if (frame.overflow) {
           const key = pass + '|' + size.width + '|' + frame.culprits.map((c) => c.selector).join(',');
           if (!overflowSeen.has(key)) {
-            overflowSeen.add(key);
-            const row = { kind: 'overflow', pass, width: size.width, section: b.id, y: Math.round(y), culprits: frame.culprits };
+            const row = { kind: 'overflow', pass, width: size.width, section: b.id, y: Math.round(y), culprits: frame.culprits, boxes: frame.boxes };
             if (frame.culprits.some((c) => c.escapes))
               row.hint = 'a position:absolute box escapes the overflow of the box named in `escapes`: its containing block sits outside it -- give an ancestor inside that box position:relative';
             findings.push(row);
+            overflowSeen.set(key, row);
+          } else if (frame.boxes.length > overflowSeen.get(key).boxes.length) {
+            // The same five stick out furthest, but further down more of them do.
+            overflowSeen.get(key).boxes = frame.boxes;
           }
         }
         // One element clipped at every scroll position is one defect, not one per
@@ -1137,7 +1170,7 @@ try {
           const key = pass + '|' + b.id + '|' + size.width + '|' + c.i;
           if (clippedSeen.has(key)) return;
           clippedSeen.add(key);
-          findings.push({ kind: 'clipped-copy', pass, width: size.width, section: b.id, text: c.text });
+          findings.push({ kind: 'clipped-copy', pass, width: size.width, section: b.id, text: c.text, element: c.i });
         });
         if (previous !== null && frame.signature === previous) stalls++;
         else stalls = 0;
@@ -1150,7 +1183,7 @@ try {
           // move" into "this section has no device", which blocks a plain
           // <section> on a moving page.
           if (frame.pageDevices === 0) {
-            findings.push({ kind: 'no-engine', pass, width: size.width, section: b.id, y: Math.round(y) });
+            findings.push({ kind: 'no-engine', pass, width: size.width, section: b.id, nth: b.nth, y: Math.round(y) });
           } else if (frame.devices === 0) {
             // A plain <section> on a page that does move. Nothing to read and
             // nothing broken — not even advisory. Silence is the finding.
@@ -1171,7 +1204,7 @@ try {
             // Only a scrubbed section is judged by the walk. A section whose
             // devices are all entry-driven is judged by the two-point check
             // after this loop, which does not depend on sampling density.
-            findings.push({ kind: 'dead-scroll', pass, width: size.width, section: b.id, y: Math.round(y) });
+            findings.push({ kind: 'dead-scroll', pass, width: size.width, section: b.id, nth: b.nth, y: Math.round(y) });
           }
         }
         previous = frame.signature;
@@ -1193,7 +1226,7 @@ try {
           await page.waitForTimeout(300);
           const after = await page.evaluate(revealState, b.idx);
           if (after === before)
-            findings.push({ kind: 'dead-scroll', pass: 'normal', width: size.width, section: b.id, y: Math.round(b.top) });
+            findings.push({ kind: 'dead-scroll', pass: 'normal', width: size.width, section: b.id, nth: b.nth, y: Math.round(b.top) });
         }
       }
     }
@@ -1271,13 +1304,15 @@ try {
       findings.push({ kind: 'container-noop', pass: 'normal', width: widths[0].width, selector: sel });
   }
 
+  let gapsUnmeasured = [];
   await captureResponsiveShots(browser, pageUrl, pageOut);
   if (!args.includes('--no-gaps')) {
     try {
-      findings.push(...(await gapPass(browser, pageUrl, pageOut)));
+      findings.push(...(await gapPass(browser, pageUrl, pageOut, gapsUnmeasured)));
     } catch (err) {
       const why = err && typeof err.message === 'string' ? err.message.split('\n')[0] : String(err);
       console.error('demo-verify: fractional-width pass failed on ' + pageUrl + ' (' + why + ') -- other findings kept');
+      gapsUnmeasured = true;
     }
   }
   // Firefox is the second engine, never a requirement: a crash mid-pass keeps the
@@ -1297,7 +1332,7 @@ try {
     for (let i = findings.length - 1; i >= 0; i--)
       if (findings[i].kind === 'no-engine' || findings[i].kind === 'dead-scroll') findings.splice(i, 1);
   }
-  report.pages.push({ url: pageUrl, findings });
+  report.pages.push({ url: pageUrl, findings, ...(gapsUnmeasured === true || gapsUnmeasured.length ? { gapsUnmeasured } : {}) });
   } catch (err) {
     // Keep whatever this page did find before it died: a section list that
     // stops half way is still evidence, and the reason is on the row.
@@ -1323,6 +1358,7 @@ try {
   // kind joins ADVISORY. Blocking rows carry no flag — absence is the default.
   for (const p of report.pages)
     for (const f of p.findings) if (ADVISORY.has(f.kind)) f.advisory = true;
+  const against = baseline ? compareToBaseline(baseline, report) : null;
   writeFileSync(join(outDir, 'findings.json'), JSON.stringify(report, null, 2));
   const total = report.pages.reduce((n, p) => n + p.findings.length, 0);
   const blocking = report.pages.reduce((n, p) => n + p.findings.filter((f) => !ADVISORY.has(f.kind)).length, 0);
@@ -1335,7 +1371,7 @@ try {
     for (const p of report.pages)
       for (const f of p.findings)
         console.log(
-          'FINDING ' + f.kind + (ADVISORY.has(f.kind) ? ' [advisory]' : '') + ' ' + basename(p.url) + ' ' + JSON.stringify(f)
+          'FINDING ' + f.kind + (ADVISORY.has(f.kind) ? ' [advisory]' : f.known ? ' [known]' : '') + ' ' + basename(p.url) + ' ' + JSON.stringify(f)
         );
     console.log(
       blocking === 0
@@ -1344,7 +1380,14 @@ try {
             (advisory ? ' and ' + advisory + ' advisory' : '') + '. Sheets under ' + outDir
     );
   }
+  if (against) {
+    for (const x of against.fixed) console.log('FIXED ' + x.page + ' ' + x.key);
+    for (const x of against.newPages) console.log('demo-verify: ' + x + ' is not in the baseline, so everything on it counts as new');
+    for (const x of against.missingPages) console.log('demo-verify: ' + x + ' is in the baseline and was not walked');
+    console.log('demo-verify: against ' + baselineFile + ': ' + against.fresh + ' new blocking finding(s), ' + against.known + ' known and still there, ' + against.fixed.length + ' fixed');
+  }
   exitCode = blocking === 0 ? 0 : 1;
+  if (against) exitCode = against.fresh === 0 ? 0 : 1;
 } catch (err) {
   console.error('demo-verify: the walk crashed:', err && err.stack ? err.stack : err);
   exitCode = 3;
