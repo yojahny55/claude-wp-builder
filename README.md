@@ -610,6 +610,7 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `canary.mjs` | `/wp-update` Step 8 and `/wp-deploy`: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
 | `deploy.mjs` | `/wp-deploy`'s gate and record: refuses a push that carries what a clone changed to protect production, applies only the plan it checked |
 | `h2-proxy.mjs` | HTTP/2 + TLS + brotli proxy (runtime self-signed cert, HTML cache) in front of a local HTTP site, so Lighthouse on a clone resembles production |
+| `editor-palette.mjs` | Writes the `@theme` colours to `inc/editor-palette.php`, the palette the block editor offers; `--check` fails when it is out of date |
 | `contrast-propose.mjs` | Nearest compliant shade per failing colour pair, ratio before/after, affected texts and pages: the palette proposal for client approval |
 | `ux-probe.mjs` | The usability audit's page harness — one browser launch per run, built-in DOM probes, a 3-launch / 15-minute budget enforced in code |
 | `style-diff.mjs` | Before/after visual regression by computed style — per-element snapshots at desktop and mobile, a diff with pixel tolerance, and a two-baseline noise filter for carousels and animations |
