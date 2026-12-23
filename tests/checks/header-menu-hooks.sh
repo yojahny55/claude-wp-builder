@@ -24,4 +24,7 @@ done
 
 need_token skills/wp-header-run/references/template-dispatch.md 'Never write a second menu script' \
   "the header prompt no longer forbids a second menu script"
+# setOpen may be edited to the demo's own class, and WordPress serves the compiled bundle.
+need_token commands/wp-header.md 'run buildwp' \
+  "commands/wp-header.md does not compile index.js after the header build changed it"
 echo PASS

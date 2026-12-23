@@ -48,7 +48,11 @@
 >     `hidden`, the class that `setOpen` toggles. When the demo's panel opens with a class of
 >     its own (an `is-open` that slides it in), keep that markup, leave `hidden` out and
 >     change only the `classList.toggle` line of `setOpen`, to `toggle('is-open', open)`.
->     Never write a second menu script, and never rewrite the rest of that function
+>     Never write a second menu script, and never rewrite the rest of that function. A theme
+>     whose `index.js` has no `initMobileMenu` (one migrated to Tailwind) gets the starter's
+>     function copied in, with its `DOMContentLoaded` guard. A theme with no `index.js` at
+>     all: write the header, and report `BLOCKED: no menu script in this theme`. Name
+>     `index.js` in your report whenever you changed it: it has to be compiled
 >   - Skip-to-content link for accessibility
 >   - The `<header>` keeps `id="masthead"`. When the demo header is sticky or fixed, in-page
 >     anchors must land below it: the tailwind starter's `index.js` writes the header's live
