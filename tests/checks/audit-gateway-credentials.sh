@@ -78,6 +78,14 @@ for n in 1 2; do
   { printf '<?php\n'; cat "$tmp/snippet$n.php"; } > "$tmp/lint$n.php"
   lint=$(php -l "$tmp/lint$n.php" 2>&1) || fail "SEC-040 snippet $n does not parse: $lint"
 done
+# Neither snippet may ask WooCommerce for its gateways. That builds every active gateway, and a
+# gateway's constructor can call its provider's API: a read-only check then sends a live
+# request, or hangs on one. The rows come from the options table alone.
+for n in 1 2; do
+  if grep -Eq 'WC_Payment_Gateways|payment_gateways[[:space:]]*\(' "$tmp/snippet$n.php"; then
+    fail "SEC-040 snippet $n loads WooCommerce's gateway registry, which builds every active gateway"
+  fi
+done
 # The classifier block must be byte-identical in both snippets, or the scrub could blank a
 # different set of keys than the detection reports.
 for n in 1 2; do

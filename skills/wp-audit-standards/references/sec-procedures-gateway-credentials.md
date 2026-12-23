@@ -23,6 +23,8 @@ key names by their parts, not against a fixed list.** `WC_Payment_Gateways::inst
 only returns gateways whose plugin is active and whose class is loaded — on a clone, where the
 gateway plugins are deactivated, it returns the core offline methods only and every stored key
 escapes the check. The `woocommerce_<gateway_id>_settings` rows are still there, so read those.
+Asking for the registry also builds every active gateway, and a gateway's constructor can call its
+provider's API, so a check that only reads would send a live request. Neither snippet loads it.
 Likewise each gateway names its secrets its own way (`secret_key`, `app_secret`,
 `live_secret_key`, `api_password`, `api_signature`, `webhook_secret`, `shared_secret_eu`,
 `secret_key_v3`…), so an exact-name list, or a pattern anchored to a fixed set of suffixes,
@@ -106,11 +108,6 @@ $names = $wpdb->get_col( $wpdb->prepare(
     "SELECT option_name FROM {$wpdb->options} WHERE " . implode( " OR ", array_fill( 0, count( $likes ), "option_name LIKE %s" ) ),
     $likes
 ) );
-if ( class_exists( "WC_Payment_Gateways" ) ) {
-    foreach ( WC_Payment_Gateways::instance()->payment_gateways() as $gateway ) {
-        $names[] = "woocommerce_" . $gateway->id . "_settings";
-    }
-}
 $walk = function ( $name, $enabled, $data, $path ) use ( &$walk, $classify ) {
     if ( is_array( $data ) || $data instanceof stdClass ) {
         foreach ( (array) $data as $key => $value ) {
