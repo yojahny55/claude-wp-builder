@@ -46,6 +46,13 @@ with `[known]` and counted: report them as defects still there, never as a clean
 updates the baseline. Never pass it for a page `/wp-demo` or `/wp-yolo` built, nor from
 `/wp-finalize`: a new build has no old defects, and the flag would only hide its own.
 
+**`--pages <glob>`.** With a directory, walks only the pages whose file name matches: `*` and `?`,
+several separated by commas, `.html` optional (`--pages 'about,service-*'`, quoted so the shell
+leaves it alone). Use it to look again at the pages just fixed. It rewrites `findings.json` with
+those pages only, and the output says how many of the directory's pages were walked: report that
+number, never a pass for the directory. A gate (`/wp-demo`, `/wp-yolo`, `/wp-finalize`) and the
+last walk before calling a site verified always take the whole directory.
+
 A directory target walks every page. Output lands in
 `<dir>/.verify/[<page>/]<width>/`, with `findings.json` and, per width, both
 `sheet.png` (full resolution, for a human who opens it directly) and `sheet.jpg`

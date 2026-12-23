@@ -1,7 +1,7 @@
 ---
 description: Verify a demo directory, page or live URL — impeccable detector, scroll-walk screenshots per section and viewport, machine findings, and a seven-line critique written to demo/VERIFY.md
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
-argument-hint: "<demo-dir-or-file-path-or-url> [--positions N] [--no-motion] [--no-firefox] [--no-gaps] [--baseline <findings.json>]"
+argument-hint: "<demo-dir-or-file-path-or-url> [--positions N] [--no-motion] [--no-firefox] [--no-gaps] [--pages <glob>] [--baseline <findings.json>]"
 ---
 
 # WP Demo Verify
@@ -45,7 +45,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/demo-verify.mjs" <target>
 ```
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-demo-verify-run/references/walk.md` now and follow
-it — it is this step, not background. It covers the viewports and positions walked, the Firefox pass, `--no-motion`, the output layout, fractional widths and `--no-gaps`, `--baseline`, and the fallback on exit code 2.
+it — it is this step, not background. It covers the viewports and positions walked, the Firefox pass, `--no-motion`, the output layout, fractional widths and `--no-gaps`, `--pages`, `--baseline`, and the fallback on exit code 2.
 
 Exit codes: `0` nothing blocking — either no findings at all, or advisory ones
 only; `1` at least one blocking finding printed (with `--baseline`, a new one); `2` no usable browser; `3` the
@@ -100,6 +100,12 @@ the pass/fail table rows and reasons — never the images, which then never ente
 this conversation at all. Assemble the returned rows into `demo/VERIFY.md` here.
 At 3 sheets or fewer, reading them directly is cheaper than a subagent
 round-trip.
+
+After a `--pages` walk, score only the pages listed in this run's `findings.json`: the other
+folders under `.verify/` hold sheets from earlier walks, of pages that may have changed since. Head
+the round `## Round N (partial: X of Y pages)`. A partial round never creates `demo/VERIFY.md`,
+because `/wp-status` takes that file to mean the demo was verified: with no file yet, report the
+table and walk the whole directory.
 
 Each round appends under its own `## Round N` heading. Nothing on disk currently
 separates five walk runs from five rounds, and a build once spent its rounds
