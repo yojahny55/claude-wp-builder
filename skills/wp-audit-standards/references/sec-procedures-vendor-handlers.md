@@ -18,8 +18,9 @@ a theme's companion plugin that any customer of the store could call to change i
 templates. What sets them apart is not the pattern but who can reach the code and what it does, so
 this check asks those two questions and no others.
 
-**List the handlers.** Pass every path of `code_scope.read_only`. The command reads the hook table,
-calls no handler and writes nothing:
+**List the handlers.** Pass every `code_scope.read_only` path of your surface: all of them, or only the
+ones your prompt names when the category is split in shards. A shard with no read-only path leaves
+SEC-051 out of its report. The command reads the hook table, calls no handler and writes nothing:
 
 ```bash
 $WP --exec='define("WP_ADMIN",true);define("DOING_AJAX",true);' eval-file ${CLAUDE_PLUGIN_ROOT}/skills/wp-cli-patterns/scripts/list-request-handlers.php <path> <path>
@@ -69,7 +70,7 @@ creation on the account page or at checkout), a `signed-in` handler is one step 
 `INFO`. The code is the same on production, so the clone's severity ceiling does not lower it. What a
 clone can get wrong is which modules are on: say `confirm the module is on in production`.
 
-**What it does not see.** Say it in the report's `notes` when it applies:
+**What it does not see.** Say it in the report's `scope_notes` when it applies:
 
 - a plugin that is not loaded here. For a `Clone-suppressed plugins` entry, which production does
   load, `grep -rnE "wp_ajax_|wc_ajax_|admin_post_|woocommerce_api_"` its folder and read those

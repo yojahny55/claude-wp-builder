@@ -18,6 +18,8 @@ need_token "$sec" 'references/sec-procedures-vendor-handlers.md' "$sec does not 
 need_token "$sec" 'A vendor handler a visitor or a customer can use is a finding.' "$sec lets the vendor-notes rule silence a reachable handler"
 need_token "$ad" '(SEC-051)' "$ad does not list SEC-051 among the checks that apply to read-only code"
 need_token skills/wp-audit-run/references/dispatch.md 'SEC-051' "the dispatch does not name SEC-051 as an owned surface"
+need_token skills/wp-audit-run/references/dispatch.md 'SEC-051 runs in the read-only shards' "the dispatch does not say which shard runs SEC-051"
+need_token "$ref" 'path of your surface' "$ref makes every shard read the handlers of all of them"
 need_token "$ref" 'scripts/list-request-handlers.php' "$ref does not list the handlers with the script"
 need_token "$ref" 'define("WP_ADMIN",true);define("DOING_AJAX",true);' "$ref drops the constants, so handlers behind is_admin() are missing"
 need_token "$ref" 'A nonce is not a permission.' "$ref lets a public nonce count as a guard"

@@ -230,7 +230,8 @@ category once per group instead of once per category:
 
 Every shard prompt names its own paths and says "your surface is exactly these paths; the
 checks that are not about source files (rendered output, options, headers) run in the
-`editable` shard only". Each shard returns its own `checks_executed` and its own `paths_covered`:
+`editable` shard only". SEC-051 runs in the read-only shards, each over its own paths, and not in
+`editable`. Each shard returns its own `checks_executed` and its own `paths_covered`:
 a check that ran in one shard closes old findings only in the files that shard read, and a shard
 file with no `paths_covered` closes none. Step 7 merges shards per
 category: findings concatenate, `checks_executed` is the union, and Step 6.8's coverage is
