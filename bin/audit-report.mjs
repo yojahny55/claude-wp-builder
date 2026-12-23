@@ -99,7 +99,7 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, renameSync, statSync } from 'node:fs';
 import { join, resolve, basename, isAbsolute } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { normalizeEntry, normalizeReport, loadReports, countedAgain, pathsRead, predatesCheck, NO_COUNT_REASON } from './lib/audit-schema.mjs';
+import { normalizeEntry, normalizeReport, loadReports, countedAgain, pathsRead, pageResource, siteLevelCheck, predatesCheck, NO_COUNT_REASON } from './lib/audit-schema.mjs';
 
 const OWNERSHIP = ['code', 'setting', 'content', 'manual'];
 const SEVERITY_ORDER = { CRITICAL: 0, WARNING: 1, INFO: 2 };
@@ -566,8 +566,9 @@ function identity(finding) {
 // keys on. `identity()` is the id a person types into --accept, so it stays exactly as the
 // ledger spells it; this one is the same id with the resource's spelling smoothed out, because
 // two agents, or one agent on two days, word the same resource differently: a URL with or
-// without its scheme and trailing slash, `page:/x/` and `page:/x`, the site's own URL and
-// `site`. Without it one defect read as resolved under the old spelling and new under the new.
+// without its scheme and trailing slash, `page:/x/` and `page:/x` (or `page:x/`, as the browser
+// suite used to write it), the site's own URL and `site`. Without it one defect read as resolved
+// under the old spelling and new under the new.
 const SITE_HOSTS = new Set();
 
 function configureSiteHosts(siteRoot, run) {
@@ -588,6 +589,8 @@ function configureSiteHosts(siteRoot, run) {
 function normalizeResource(resource) {
   if (resource === null || resource === undefined) return '';
   let value = String(resource).trim();
+  const page = pageResource(value);
+  if (page) return page;
   const url = /^https?:\/\/([^/?#\s,]+)(.*)$/i.exec(value);
   if (url) {
     const host = url[1].toLowerCase();
@@ -602,7 +605,8 @@ function normalizeResource(resource) {
 }
 
 function matchId(finding) {
-  const resource = normalizeResource(finding.resource);
+  let resource = normalizeResource(finding.resource);
+  if (resource.startsWith('page:') && siteLevelCheck(finding.check)) resource = 'site';
   return resource ? `${finding.check}:${resource}` : finding.check;
 }
 
@@ -650,6 +654,45 @@ function singleResourcePairs(oldItems, newItems) {
   return pairs;
 }
 
+// The ledger entry of each match id. An older ledger can hold one page under two spellings, and a
+// person decided on one of them: that decision speaks for both. A closed one speaks last.
+const WEIGHT = { resolved: -1, fixed_unverified: 1, accepted: 2 };
+const entriesById = (entries) => new Map([...entries]
+  .sort((a, b) => (WEIGHT[a.status] || 0) - (WEIGHT[b.status] || 0))
+  .map((entry) => [matchId(entry), entry]));
+
+// Leaves on the finding that stays what only the other one said: any field it lacks (the root
+// cause that folds it with its siblings, whether the fix is automatic) and `design_impact`, which
+// is what stops a fix from being applied unasked. Its own severity and owner stand: it measured.
+// The note names the source, not the check: a collision means both carried the same check and
+// the same resource. Repeated merges must not repeat it.
+function supersede(winner, loser) {
+  const rated = loser.severity && loser.severity !== winner.severity ? `, rated ${loser.severity} there` : '';
+  const note = `superseded ${loser.measured ? 'a measured' : 'an inferred'} finding from ${loser.source || 'another run'}${rated}`;
+  if (!String(winner.evidence || '').includes(note)) {
+    winner.evidence = [winner.evidence, note].filter(Boolean).join(' — ');
+  }
+  for (const [key, value] of Object.entries(loser)) {
+    if (!['measured', 'source'].includes(key) && (winner[key] ?? '') === '') winner[key] = value;
+  }
+  if (loser.design_impact === true) winner.design_impact = true;
+}
+
+// The agents' reports are read after --merge, so an agent's copy of a defect the suite measured
+// meets it here. Two inferred findings are left alone: neither is better evidence.
+function dropInferredCopies(findings) {
+  const measured = new Map(findings.filter((f) => f.measured).map((f) => [matchId(f), f]));
+  const kept = findings.filter((finding) => {
+    const winner = measured.get(matchId(finding));
+    if (!winner || finding.measured) return true;
+    supersede(winner, finding);
+    return false;
+  });
+  const dropped = findings.length - kept.length;
+  if (dropped) console.log(`audit-report: ${dropped} finding(s) an agent inferred were measured by the suite, kept once`);
+  return kept;
+}
+
 // A measurement beats an inference. Both describe the same defect only when they agree on
 // the check AND the resource; a contrast failure measured on /contact and one found in a
 // stylesheet rule no audited page uses are two real findings, and the second is the one
@@ -668,7 +711,7 @@ function mergeRuns(base, extras) {
     }
   }
 
-  const byIdentity = new Map(base.findings.map((finding) => [identity(finding), finding]));
+  const byIdentity = new Map(base.findings.map((finding) => [matchId(finding), finding]));
   const merged = [...base.findings];
   const unmeasured = [...(Array.isArray(base.unmeasured) ? base.unmeasured : [])];
   const seenUnmeasured = new Set(unmeasured.map((entry) => entry.check));
@@ -677,7 +720,7 @@ function mergeRuns(base, extras) {
   for (const extra of extras) {
     for (const finding of extra.findings) {
       if (!finding.source && extra.source) finding.source = extra.source;
-      const key = identity(finding);
+      const key = matchId(finding);
       const existing = byIdentity.get(key);
       if (!existing) {
         byIdentity.set(key, finding);
@@ -688,13 +731,7 @@ function mergeRuns(base, extras) {
       // findings do not carry it, which is the whole distinction.
       const winner = finding.measured && !existing.measured ? finding : existing;
       const loser = winner === finding ? existing : finding;
-      // Name the source, not the check: a collision means both carried the SAME check and
-      // the same resource, so repeating the check id says nothing the row does not show.
-      // Repeated merges must not repeat the note either.
-      const note = `superseded ${loser.measured ? 'a measured' : 'an inferred'} finding from ${loser.source || 'another run'}`;
-      if (!String(winner.evidence || '').includes(note)) {
-        winner.evidence = [winner.evidence, note].filter(Boolean).join(' — ');
-      }
+      supersede(winner, loser);
       if (winner !== existing) {
         merged[merged.indexOf(existing)] = winner;
         byIdentity.set(key, winner);
@@ -875,7 +912,13 @@ function selectEntries(ledger, values, outDir) {
   };
   // What a token names, without changing anything: ledger entries, else sidecar findings.
   const lookup = (token) => {
-    let entries = ledger.data.findings.filter((entry) => identity(entry) === token);
+    // The report prints today's spelling and an older ledger may hold another, or both: a
+    // decision typed under one reaches every entry of that resource that is still open. Not for
+    // a run with a comma: a site-level criterion reads any page as `site`, the next ids included.
+    const cut = token.indexOf(':');
+    const wanted = cut > 0 && !token.includes(',') ? matchId({ check: token.slice(0, cut), resource: token.slice(cut + 1) }) : null;
+    let entries = ledger.data.findings.filter((entry) => identity(entry) === token
+      || (wanted && entry.status !== 'resolved' && matchId(entry) === wanted));
     if (!entries.length) entries = ledger.data.findings.filter((entry) => entry.check === token);
     if (entries.length) return { entries, findings: [] };
     return { entries: [], findings: sidecarFindings().filter((f) => identity(f) === token || f.check === token) };
@@ -927,6 +970,7 @@ function selectEntries(ledger, values, outDir) {
 
 function recordDecisions(opts, outDir) {
   const ledger = loadLedger(resolveLedgerPath(opts.ledger, opts.siteRoot), { required: false });
+  configureSiteHosts(opts.siteRoot, null);
   const at = nowIso();
   const say = (verb, entry, extra = '') => console.log(`audit-report: ${verb} ${identity(entry)}${extra}`);
 
@@ -973,7 +1017,7 @@ function recordDecisions(opts, outDir) {
 // not hold), whatever the ledger says. A rerender has no fresh measurement, so the entry
 // stays set aside.
 function splitByDecision(findings, entries, fresh) {
-  const byId = new Map(entries.map((entry) => [matchId(entry), entry]));
+  const byId = entriesById(entries);
   const present = new Set(findings.map(matchId));
   const decorate = (finding, entry) => ({
     ...finding,
@@ -1830,7 +1874,7 @@ function aggregateAgents(run, agentPaths) {
       }
     }
   }
-  run.findings = findings;
+  run.findings = dropInferredCopies(findings);
   if (measurements.length) run.measurements = measurements;
   // A check one shard listed without a count is answered by another shard that counted it.
   const answered = (entry) => entry.reason === NO_COUNT_REASON && executed.has(entry.check);
@@ -1880,7 +1924,11 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
   const { unseen } = presence(folded, scope);
   const categories = new Map([...(previous?.findings || []), ...folded].map((f) => [matchId(f), f.category]));
   const at = nowIso();
-  const byId = new Map(ledger.data.findings.map((entry) => [matchId(entry), entry]));
+  const byId = entriesById(ledger.data.findings);
+  const openTwins = new Map();
+  for (const entry of ledger.data.findings) {
+    if (entry.status !== 'resolved') openTwins.set(matchId(entry), [...(openTwins.get(matchId(entry)) || []), entry]);
+  }
   const byCheck = {};
   const tally = { new: 0, still_failing: 0, resolved: 0, reopened: 0, untouched: 0 };
   const line = (verb, id, extra = '') => say(`audit-report: reconcile ${verb} ${id}${extra}`);
@@ -1916,24 +1964,28 @@ function reconcileLedger(ledger, folded, scope, previous, say = console.log) {
       continue;
     }
     if (entry.status === 'accepted') { tally.untouched += 1; continue; }
-    const was = entry.status;
-    if (reusedCode(entry)) {
-      entry.replaced_evidence = entry.evidence || null;
-      entry.first_seen = at;
-      line('replaced', id, ` (filed before the catalog had ${entry.check}; the old evidence is kept in "replaced_evidence")`);
+    // Every open spelling of this resource an older ledger holds moves together. One closed
+    // under another spelling stays closed, or one defect would count twice.
+    for (const one of openTwins.get(id) || [entry]) {
+      const was = one.status;
+      if (reusedCode(one)) {
+        one.replaced_evidence = one.evidence || null;
+        one.first_seen = at;
+        line('replaced', id, ` (filed before the catalog had ${one.check}; the old evidence is kept in "replaced_evidence")`);
+      }
+      one.status = 'still_failing';
+      one.last_seen = at;
+      one.severity = f.severity || one.severity;
+      if (f.count) one.count = f.count;
+      if (f.evidence) one.evidence = f.evidence;
+      if (!one.first_seen) one.first_seen = at;
+      delete one.fixed_at;
+      delete one.fix_evidence;
+      delete one.resolved_at;
+      if (was === 'fixed_unverified') { tally.reopened += 1; line('still_failing', id, ' (the fix did not hold)'); }
+      else if (was === 'resolved') { tally.reopened += 1; line('still_failing', id, ' (was resolved, failing again)'); }
+      else { tally.still_failing += 1; line('still_failing', id); }
     }
-    entry.status = 'still_failing';
-    entry.last_seen = at;
-    entry.severity = f.severity || entry.severity;
-    if (f.count) entry.count = f.count;
-    if (f.evidence) entry.evidence = f.evidence;
-    if (!entry.first_seen) entry.first_seen = at;
-    delete entry.fixed_at;
-    delete entry.fix_evidence;
-    delete entry.resolved_at;
-    if (was === 'fixed_unverified') { tally.reopened += 1; line('still_failing', id, ' (the fix did not hold)'); }
-    else if (was === 'resolved') { tally.reopened += 1; line('still_failing', id, ' (was resolved, failing again)'); }
-    else { tally.still_failing += 1; line('still_failing', id); }
   }
   for (const entry of ledger.data.findings) {
     const id = matchId(entry);

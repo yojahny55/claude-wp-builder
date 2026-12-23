@@ -127,6 +127,24 @@ export function measurementProblem(row) {
   return null;
 }
 
+// One spelling per page: `page:/x`, with the front page as `page:/`. Reports and ledgers written
+// before the suite filed pages by path hold its labels: `page:x/`, `page:home` for the front page
+// (`page:home/` is the page /home/), and `page:8 paginas` or `page:_sitio-g2` for the whole site.
+export function pageResource(resource) {
+  const page = /^page:(.*)$/s.exec(String(resource ?? '').trim())?.[1];
+  if (page === undefined) return null;
+  if (/^https?:/i.test(page)) return `page:${page.replace(/\/+$/, '')}`;
+  if (/^(\d+ paginas|_sitio.*)$/.test(page)) return 'site';
+  if (/^(home)?$/i.test(page)) return 'page:/';
+  return `page:/${page.replace(/^\/+|\/+$/g, '')}`;
+}
+
+// The suite's criteria that are answered once for the whole site (`SITIO` and the Lighthouse
+// summaries in templates/audit-suite/lib/plan.js; tests/checks/audit-page-identity.sh compares the
+// two). One that failed on a single page used to be filed under that page.
+const SITE_LEVEL = /^(UX-0(29|32|34|36|38|40|51|52|55|56)|PERF-LH-41-[4-7])$/;
+export const siteLevelCheck = (check) => SITE_LEVEL.test(check);
+
 // Whether this run's measurements can say that a counted finding is gone. Any other check
 // answers true: its own rules decide.
 export function countedAgain(finding, measurements) {
@@ -141,9 +159,10 @@ export function countedAgain(finding, measurements) {
   // Part of the set was read. One page can still be answered for, when the row names the pages
   // it missed and this is not one of them; a site-wide count cannot. An unread child sitemap
   // (`sitemap:...`) hides pages nobody can name, so it keeps every page open.
-  return /^page:/.test(finding.resource || '') && Boolean(row.missed?.length)
+  const page = pageResource(finding.resource);
+  return /^page:/.test(page || '') && Boolean(row.missed?.length)
     && row.missed.every((m) => /^page:/.test(m))
-    && row.missed.length >= row.total - row.measured && !row.missed.includes(finding.resource);
+    && row.missed.length >= row.total - row.measured && !row.missed.some((m) => pageResource(m) === page);
 }
 
 // The day each catalog id entered its catalog; `origin` holds the ids that were there before the

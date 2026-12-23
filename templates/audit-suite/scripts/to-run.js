@@ -85,7 +85,15 @@ function parseArgs(argv) {
   return opts;
 }
 
-function toFinding(row) {
+// What the finding is about, spelled as the agents spell it (`page:/contact/`, `site`), because
+// the merge and the ledger match on it. The suite knows a page by its label. A row with
+// `paginas` is a site-level criterion plan.js folded into one: its label is a count of pages,
+// which changes when one of them is fixed.
+function resourceOf(row, pathOf) {
+  return row.paginas ? 'site' : `page:${pathOf.get(row.page) ?? row.page}`;
+}
+
+function toFinding(row, pathOf) {
   const criterion = String(row.c);
   const ownership = OWNERSHIP[row.como];
   if (!ownership) {
@@ -111,7 +119,7 @@ function toFinding(row) {
     check: checkIdOf(criterion),
     // The page is the stable half of the identity: a criterion that fails on one page and
     // passes on another is two different facts, and merging them loses the one that fails.
-    resource: `page:${row.page}`,
+    resource: resourceOf(row, pathOf),
     // The flag the merge reads. Everything in this file loaded the page; an agent's finding
     // reasoned about the code and carries no such flag, and that difference is what decides
     // which of two findings for one resource survives.
@@ -147,7 +155,8 @@ function main() {
   const audit = require(configPath);
   const model = collect(resultsDir, audit);
 
-  const findings = model.plan.map(toFinding);
+  const pathOf = new Map((audit.pages || []).map((p) => [p.name, p.path]));
+  const findings = model.plan.map((row) => toFinding(row, pathOf));
 
   // `manual` is the suite saying a criterion applies and it could not decide it. That is
   // not a pass and it is not a failure, and the run file has a place for exactly that.

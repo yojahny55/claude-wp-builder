@@ -357,7 +357,9 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   `resolved` — otherwise a Tier 1 run would mark every Tier 2 finding fixed and the report
   would show a site cleaning itself up by being audited with less access than before. What
   the ledger still cannot do is notice a finding whose *resource* is only a `file:line`
-  moving because someone added an import above it: that one reports resolved-and-new. Rules
+  moving because someone added an import above it: that one reports resolved-and-new. So does a
+  resource an agent worded as a sentence ("reaction buttons and comment send button") and words
+  another way next time: nothing says the two are one defect. Rules
   identify by record, option or element wherever one exists, and the ones that cannot churn.
   **Coverage by path is what the agent says it read.** `paths_covered` is a declaration: nothing
   proves that every file under a listed directory was opened. A finding under a plugin that was
