@@ -131,6 +131,9 @@ Its first import is `import './lib/stdio-blocking.mjs';`, which makes stdout and
   (plugin installs, options, post meta), and `wp-audit-yoast` only configures an installed
   plugin (options, post meta); each says so in its first lines. They keep the name
   because commands and users dispatch them by it; do not rename them.
+- **A new audit check id** (or a new `@N` revision) also goes in `bin/lib/check-since.json` under
+  the day it enters the catalog. The ledger uses that day to tell a finding of this check from one
+  an older audit filed under the same code (`tests/checks/audit-ledger-coverage.sh`).
 
 ### Frontmatter is the loader's contract
 

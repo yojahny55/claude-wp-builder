@@ -146,6 +146,64 @@ export function countedAgain(finding, measurements) {
     && row.missed.length >= row.total - row.measured && !row.missed.includes(finding.resource);
 }
 
+// The day each catalog id entered its catalog; `origin` holds the ids that were there before the
+// ledger existed. Agents used to file findings under codes no catalog had, and the catalogs later
+// gave some of those codes to other checks: `SEC-048` was one site's database snippets before it
+// was the consent check, and the first run of the consent check closed the snippets.
+// tests/checks/audit-ledger-coverage.sh fails when a catalog id is missing from the file.
+const CHECK_SINCE = new Map(Object.entries(JSON.parse(readFileSync(join(PLUGIN_ROOT, 'bin/lib/check-since.json'), 'utf8')))
+  .flatMap(([day, ids]) => (day === 'origin' ? [] : ids.map((id) => [id, day]))));
+
+// Whether something recorded on `seen` (an ISO date) under `check` is older than the check
+// itself, so it names another defect and this check can neither find it nor close it.
+export function predatesCheck(check, seen) {
+  const since = CHECK_SINCE.get(check);
+  return Boolean(since) && typeof seen === 'string' && /^\d{4}-\d{2}-\d{2}/.test(seen) && seen.slice(0, 10) < since;
+}
+
+// A path as `paths_covered` and a resource both spell it: relative to the site root, from
+// `wp-content/` on when it has one, with no trailing slash, wildcard or line number.
+function sitePath(value, siteRoot) {
+  let path = String(value).trim().replace(/^(file|dir|path):/i, '').replace(/:[\d,-]+$/, '').replace(/(\/\*+)+$/, '');
+  const root = resolve(siteRoot || '.');
+  if (path === root || path.startsWith(`${root}/`)) path = path.slice(root.length + 1);
+  const content = path.search(/(^|\/)wp-content(\/|$)/);
+  if (content > -1) path = path.slice(content).replace(/^\//, '');
+  return path.replace(/^\.(\/|$)/, '').replace(/\/+$/, '');
+}
+
+// The theme and plugin files a resource names. Root files (`wp-config.php`), uploads, options,
+// routes and URLs are not here: no agent is given a share of them, so paths do not decide them.
+const CODE_TREE = /(^|\/)(plugins|mu-plugins|themes)\/[^/]/;
+const THEME_FILE = /^(?!wp-|xmlrpc\.php)[\w@][\w@./-]*\.(php|css|scss|js|mjs|jsx|ts|twig)$/i;
+function codeFiles(resource, siteRoot) {
+  return String(resource ?? '').split(/[\s;,]+/)
+    .filter((token) => token && !/^[a-z]+:\/\//i.test(token))
+    .map((token) => sitePath(token, siteRoot))
+    .filter((path) => CODE_TREE.test(path) || THEME_FILE.test(path));
+}
+
+// Whether every theme or plugin file `resource` names is inside `paths`, the ones the reports
+// that ran its check declare in `paths_covered`. Null means no report limited itself.
+export function pathsRead(resource, paths, siteRoot) {
+  if (!paths) return true;
+  const declared = paths.map((path) => (/^\/(?!.*wp-content)/.test(path) && resolve(path) !== resolve(siteRoot || '.') ? null : sitePath(path, siteRoot)))
+    .filter((path) => path !== null);
+  const inside = (path) => declared.some((dir) => dir === '' || path === dir || path.startsWith(`${dir}/`));
+  const themes = declared.map((dir) => /^(?:.*\/)?themes\/[^/]+$/.exec(dir)?.[0]).filter(Boolean);
+  return codeFiles(resource, siteRoot).every((path) => {
+    if (inside(path)) return true;
+    if (CODE_TREE.test(path) || !themes.length) return false;
+    // `inc/hooks.php:12` does not say which theme. It counts as read when a declared theme has
+    // the file, or when no theme on disk has it any more.
+    if (themes.some((dir) => existsSync(join(siteRoot || '.', dir, path)))) return true;
+    return !themes.some((dir) => {
+      const parent = join(siteRoot || '.', dirname(dir));
+      return existsSync(parent) && readdirSync(parent).some((name) => existsSync(join(parent, name, path)));
+    });
+  });
+}
+
 function pick(obj, canonical) {
   if (obj[canonical] !== undefined) return obj[canonical];
   for (const alias of KEY_ALIASES[canonical] || []) if (obj[alias] !== undefined) return obj[alias];
@@ -248,11 +306,12 @@ function noteStrings(value) {
 
 // Normalize one agent report object ({category, checks_executed, findings[], passes?}) and
 // return { category, executed[], findings[] (FAIL), unmeasured[], na[], passes[], problems[],
-// notes[] (alias translations), vendor_notes[] (scan notes, never findings), measurements[] }.
+// notes[] (alias translations), vendor_notes[] (scan notes, never findings), measurements[],
+// paths (`paths_covered`, or null when the report does not limit itself) }.
 export function normalizeReport(report, label = 'report') {
   const problems = [];
   const notes = [];
-  const out = { category: null, executed: [], findings: [], unmeasured: [], na: [], passes: [], problems, notes, vendor_notes: [], measurements: [] };
+  const out = { category: null, executed: [], findings: [], unmeasured: [], na: [], passes: [], problems, notes, vendor_notes: [], measurements: [], paths: null };
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     problems.push(`${label} is not an object`);
     return out;
@@ -261,6 +320,9 @@ export function normalizeReport(report, label = 'report') {
   const exec = report.checks_executed ?? report.checksExecuted ?? [];
   if (!Array.isArray(exec)) problems.push(`${label} "checks_executed" must be an array of check ids`);
   else out.executed = exec.filter((x) => typeof x === 'string').map((x) => x.trim());
+  const paths = report.paths_covered;
+  if (Array.isArray(paths) && paths.every((path) => typeof path === 'string' && path.trim())) out.paths = paths;
+  else if (paths !== undefined && paths !== null) problems.push(`${label} "paths_covered" must be an array of paths`);
   const listed = (key) => rowsOf(report[key]);
   out.vendor_notes.push(...noteStrings(report.vendor_notes), ...noteStrings(report.notes));
   const passList = [...listed('passes'), ...listed('checks_passed'), ...listed('passed')];
@@ -331,7 +393,8 @@ export function normalizeReport(report, label = 'report') {
 }
 
 // A directory of agent reports (*.json) or a single file; a file may hold one report or an
-// array of them (shards of one category). Returns [{ label, report }].
+// array of them (shards of one category). Returns [{ label, report, shard }]; `shard` is true for
+// a file named `wp-audit-<agent>-<shard>.json`, whose agent was given part of the code.
 // In a directory only the agents' result files count: `wp-audit-<agent>.json`, or
 // `wp-audit-<agent>-<shard>.json`. Agents also leave auxiliary JSON beside them (an
 // accessibility target list, a second copy of a report, measurement dumps); reading those as
@@ -360,11 +423,12 @@ export function loadReports(path) {
     // the key out, which made Step 6.8 unable to say whose catalog they covered.
     const fromName = canonicalCategory(basename(file, '.json'));
     const named = (r) => (fromName && r && typeof r === 'object' && !Array.isArray(r) && r.category === undefined && r.agent === undefined ? { category: fromName, ...r } : r);
-    if (Array.isArray(data)) data.forEach((r, i) => out.push({ label: `${file}[${i}]`, report: named(r) }));
+    const shard = !fromName && Object.keys(CATALOGS).concat(Object.keys(CATEGORY_ALIASES)).some((name) => basename(file).startsWith(`wp-audit-${name}-`));
+    if (Array.isArray(data)) data.forEach((r, i) => out.push({ label: `${file}[${i}]`, report: named(r), shard }));
     else if (data && typeof data === 'object' && !Array.isArray(data.findings) && !data.checks_executed && typeof data === 'object' && Object.values(data).every((v) => v && typeof v === 'object')) {
       // { security: {...}, seo: {...} }
-      for (const [key, value] of Object.entries(data)) out.push({ label: `${file}#${key}`, report: { category: key, ...value } });
-    } else out.push({ label: file, report: named(data) });
+      for (const [key, value] of Object.entries(data)) out.push({ label: `${file}#${key}`, report: { category: key, ...value }, shard });
+    } else out.push({ label: file, report: named(data), shard });
   }
   return out;
 }

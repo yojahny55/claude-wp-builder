@@ -359,6 +359,13 @@ These are deliberate, documented limits — not bugs to "fix" on sight:
   the ledger still cannot do is notice a finding whose *resource* is only a `file:line`
   moving because someone added an import above it: that one reports resolved-and-new. Rules
   identify by record, option or element wherever one exists, and the ones that cannot churn.
+  **Coverage by path is what the agent says it read.** `paths_covered` is a declaration: nothing
+  proves that every file under a listed directory was opened. A finding under a plugin that was
+  uninstalled stays open, because no run can list a directory that is gone; `--mark-fixed` it.
+  **`bin/lib/check-since.json` is a stored list on purpose**, unlike the catalogs: a date cannot be
+  read from the catalog itself. `audit-ledger-coverage.sh` fails when an id is missing. It compares
+  days, so a site audited with an older plugin after an id was added is not detected, and an
+  `accepted` entry under a reused code is still never moved.
 - **A dev host is now distinguishable from a missing report, and both still block.**
   `bin/geo-scan.sh` exits `3` for a host it cannot reach publicly and `2` for a host with no
   report yet, so the audit can tell a configuration problem from an absence. Neither is a
