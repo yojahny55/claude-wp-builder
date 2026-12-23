@@ -19,6 +19,7 @@ mkdir -p "$W/t/assets/css/src/tailwindcss"
 css="$W/t/assets/css/src/tailwindcss/main.css"
 cat > "$css" <<'CSS'
 @import "tailwindcss";
+@source not "../../../../template-parts/*.php"; /* it's a glob, not a comment */
 /* @theme { --color-commented: #000001; } */
 @theme static {
   --color-*: initial;
