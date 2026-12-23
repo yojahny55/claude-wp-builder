@@ -384,6 +384,19 @@ Between audits, a human decision or an applied fix goes into the ledger with `bi
 
 ## Step 8: Present Report
 
+**When Step 6 created a gate dir**, run this once, after every agent and the suite have returned:
+
+```bash
+WP_AUDIT_GATE_DIR=<scratch>/prod-gate ${CLAUDE_PLUGIN_ROOT}/bin/prod-gate.sh --report
+```
+
+It sends nothing. It says how many commands the production host received, how many were refused,
+the time spent waiting and pacing, and any block with its reason. Print it under the report, and
+add its figures to `notes` in the run file, so that Step 8.5 writes them into Scope and coverage:
+one paragraph per host whose lines all start with `- `, in the report's language. Quote the
+counts as commands, never as requests. On exit 1 say that the record is missing; never write a
+zero in its place.
+
 Print the formatted report:
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-run/references/status-vocabulary.md` now and follow it — it is this step, not background. It covers the five statuses and the console report format.

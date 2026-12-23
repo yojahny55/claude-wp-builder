@@ -18,7 +18,7 @@ Env setup, ffmpeg wrappers and gate scripts, invoked by commands: `wp-env-setup`
 `store-kit-sync`, `changelog-release` (compiles `changes/*.md` at release), `audit-suite`
 (scaffolds and runs the Playwright audit suite), `clone-preflight` (does the audited host
 serve the site's own internal URLs), `prod-gate` (serializes and paces every audit request
-to a production host) and `wp-quiet` (runs a WP-CLI command without the PHP diagnostics
+to a production host; `--report` sums the commands it sent and refused) and `wp-quiet` (runs a WP-CLI command without the PHP diagnostics
 a noisy plugin prints on stdout, keeping its exit code).
 
 ## `bin/*.mjs`
