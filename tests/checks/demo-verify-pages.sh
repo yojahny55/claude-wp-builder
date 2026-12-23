@@ -8,6 +8,8 @@ cd "$(dirname "$0")/../.." || exit 1
 
 tool=bin/demo-verify.mjs
 need_token skills/wp-demo-verify-run/references/walk.md 'never a pass for the directory' "walk.md lets a partial walk read as a pass"
+need_token commands/wp-demo-verify.md 'A partial round never creates `demo/VERIFY.md`' "a partial walk can mark the demo as verified"
+need_token commands/wp-demo-verify.md "score only the pages listed in this run's" "old sheets can be scored after a partial walk"
 need_token docs/commands.md '--pages <glob>' "docs/commands.md does not document --pages"
 for f in commands/wp-demo.md commands/wp-yolo.md commands/wp-finalize.md skills/wp-demo-run skills/wp-yolo-run skills/wp-finalize-run skills/wp-demo-craft; do
   if [ "$(grep -rhE -- 'demo-verify.*--pages|--pages.*demo-verify' "$f" | wc -l)" -gt 0 ]; then fail "$f passes --pages: a gate walks the whole directory"; fi

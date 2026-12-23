@@ -101,6 +101,12 @@ this conversation at all. Assemble the returned rows into `demo/VERIFY.md` here.
 At 3 sheets or fewer, reading them directly is cheaper than a subagent
 round-trip.
 
+After a `--pages` walk, score only the pages listed in this run's `findings.json`: the other
+folders under `.verify/` hold sheets from earlier walks, of pages that may have changed since. Head
+the round `## Round N (partial: X of Y pages)`. A partial round never creates `demo/VERIFY.md`,
+because `/wp-status` takes that file to mean the demo was verified: with no file yet, report the
+table and walk the whole directory.
+
 Each round appends under its own `## Round N` heading. Nothing on disk currently
 separates five walk runs from five rounds, and a build once spent its rounds
 without ever knowing which one it was in.

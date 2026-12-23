@@ -1401,7 +1401,7 @@ try {
             (advisory ? ' and ' + advisory + ' advisory' : '') + '. Sheets under ' + outDir
     );
   }
-  if (pages.length < allPages.length) console.log('demo-verify: --pages walked ' + pages.length + ' of the ' + allPages.length + ' pages in ' + target + '; the others were not checked');
+  if (pages.length < allPages.length) console.log('demo-verify: --pages walked ' + pages.length + ' of the ' + allPages.length + ' pages in ' + target + '; the others were not checked, and any sheets of theirs are from an earlier walk');
   if (against) {
     for (const x of against.fixed) console.log('FIXED ' + x.page + ' ' + x.key);
     for (const x of against.newPages) console.log('demo-verify: ' + x + ' is not in the baseline, so everything on it counts as new');
