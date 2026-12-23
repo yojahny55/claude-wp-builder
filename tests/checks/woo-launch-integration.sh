@@ -90,7 +90,9 @@ launched() { python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.ar
 # by that cron) keeps its locks in `action_scheduler_lock_*`. Those are the scheduler's
 # bookkeeping, not the store, and counting them made the wrong-host assertion fail now and
 # then in CI with no change to the launch. Any other changed option still fails.
-snapshot() { q 'global $wpdb; foreach ( $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name NOT LIKE \"\\_transient%\" AND option_name NOT LIKE \"\\_site\\_transient%\" AND option_name NOT LIKE \"%session%\" AND option_name <> \"cron\" AND option_name NOT LIKE \"action\\_scheduler\\_lock\\_%\" ORDER BY option_name" ) as $r ) { echo $r->option_name, " ", md5( $r->option_value ), "\n"; }'; }
+# recovery_keys, acf_site_health and jetpack_options are written by daily and weekly jobs of
+# WordPress, ACF and Jetpack, which any request can start between two snapshots.
+snapshot() { q 'global $wpdb; foreach ( $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name NOT LIKE \"\\_transient%\" AND option_name NOT LIKE \"\\_site\\_transient%\" AND option_name NOT LIKE \"%session%\" AND option_name <> \"cron\" AND option_name NOT LIKE \"action\\_scheduler\\_lock\\_%\" AND option_name NOT IN ( \"recovery_keys\", \"acf_site_health\", \"jetpack_options\" ) ORDER BY option_name" ) as $r ) { echo $r->option_name, " ", md5( $r->option_value ), "\n"; }'; }
 # Fails naming the options that differ from the snapshot in $1.
 unchanged() {
   local now changed

@@ -262,6 +262,8 @@ hand. What it rests on is the part worth knowing first:
 - **The version is stated in all four places at once** — `.claude-plugin/plugin.json`,
   `.claude-plugin/marketplace.json` (**twice**: `metadata.version` and the plugin entry), and
   the README badge. `bin/doc-sync-check.sh` fails if they disagree.
+- **`bin/release.sh X.Y.Z` moves the four of them and compiles the changelog**, on a clean
+  `release/X.Y.Z` branch. It never writes `BACKLOG.md`, commits or publishes.
 - **`bin/changelog-release.sh X.Y.Z` writes the release block** from `changes/` fragments and
   inserts it below `## [Unreleased]`, which is never renamed and stays as an empty anchor.
 - **`BACKLOG.md` is reconciled at every release**, and its `**Reconciled** on` line moves to
