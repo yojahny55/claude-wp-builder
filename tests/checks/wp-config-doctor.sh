@@ -44,7 +44,11 @@ doctor 0 'a healthy site'; silent 'warn'; silent 'FAIL'
 edit 'j.plugins.installed=j.plugins.installed.map((slug)=>({slug,version:"1.0"}))'
 rc=0; out=$(node "$cfg" drift "$site" 2>&1) || rc=$?
 [ "$rc" = 0 ] || fail "object entries read as drift: $out"
-/bin/cp -f "$tmp/good.json" "$m"
+node "$cfg" keep-inactive "$site" own-a >/dev/null || fail "keep-inactive failed on object entries"
+[ "$(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).plugins.installed.length' "$m")" = 1 ] || fail "keep-inactive listed own-a twice"
+node "$cfg" remove-plugin "$site" own-a >"$tmp/removed" || fail "remove-plugin failed on object entries"
+need_token "$tmp/removed" 'removed own-a' "remove-plugin does not see an object entry"
+/bin/cp -f "$tmp/good.json" "$m"; node "$cfg" render-context "$site" >/dev/null
 
 # Three rows at once: none hides another, and the worst decides the exit code.
 git -C "$site" init -q
@@ -64,6 +68,15 @@ node "$cfg" render-context "$site" >/dev/null
 # The site is down: not checked is a failure to measure, never `ok`.
 touch "$tmp/down"; doctor 1 'WordPress down'; says 'drift      not checked'; silent 'ok    drift'; rm "$tmp/down"
 
+# What cannot be read is a failing row, and the rows after it still print.
+mv "$site/.claude/CLAUDE.md" "$tmp/claude.md"; mkdir "$site/.claude/CLAUDE.md"
+doctor 1 'an unreadable CLAUDE.md'; says 'FAIL  context    not checked'; says 'ok    locks'
+rmdir "$site/.claude/CLAUDE.md"; mv "$tmp/claude.md" "$site/.claude/CLAUDE.md"
+export GIT_TEST_ASSUME_DIFFERENT_OWNER=1
+doctor 1 'a repository git refuses to read'; says 'FAIL  gitignore  not checked'
+unset GIT_TEST_ASSUME_DIFFERENT_OWNER
+
+echo null >"$m"; doctor 1 'a manifest that is not an object'; says 'FAIL  manifest'
 printf '{ broken' >"$m"; doctor 1 'a manifest that does not parse'; says 'not valid JSON'; says 'skip  drift'; says 'warn  gitignore'
 rc=0; node "$cfg" doctor "$tmp/none" >/dev/null 2>&1 || rc=$?; [ "$rc" = 1 ] || fail "a missing directory exits $rc, want 1"
 
