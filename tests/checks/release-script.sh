@@ -74,12 +74,13 @@ others=$(git status --porcelain | cut -c4- | grep -vxE '\.claude-plugin/(plugin|
 [ "$(git diff HEAD --numstat -- .claude-plugin README.md | awk '{ n += $1 } END { print n }')" = 4 ] || fail "more than the four version lines changed"
 [ "$(git hash-object BACKLOG.md)" = "$backlog" ] || fail "release.sh wrote BACKLOG.md: the reconciliation is a person's"
 need_token "$t/out" 'BACKLOG.md: PENDING' "release.sh does not say that BACKLOG.md is pending"
+human=$(LC_ALL=C date '+%B %-d, %Y')
+need_token "$t/out" "'**Reconciled** on $human against" "release.sh does not give the date as backlog-freshness.sh reads it"
 [ "$(git rev-parse HEAD)" = "$head" ] || fail "release.sh committed"
 [ -z "$(git tag)" ] || fail "release.sh tagged"
 
 # Two releases on one day: the first one's reconciliation has today's date and passes the
 # freshness gate, and it is still not a reconciliation against this release.
-human=$(LC_ALL=C date '+%B %-d, %Y')
 recon() { awk -v l="**Reconciled** on $human against \`main\` at v$1. Checked." '/^\*\*Reconciled\*\* on /{print l; skip=1; next} skip && NF {next} {skip=0; print}' BACKLOG.md > "$t/f"; cat "$t/f" > BACKLOG.md; }
 again() { git reset -q --hard "$head"; recon "$1"; git commit -qam recon; bash "$tool" 9.10.0 > "$t/out" 2>&1 || { cat "$t/out"; fail "release.sh failed after a reconciliation"; }; }
 again 9.9.0;  need_token "$t/out" 'BACKLOG.md: PENDING' "a reconciliation against the release before counts for this one"

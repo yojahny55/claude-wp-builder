@@ -93,8 +93,10 @@ echo "Left to do, in this order:"
 if bash tests/checks/backlog-freshness.sh >/dev/null 2>&1 && [ "$(grep -cF "v$ver" <<< "$recon" || true)" -gt 0 ]; then
   echo "  1. BACKLOG.md: already reconciled against v$ver."
 else
-  echo "  1. BACKLOG.md: PENDING. Check it against this release, then set the '**Reconciled** on'"
-  echo "     paragraph to $date and v$ver. This script does not write it."
+  # The gate reads "Month D, YYYY" there, not an ISO date. BSD date has no -d.
+  human=$(LC_ALL=C date -d "$date" '+%B %-d, %Y' 2>/dev/null || LC_ALL=C date -j -f %Y-%m-%d "$date" '+%B %e, %Y' | tr -s ' ')
+  echo "  1. BACKLOG.md: PENDING. Check it against this release, then start its paragraph with"
+  echo "     '**Reconciled** on $human against \`main\` at v$ver.' This script does not write it."
 fi
 cat <<EOF
   2. Read the merged PRs since v$cur and add to CHANGELOG.md any that landed with no fragment.
