@@ -38,6 +38,7 @@ import './lib/stdio-blocking.mjs';
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { blankCss } from './lib/css-rules.mjs';
 
 const HELP = `usage: family-lint.mjs <path>... [--json] [--help]
 
@@ -87,14 +88,6 @@ export function lineIndex(text) {
     while (lo < hi) { const mid = (lo + hi) >> 1; if (nl[mid] < idx) lo = mid + 1; else hi = mid; }
     return lo + 1;
   };
-}
-
-// Comments blanked (newlines kept, so offsets and line numbers survive) and braces or
-// semicolons inside strings neutralised, so the brace walk below cannot be misled.
-function blankCss(text) {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (m) => m.replace(/[{};]/g, ' '));
 }
 
 /** [{ selector, decls: [{ prop, value, idx }] }] for every rule, at-rule bodies included. */

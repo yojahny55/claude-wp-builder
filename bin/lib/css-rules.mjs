@@ -3,7 +3,8 @@
  *
  * Not a full parser: it reads what the lints need, every style rule with its selector
  * resolved through nesting, the text of its own declarations, the at-rules around it and
- * the line it starts on. Used by css-contour-lint.mjs and css-leak-check.mjs.
+ * the line it starts on. Used by css-contour-lint.mjs and css-leak-check.mjs; family-lint.mjs
+ * and editor-palette.mjs take only blankCss().
  */
 
 // ── CSS: a brace-depth walk over every rule ─────────────────────────────────
