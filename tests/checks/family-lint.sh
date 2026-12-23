@@ -126,6 +126,21 @@ printf '<style>.a{color:#ff0000}.b{color:oklch(0.63 0.257 29.2)}.c{color:#0000ff
 run "$tmp/ok1"
 has '2 saturated hues: ' 'pure red and blue in hex, oklch and lab must be two hues, not four: hues are compared on one wheel'
 
+# A glob inside a string opens no comment, and a quote inside a comment opens no string: the
+# rules after either one are still read.
+mkdir -p "$tmp/glob"
+cat > "$tmp/glob/site.css" <<'CSS'
+@source "../inc/*.php";
+.glass { backdrop-filter: blur(4px); }
+/* it's a comment { */
+.after { border: 1px solid #ddd; border-radius: 20px; }
+/* .gone { backdrop-filter: blur(9px); } */
+CSS
+run "$tmp/glob"
+has '^glass .*site\.css:2' 'a glob in a string must not hide the rule after it'
+has '^rounded-card .*site\.css:4' 'a quote in a comment must not hide the rule after it'
+has '^2 findings in 1 file\.' 'a commented rule must stay unread'
+
 # A report larger than a pipe buffer (64 KiB) must arrive whole.
 mkdir -p "$tmp/big"
 awk 'BEGIN { printf "<style>"; for (i = 0; i < 4000; i++) printf ".c%d{border:1px solid #ddd;border-radius:20px}", i; print "</style>" }' > "$tmp/big/index.html"
