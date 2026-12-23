@@ -117,13 +117,25 @@ const initMobileMenu = () => {
   // the page flow only pushes the content down, everything stays visible, and it traps
   // nothing. The button is part of the round because it is what closes the menu.
   const focusable = 'a[href], button, input, select, textarea, summary, [tabindex]';
-  // Not offsetParent: it is null on a visible element with position: fixed.
+  // Not offsetParent: it is null on a visible element with position: fixed. The content of a
+  // closed <details> has a box and is `visible`, and still takes no focus.
   const canFocus = (el) =>
     el.tabIndex >= 0 &&
     !el.matches(':disabled') &&
-    !el.closest('[inert]') &&
+    !el.closest('[inert], details:not([open]) > :not(summary:first-of-type)') &&
     el.getClientRects().length > 0 &&
     getComputedStyle(el).visibility === 'visible';
+
+  // The menu is a layer by itself or because its header or drawer is one. The search stops at
+  // a box that also holds the page content: that one is a page wrapper, not a layer over it.
+  const coversPage = () => {
+    for (let el = mobileMenu; el && el !== document.body && !el.querySelector('main'); el = el.parentElement) {
+      if (['fixed', 'absolute'].includes(getComputedStyle(el).position)) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Tab' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
@@ -132,7 +144,7 @@ const initMobileMenu = () => {
     if (menuToggle.getAttribute('aria-expanded') !== 'true' || !canFocus(menuToggle)) {
       return; // closed, or left open while the window grew to the desktop bar
     }
-    if (!['fixed', 'absolute'].includes(getComputedStyle(mobileMenu).position)) {
+    if (!coversPage()) {
       return;
     }
     // Read on every Tab: a submenu can open or close while the menu stays open.

@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../.."
 
 js=starter-theme/__tailwind__/assets/js/src/index.js
 need_token "$js" "event.key !== 'Tab'" "$js does not handle Tab in the open mobile menu"
-need_token "$js" "['fixed', 'absolute']" "$js traps the focus without asking whether the menu covers the page"
+need_token "$js" "coversPage()" "$js traps the focus without asking whether the menu covers the page"
 
 no_browser() {
   [ "${CHECKS_REQUIRE_BROWSER:-0}" = 1 ] && fail "CHECKS_REQUIRE_BROWSER=1 and $1"
@@ -86,6 +86,32 @@ for (const position of ['fixed', 'absolute']) {
   await page.evaluate(() => { document.getElementById('toggle').style.display = 'none'; document.getElementById('two').focus(); });
   eq(`${position}, the button is gone`, await walk([T]), 'between');
 }
+// The browser reports a box and `visible` for what a closed <details> hides.
+await open('position:fixed;top:30px');
+await page.evaluate(() => { document.querySelector('.mobile-menu').insertAdjacentHTML('beforeend', '<details><summary id="more">more</summary><a id="folded" href="#f">folded</a></details>'); });
+eq('a closed submenu, Tab', await walk([T, T, T, T]), 'one two more toggle');
+eq('a closed submenu, Shift+Tab', await walk([S]), 'more');
+await page.evaluate(() => { document.querySelector('details').open = true; });
+eq('an open submenu', await walk([T, T]), 'folded toggle');
+
+// wrap: put the menu and its button inside a box, with <main> inside it or beside it.
+const wrap = (style, holdsMain) => page.evaluate(([css, inside]) => {
+  const box = document.createElement('div');
+  box.style.cssText = css;
+  document.body.prepend(box);
+  box.append(document.querySelector('.mobile-menu'), document.getElementById('toggle'));
+  const main = document.createElement('main');
+  main.append(document.getElementById('covered'));
+  (inside ? box : document.body).append(main);
+  document.getElementById('toggle').focus();
+}, [style, holdsMain]);
+await open('position:static');
+await wrap('position:fixed;top:0', false);
+eq('in the flow of a fixed header', await walk([T, T, T]), 'one two toggle');
+await open('position:static');
+await wrap('position:fixed;top:0;height:100%', true);
+eq('in the flow of a fixed page wrapper', await walk([T]), 'covered');
+
 await open('position:static');
 eq('in the page flow', await walk([T]), 'after');
 await page.focus('#two');
