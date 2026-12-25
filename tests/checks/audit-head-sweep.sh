@@ -10,7 +10,7 @@ cd "$(dirname "$0")/../.." || exit 1
 
 tool=bin/head-sweep.mjs seo=agents/wp-audit-seo.md
 [ -f "$tool" ] || fail "$tool missing"
-for code in SEO-023 SEO-035 SEO-036 SEO-037 SEO-070 SEO-071 SEO-072; do
+for code in SEO-023 SEO-035 SEO-036 SEO-037 SEO-070 SEO-071 SEO-072 SEO-073; do
   grep -qE "^\| $code \|.*bin/head-sweep\.mjs" "$seo" || fail "$seo: $code is not measured by $tool"
 done
 ! grep -qE '^\| SEO-03[567] \|.*postmeta' "$seo" || fail "$seo reads title or description length from the database again"
@@ -42,6 +42,29 @@ const pages = {
   '/dup/1/': page('es', 'Repetido', D(107), '<h1>R1</h1>'),
   '/dup/2/': page('es', 'Repetido', D(108), '<h1>R2</h1>'),
 };
+// The breadcrumb. `crumbs` are links above the page, `ld` the paths of its BreadcrumbList.
+const trail = (h1, crumbs, { ld, lang = 'es', wrap = 'nav class="site-breadcrumb"' } = {}) => page(lang, h1, D(90),
+  `<div class="page has-breadcrumbs"><a href="/other/">Menu</a><${wrap}><div><a href="/">Home</a></div>${crumbs.map((c) => `<a href='${c}'>c</a>`).join('')}</${wrap.split(' ')[0]}><a href="/lots/port/">Next</a></div>${
+    ld ? `<script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': 'BreadcrumbList', itemListElement: ld.map((item, i) => ({ position: i + 1, item })).reverse() }] })}</script>` : ''}<h1>${h1}</h1>`);
+const trails = {
+  '/lots/': trail('Lots', []), '/lots/beer/': trail('Beer', ['/lots/']), '/lots/port/': trail('Port', ['/lots/']), '/blog/': trail('Blog', []),
+  '/lots/beer/off/': trail('Off', ['/lots/', '/lots/port/', '/lots/beer/off/']),                       // the URL is in beer, the trail in port
+  '/en/lots/beer/': trail('Beer en', [], { lang: 'en-US' }),
+  '/en/lots/beer/off/': trail('Off en', ['/en/lots/port/'], { lang: 'en-US', wrap: 'ol aria-label="Breadcrumb"' }),
+  '/lots/beer/ok/': trail('Ok', ['/lots/', '/lots/beer/', '/lots/beer/ok/'], { ld: ['/', '/lots/beer/', '/lots/beer/ok/'] }),
+  '/lots/beer/short/': trail('Short', ['/lots/']),                                                     // a shorter trail of the same branch
+  '/blog/post/': trail('Post', ['/blog/category/news/'], { ld: ['/', '/blog/'] }),                     // a longer one
+  '/blog/other/': trail('Other', ['/category/news/']),                                                 // terms with a base of their own
+  '/shop/item/oak/': trail('Oak', ['/shop/chairs/']),                                                  // /shop/item/ is not a page
+  '/en/shop/': trail('Shop en', [], { lang: 'en' }), '/en/shop/pine/': trail('Pine', ['/en/port/'], { lang: 'en' }), // only the language in common
+  '/pt/shop/pine/': trail('Pinho', ['/pt/port/'], { lang: 'en' }), '/pt/shop/': trail('Loja', [], { lang: 'en' }),    // a slug that is not the lang
+  '/schema/off/': trail('Schema off', ['/tables/'], { ld: ['/', '/catalog/', '/schema/off/'] }),
+  '/schema/home/': trail('Schema home', ['/tables/'], { ld: ['/', '/schema/home/'] }),
+  '/none/': page('es', 'None', D(91), '<h1>None</h1><div class="page has-breadcrumbs"><a href="/lots/port/">Next</a></div>'),
+};
+// The same site in a folder: /site/ is the home, so it is not a branch two URLs share.
+Object.assign(trails, { '/site/blog/': trail('Site blog', []), '/site/blog/post/': trail('Site post', ['/site/category/news/']),
+  '/site/lots/beer/': trail('Site beer', []), '/site/lots/beer/off/': trail('Site off', ['/site/lots/port/']) });
 const srv = http.createServer((req, res) => {
   const base = `http://${req.headers.host}`;
   if (/^localhost/.test(req.headers.host)) other++;
@@ -55,11 +78,13 @@ const srv = http.createServer((req, res) => {
     case '/page-sitemap.xml': return done(200, set(keys.slice(0, 7).map((k) => base + k)));
     case '/type-sitemap.xml': return done(200, set(keys.slice(7).map((k) => base + k)));
     case '/partial.xml': return done(200, set([`${base}/`, `${base}/gone/`, `${base}/moved/`, `http://localhost:${srv.address().port}/x/`]));
+    case '/trails.xml': return done(200, set(Object.keys(trails).filter((k) => !k.startsWith('/site/')).map((k) => base + k)));
+    case '/site/sitemap.xml': return done(200, set(Object.keys(trails).filter((k) => k.startsWith('/site/')).map((k) => base + k)));
     case '/clean.xml': return done(200, set([`${base}/`, `${base}/en/`]));
     case '/block.xml': return done(200, set([`${base}/limited/`, `${base}/`]));
     case '/moved/': return done(301, '', { location: '/' });
     case '/limited/': return done(429, '');
-    default: return pages[req.url] ? done(200, pages[req.url]) : done(404, 'no');
+    default: { const body = pages[req.url] ?? trails[req.url]; return body ? done(200, body) : done(404, 'no'); }
   }
 });
 srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));
@@ -84,9 +109,28 @@ holds 'at("SEO-037")==="/short/"' "SEO-037 is wrong"
 holds 'at("SEO-070")==="/dup/1/ /dup/2/"' "SEO-070 must compare inside one language only"
 holds 'at("SEO-071")==="/notitle/ /project/"' "SEO-071 must report the default archive title, and an SVG title is not the page's"
 holds 'at("SEO-072")==="/job/a/ /job/b/ /noh1/ /twoh1/"' "SEO-072 must report a missing, repeated and shared H1"
-holds 'd.measurements.length===7&&d.measurements.every((m)=>m.population==="sitemap"&&m.total===14&&m.measured===14&&m.failing===d.findings.filter((f)=>f.check===m.check).length)' "measurements do not match the findings"
+holds 'd.measurements.length===8&&d.measurements.every((m)=>m.population==="sitemap"&&m.total===14&&m.measured===14&&m.failing===d.findings.filter((f)=>f.check===m.check).length)' "measurements do not match the findings"
 peak=$(node -e 'fetch(process.argv[1]).then((r)=>r.json()).then((s)=>console.log(s.peak))' "$site/__stats")
 [ "$peak" -le 4 ] || fail "$peak requests in flight; the cap is 4"
+
+# --- the breadcrumb against the URL and the schema ---------------------------------------
+# A product filed under two terms had its URL under one and its trail under the other, and the
+# audit passed the page because a trail and a BreadcrumbList were present.
+sweep --sitemap /trails.xml
+holds 'at("SEO-073")==="/en/lots/beer/off/ /lots/beer/off/ /schema/off/"' "SEO-073 must report a trail that leaves the branch of its URL or of its schema, and nothing else"
+holds 'd.findings.filter((f)=>f.check==="SEO-073").map((f)=>f.severity).sort().join()==="INFO,WARNING,WARNING"' "a wrong branch is WARNING, a schema that differs is INFO"
+holds 'd.findings.every((f)=>f.ownership===(f.check==="SEO-073"?"code":"content"))' "a breadcrumb is fixed in code, a text by its author"
+holds 'd.pages.find((p)=>p.resource==="page:/none/").crumb_parent===null' "a wrapper class was read as a trail"
+
+sweep --sitemap /site/sitemap.xml
+holds 'at("SEO-073")==="/site/lots/beer/off/"' "the folder WordPress is installed in was compared as a branch"
+
+# A trail that agrees today can still disagree tomorrow: the code half is SEO-074.
+grep -qE '^\| SEO-074 \|.*(permalink|URL)' "$seo" || fail "$seo has no SEO-074 row"
+for words in 'get_the_terms' 'two terms' 'INFO while no'; do
+  grep -Fq "$words" <<< "$(grep -F 'SEO-074' "$seo")" || fail "$seo: SEO-074 does not say '$words'"
+done
+grep -Fq 'prefix_main_term' skills/wp-audit-seo-standards/references/breadcrumbs.md || fail "the breadcrumb recipe lost the shared term function"
 
 # --- what was not read is listed, never counted as clean --------------------------------
 sweep --sitemap /partial.xml

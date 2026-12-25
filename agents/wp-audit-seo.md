@@ -88,6 +88,7 @@ Scan theme template files using Grep and Glob. No WP-CLI needed.
 | SEO-055 | Local business without `LocalBusiness` schema | Applicability gate passes (see skill) but no `LocalBusiness` node or subtype appears in the theme's JSON-LD and Rank Math's `rich-snippet` module does not emit one | WARNING | Yes |
 | SEO-056 | No click-to-call or map embed | Grep templates for a `tel:` href and for a map embed. A missing `tel:` link is WARNING on every business type; a missing map is INFO, and brick-and-mortar or hybrid only — a service-area business has no location to pin | WARNING | No |
 | SEO-061 | Location or service page without local intent | For each location or service template, the `<h1>` and the title source carry neither a city nor the service term — a generic heading on a page whose whole purpose is local intent | WARNING | No |
+| SEO-074 | Breadcrumb and permalink choose the term separately | Grep templates and `inc/` for a breadcrumb that takes the first item of `get_the_terms`, `wp_get_post_terms` or `get_the_category` (`[0]`, `reset(`, `current(`, `array_shift(`), and compare it with what puts the term in the URL. An item filed under two terms then shows one branch in the URL and another in the trail. See Procedure | WARNING; INFO while no published item has two terms | No |
 
 ### Procedure
 
@@ -97,6 +98,27 @@ Scan theme template files using Grep and Glob. No WP-CLI needed.
 4. For SEO-003 (multiple H1), count `<h1` occurrences per template — flag if > 1.
 5. For SEO-004 (skipped headings), extract all heading tags per template and verify sequential order.
 6. For SEO-005 (semantic HTML), check that at least `<main>` and one of `<nav>`, `<article>`, `<section>` exist across templates.
+7. For SEO-074, read both sides before reporting. The permalink side is a `post_type_link`,
+   `post_link_category` or `wc_product_post_type_link_product_cat` filter, or WordPress and
+   WooCommerce themselves when the structure holds `%category%` or `%product_cat%`; the SEO
+   plugin's primary term changes it too. It is not a finding when the URL holds no term, or when
+   both sides call one function. `get_the_terms()` sorts by name, so the first item is the
+   alphabetical one, not the primary or the deepest.
+   With Tier 2, count the published items that have two terms. The defect is there with zero of
+   them, and it appears the day an editor ticks a second box, so report it as INFO then:
+
+   ```bash
+   $WP eval "
+   foreach (get_taxonomies(array('hierarchical' => true, 'public' => true)) as \$tax) {
+       \$n = count(\$GLOBALS['wpdb']->get_col(\$GLOBALS['wpdb']->prepare(
+           \"SELECT r.object_id FROM {\$GLOBALS['wpdb']->term_relationships} r
+            JOIN {\$GLOBALS['wpdb']->term_taxonomy} t ON t.term_taxonomy_id = r.term_taxonomy_id
+            JOIN {\$GLOBALS['wpdb']->posts} p ON p.ID = r.object_id AND p.post_status = 'publish'
+            WHERE t.taxonomy = %s GROUP BY r.object_id HAVING COUNT(*) > 1\", \$tax)));
+       echo \$tax . ': ' . \$n . PHP_EOL;
+   }
+   "
+   ```
 
 ## Step 2: Tier 2 — WP-CLI Runtime Checks
 
@@ -150,6 +172,7 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-070 | Title or description shared by two URLs | `bin/head-sweep.mjs`, see *Procedure — head sweep*: compared among URLs of one language | WARNING |
 | SEO-071 | No title, or the SEO plugin's default archive title | `bin/head-sweep.mjs`, see *Procedure — head sweep*: a title such as "Projects Archive - Site", which nobody wrote and which stays in English on every language | WARNING |
 | SEO-072 | H1 missing, repeated in the page, or shared with another URL | `bin/head-sweep.mjs`, see *Procedure — head sweep*: a template whose H1 is a fixed phrase ("Apply now") gives every page of that type the same one. SEO-003 reads the templates; this reads the pages | WARNING |
+| SEO-073 | Breadcrumb disagrees with the URL, or with the page's `BreadcrumbList` | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the crumb above the page is in another branch than the URL, or the schema goes up to another page | WARNING; INFO for the schema half |
 
 ### Procedure
 
@@ -307,9 +330,9 @@ echo wp_json_encode(\$out);
    a crawler after it stopped lying to a person. Needs the production host; `UNMEASURED`
    ("needs the public URL") without one.
 
-### Procedure — head sweep (SEO-023, SEO-035 to SEO-037, SEO-070 to SEO-072)
+### Procedure — head sweep (SEO-023, SEO-035 to SEO-037, SEO-070 to SEO-073)
 
-These seven read the served page of **every** sitemap URL. The database answers them wrong: the
+These eight read the served page of **every** sitemap URL. The database answers them wrong: the
 SEO plugin fills an empty description from the excerpt, appends the site name to the title, and
 prints a default title for an archive, and none of that is stored; a query over posts and pages
 also skips custom post types and archives.
@@ -334,6 +357,10 @@ reduce the findings to one line: there is one per URL, they fold into one in the
 sample of them to report the rest as fixed.
 
 `missed` pages are not passes. When `measured` is below `total`, say so and give the reasons.
+
+SEO-073 sees only what the pages show today. It says nothing about a page whose trail it did not
+recognise (`crumb_parent` is `null` in `pages`), and it cannot tell that the URL and the trail
+agree on the wrong term. A clean SEO-073 does not close SEO-074, which reads the code.
 
 ### Procedure — content and link checks
 
@@ -528,6 +555,11 @@ Apply fixes directly using `Edit` for issues marked `auto_fixable: true`:
 `tel:` link or a map embed, and SEO-061 rewrites a heading. Report them with the proposed
 markup and let the user decide — a new element inherits browser default styles and can
 override the utility classes already on the page.
+
+**SEO-073 and SEO-074 are never auto-applied.** Fix the trail, not the URL: changing which term
+the permalink takes moves published pages and needs a 301 for each. The fix is one function that
+chooses the term, called by the permalink filter and by the breadcrumb
+(`skills/wp-audit-seo-standards/references/breadcrumbs.md`).
 
 **SEO-069 is never auto-applied either, and for a different reason: there is no theme code to
 edit.** The schema is generated correctly from whatever price WooCommerce/Rank Math read at

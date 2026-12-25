@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * head-sweep.mjs: title, meta description and H1 of every URL in the sitemap, as served.
+ * head-sweep.mjs: title, meta description, H1 and breadcrumb of every URL in the sitemap, as served.
  *
  * The SEO audit used to read these from the database, for posts and pages only. Measured on a
  * real bilingual site of 122 URLs: 18 descriptions over the limit came from the excerpt, which
@@ -16,7 +16,10 @@
  *   - --delay-ms, --stop-on-block and --budget work as in link-sweep.mjs: the first two run
  *     one worker, for a production host behind a WAF;
  *   - redirects of a page are not followed: a sitemap URL that redirects is `missed`;
- *   - titles and descriptions are counted in characters after decoding entities.
+ *   - titles and descriptions are counted in characters after decoding entities;
+ *   - the breadcrumb is compared with the page's own URL and with its BreadcrumbList (SEO-073). A
+ *     trail in another URL space (`/category/news/` over `/blog/post/`) is not a disagreement: only
+ *     one that leaves the branch the URL is in, when the URL's own parent is a page of the site.
  *
  * Output: JSON on stdout, `{ summary, measurements, checks_executed, findings, pages }`.
  * `measurements`, `checks_executed` and `findings` follow the report contract in
@@ -126,6 +129,58 @@ function attrs(tag) {
 // The end of a start tag is the first `>` outside quotes: a description may contain one.
 const startTags = (html, name) => [...html.matchAll(new RegExp(`<${name}\\b((?:"[^"]*"|'[^']*'|[^"'>])*)>`, 'gi'))];
 
+// The path of a link without its trailing slash, or null when it leaves the site or the page.
+function sitePath(o, href, base) {
+  if (!href || href.startsWith('#')) return null;
+  try { const u = new URL(decode(href).trim(), base); return sameHost(o, u) ? u.pathname.replace(/\/+$/, '') : null; } catch { return null; }
+}
+
+// A class or id word that names a trail. `has-breadcrumbs` and `breadcrumb-area` name a wrapper.
+const TRAIL = /^(?!(?:has|with|no)[-_])(?:.*[-_])?(?:breadcrumbs?|crumbs|migas|ariane|brotkrumen)$/i;
+// The links of the visible trail, in order. Null when the page shows none.
+function visibleTrail(o, body, url) {
+  for (const m of body.matchAll(/<(nav|ol|ul|div|p|section)\b((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi)) {
+    const a = attrs(m[2]);
+    if (!/^(?:breadcrumbs?|migas de pan)$/i.test((a['aria-label'] || '').trim())
+      && !`${a.class || ''} ${a.id || ''}`.split(/\s+/).some((word) => TRAIL.test(word))) continue;
+    // The element ends where its own tag name balances.
+    const tags = new RegExp(`<(/?)${m[1]}\\b(?:"[^"]*"|'[^']*'|[^"'>])*>`, 'gi');
+    tags.lastIndex = m.index;
+    let depth = 0;
+    let end = body.length;
+    for (let t; (t = tags.exec(body));) {
+      depth += t[1] ? -1 : 1;
+      if (depth === 0) { end = t.index; break; }
+    }
+    const inner = body.slice(m.index, end);
+    if (/<(?:main|article|footer)\b/i.test(inner)) continue;
+    const links = startTags(inner, 'a').map((l) => sitePath(o, attrs(l[1]).href, url)).filter((p) => p !== null);
+    if (links.length) return links;
+  }
+  return null;
+}
+
+// Every BreadcrumbList of the page's JSON-LD, as paths in `position` order.
+function schemaTrails(o, source, url) {
+  const trails = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (!node || typeof node !== 'object') return;
+    if ([].concat(node['@type']).includes('BreadcrumbList')) {
+      const items = [].concat(node.itemListElement ?? []).filter((i) => i && typeof i === 'object')
+        .sort((a, b) => Number(a.position) - Number(b.position));
+      trails.push(items.map(({ item }) => sitePath(o, typeof item === 'string' ? item : item?.['@id'] || item?.url, url)).filter((p) => p !== null));
+      return;
+    }
+    Object.values(node).forEach(walk);
+  };
+  for (const m of source.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b((?:"[^"]*"|'[^']*'|[^"'>])*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!/^application\/ld\+json/i.test(attrs(m[1]).type || '')) continue;
+    try { walk(JSON.parse(m[2])); } catch { /* invalid JSON-LD is another check's finding */ }
+  }
+  return trails;
+}
+
 function readPage(source) {
   const html = source.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, '');
   // An inline SVG in the body has a <title> too, so the document's is read from the head only.
@@ -145,6 +200,16 @@ function readPage(source) {
     description: descriptions.find(Boolean) || '',
     h1,
   };
+}
+
+// The crumb above the page, on screen and in the schema. The page's own crumb is not above it.
+function readTrail(o, source, url) {
+  const body = source.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, '');
+  const self = sitePath(o, url, url);
+  const parent = (trail) => trail.filter((p) => p !== self).at(-1);
+  const seen = visibleTrail(o, body, url);
+  return { crumb_parent: seen ? parent(seen) ?? null : null,
+    schema_parents: schemaTrails(o, source, url).map(parent).filter((p) => p !== undefined) };
 }
 
 // What an SEO plugin prints for a post type archive nobody wrote a title for.
@@ -260,7 +325,7 @@ async function main() {
       const url = work[index];
       const res = await fetchOne(url);
       if (res.body === undefined) missed.push({ resource: `page:${pathOf(url)}`, reason: res.reason });
-      else pages[index] = { url, resource: `page:${pathOf(url)}`, ...readPage(res.body) };
+      else pages[index] = { url, resource: `page:${pathOf(url)}`, ...readPage(res.body), ...readTrail(o, res.body, url) };
     }
   };
   await Promise.all(Array.from({ length: Math.min(o.concurrency, work.length) }, worker));
@@ -271,9 +336,9 @@ async function main() {
   }
 
   // --- the checks ------------------------------------------------------------------------
-  const found = new Map(['SEO-023', 'SEO-035', 'SEO-036', 'SEO-037', 'SEO-070', 'SEO-071', 'SEO-072'].map((id) => [id, []]));
-  const add = (check, severity, page, cause, message, fix) => found.get(check).push({
-    check, status: 'FAIL', severity, ownership: 'content', resource: page.resource, message, fix,
+  const found = new Map(['SEO-023', 'SEO-035', 'SEO-036', 'SEO-037', 'SEO-070', 'SEO-071', 'SEO-072', 'SEO-073'].map((id) => [id, []]));
+  const add = (check, severity, page, cause, message, fix, ownership = 'content') => found.get(check).push({
+    check, status: 'FAIL', severity, ownership, resource: page.resource, message, fix,
     evidence: `GET ${page.url}`, root_cause: cause, auto_fixable: false });
   // Two languages may share a product name; two URLs of one language may not.
   const groups = (pick) => {
@@ -302,6 +367,35 @@ async function main() {
   }
   for (const g of groups((p) => (p.h1.filter(Boolean).length === 1 ? p.h1.find(Boolean) : ''))) {
     for (const p of g) add('SEO-072', 'WARNING', p, `shared-h1:${g[0].resource}`, `Same H1 as ${g.length - 1} other URL(s), so it does not name this page: ${p.h1.find(Boolean)}`, 'Make the subject of the page the H1');
+  }
+
+  // --- the breadcrumb: the branch of the URL, and one trail for the reader and the engine ---
+  const known = new Set([...list.map((u) => sitePath(o, u, u)), ...read.map((p) => p.crumb_parent)]);
+  // The folder WordPress is installed in and a language (`/site/`, `/en/`, `/site/en/`) are homes, not
+  // branches. The language slug need not be the page's `lang`: Polylang takes any.
+  const homes = [o.siteUrl, ...(root ? [new URL('.', root.url)] : [])].map((u) => u.pathname.replace(/\/+$/, ''))
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+  const segments = (path, lang) => {
+    const home = homes.find((h) => path === h || path.startsWith(`${h}/`)) || '';
+    const s = path.slice(home.length).split('/').filter(Boolean);
+    return s.length && (/^[a-z]{2}(?:-[a-z]{2,4})?$/i.test(s[0]) || s[0].toLowerCase() === lang) ? s.slice(1) : s;
+  };
+  for (const p of read) {
+    if (p.crumb_parent === null) continue;
+    const path = sitePath(o, p.url, p.url);
+    const own = path.slice(0, path.lastIndexOf('/'));
+    const at = segments(path, p.lang);
+    const crumb = segments(p.crumb_parent, p.lang);
+    const ownParts = segments(own, p.lang);
+    // One path inside the other is a shorter or a longer trail of one branch, not another branch.
+    // A schema trail that only names the home says less than the page, not something else.
+    const sameBranch = (a, b) => a.length > 0 && b.length > 0 && a.slice(0, b.length).every((s, i) => s === b[i]);
+    if (crumb[0] === at[0] && ownParts.length && !sameBranch(crumb, ownParts) && known.has(own)) {
+      add('SEO-073', 'WARNING', p, 'breadcrumb-off-url', `The URL is under ${own}/ and the breadcrumb says ${p.crumb_parent}/`, 'Take the crumb from the function that builds the permalink', 'code');
+    }
+    if (p.schema_parents.length && !p.schema_parents.some((s) => !segments(s, p.lang).length || s === p.crumb_parent || sameBranch(crumb, segments(s, p.lang)))) {
+      add('SEO-073', 'INFO', p, 'breadcrumb-off-schema', `The breadcrumb on screen goes up to ${p.crumb_parent || ''}/ and the BreadcrumbList to ${p.schema_parents.map((s) => `${s}/`).join(', ')}`, 'Give the schema the trail the page shows', 'code');
+    }
   }
 
   const measurements = [];

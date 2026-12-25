@@ -42,7 +42,7 @@ load-bearing gates rather than helpers:
   `/wp-finalize` Check 4 and the practices audit.
 - `link-sweep.mjs` — the audits' link sweep, with the 4-in-flight cap, sampling, clone-origin
   and CDN-challenge rules built in. `--report-redirects` adds every redirect chain, flagged.
-- `head-sweep.mjs` — the SEO audit's title, description and H1 of every sitemap URL as served,
+- `head-sweep.mjs` — the SEO audit's title, description, H1 and breadcrumb of every sitemap URL as served,
   with the count each finding is later resolved against.
 - `canary.mjs` — post-deploy check behind `/wp-update` Step 8: snapshots a live site's key
   pages (status, console errors, failed same-site requests, landmarks) before a push and

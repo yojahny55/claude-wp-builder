@@ -66,7 +66,7 @@ did not run produces `unmeasured`, never `resolved` — otherwise running an aud
 Tier 2 would mark every Tier 2 finding fixed, and a report would show a site cleaning itself
 up by being audited with less access than before.
 
-**A count is resolved by a count.** SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-072
+**A count is resolved by a count.** SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-073
 are counts over a set. One closes only when this run's `measurements` row for it covers the same
 `population` with `measured` equal to `total`. "It ran", a sample, or a row over another set
 leaves the entry as it was, reported as not re-measured. One audit re-read 8 URLs and closed a

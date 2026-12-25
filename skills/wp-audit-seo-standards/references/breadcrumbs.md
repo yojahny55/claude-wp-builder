@@ -27,6 +27,36 @@ function prefix_breadcrumbs() {
 }
 ```
 
+### One function chooses the term
+
+When the URL holds a term (`/<taxonomy>/<term>/<item>/`), the breadcrumb must show that same
+term. `get_the_terms()` sorts by name, so `$terms[0]` is the alphabetical one: it matches the URL
+while each item has one term and stops matching the day an editor ticks a second one. Choose the
+term in one function and call it from the permalink filter and from the breadcrumb:
+
+```php
+// The SEO plugin's primary term; without one, the deepest.
+function prefix_main_term( int $post_id, string $taxonomy ): ?WP_Term {
+    $terms = get_the_terms( $post_id, $taxonomy );
+    if ( ! is_array( $terms ) || ! $terms ) return null;
+    $primary = (int) get_post_meta( $post_id, 'rank_math_primary_' . $taxonomy, true );
+    if ( ! $primary ) $primary = (int) get_post_meta( $post_id, '_yoast_wpseo_primary_' . $taxonomy, true );
+    $best  = null;
+    $depth = -1;
+    foreach ( $terms as $term ) {
+        if ( $term->term_id === $primary ) return $term;
+        $d = count( get_ancestors( $term->term_id, $taxonomy, 'taxonomy' ) );
+        if ( $d > $depth ) { $depth = $d; $best = $term; }
+    }
+    return $best;
+}
+```
+
+Where WordPress or WooCommerce builds the URL (`%category%`, `%product_cat%`), do not add a
+second rule: take the term from the permalink they return. Terms that say where an item is or how
+it is sold (a warehouse, a clearance) and not what it is should never win; leave them out before
+choosing.
+
 ### Breadcrumb CSS
 
 ```css
