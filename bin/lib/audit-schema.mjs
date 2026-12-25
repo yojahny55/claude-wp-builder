@@ -112,7 +112,7 @@ export function classifyUnmeasured(reason) {
 // ran" says nothing on its own. In one audit the image check was listed as executed with no
 // number and the finding, 109 of 214 images, was closed; 125 were missing. In another, 8 URLs
 // were re-read and a finding about 106 was closed; 30 were still missing.
-export const COUNTED_CHECKS = new Set(['SEO-023', 'SEO-031', 'SEO-035', 'SEO-036', 'SEO-037', 'SEO-070', 'SEO-071', 'SEO-072']);
+export const COUNTED_CHECKS = new Set(['SEO-023', 'SEO-031', 'SEO-035', 'SEO-036', 'SEO-037', 'SEO-070', 'SEO-071', 'SEO-072', 'SEO-073']);
 export const NO_COUNT_REASON = 'listed as executed without a count (no "measurements" row)';
 
 // One row of a report's `measurements`: { check, population, total, measured, failing, missed[] }.

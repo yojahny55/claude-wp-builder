@@ -605,7 +605,7 @@ Commands run these and read the exit code. Several are gates, not helpers.
 | `audit-runbook.mjs` | Renders `/wp-audit`'s replay record as an ordered production runbook: pre-deploy checks, code, wp-config, WP-CLI with a production `--url`, nginx and Apache server rules marked not applied, post-deploy, verification curls |
 | `audit-suite.sh` | Scaffolds and runs the Tier 3 browser suite (`/wp-audit --suite`) |
 | `prod-gate.sh` | Sends an audit's commands to a production host one at a time and paced, and stops them all at the first block; `--report` sums what was sent, refused and waited for, per host |
-| `head-sweep.mjs` | The SEO audit's head sweep — title, description, duplicates and H1 of every sitemap URL as served, at most 4 requests in flight |
+| `head-sweep.mjs` | The SEO audit's head sweep — title, description, duplicates, H1 and breadcrumb of every sitemap URL as served, at most 4 requests in flight |
 | `link-sweep.mjs` | The audits' link sweep — at most 4 requests in flight, sampling, clone-origin and CDN-challenge rules built in; `--report-redirects` lists every redirect chain and flags loops, `https` to `http` hops, temporary redirects and dead targets |
 | `canary.mjs` | `/wp-update` Step 8 and `/wp-deploy`: snapshots a live site's key pages before a push to staging or production and flags what broke after it |
 | `deploy.mjs` | `/wp-deploy`'s gate and record: refuses a push that carries what a clone changed to protect production, applies only the plan it checked |
