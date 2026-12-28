@@ -274,6 +274,13 @@ it by name.
   wrong. Reshape it; do not paste in a blank tile.
 - Pick one corner-radius scale and hold it across the page. Pill buttons on
   a square-card page is broken, not eclectic.
+- **No coloured left border** on notices, notes or cards. Carry the state with a
+  soft ground, a meaningful icon or the words. A blockquote, a column rule and the
+  current item of a table of contents are not this.
+- **A badge marks the exception.** When most items carry the same one it says
+  nothing; badge only the odd one out.
+- **A card with one destination is clickable as a whole**, through one real link
+  stretched over it. Never nest a control inside that link.
 
 ---
 
@@ -351,6 +358,16 @@ fast.
 Real copy, real names, real numbers or no numbers, in every state a
 component can be in: empty, loading, error, populated. A component whose
 empty state was never designed will be discovered in production, not review.
+
+- **Delete, critique, then delete again.** Drop the subtitle that repeats its heading
+  and the hint that says what is already visible. Legal, price and data-loss text
+  stays, and so do accessible names.
+- **Never open a modal over a modal.** Replace the content of the open one, or use a
+  page.
+- **Nothing moves while loading.** Reserve the space of images, fonts, embeds and late
+  messages.
+- **One skeleton per view**, shaped like what is coming. None when the content arrives
+  at once.
 
 ---
 

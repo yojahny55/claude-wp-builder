@@ -55,6 +55,15 @@ grep -Fq 'three at 390' "$r/taste.md" || fail "taste.md lost the 390px three-lin
 grep -Fq '25 words' "$r/taste.md" || fail "taste.md lost the hero subtext word limit"
 grep -Fq 'four text elements' "$r/taste.md" || fail "taste.md lost the hero text-element limit"
 
+# --- Seven small template tells. Each one passed the floor before it was named, and most
+#     sit in component markup, where a page-level rubric does not look.
+for tell in 'No coloured left border' 'A badge marks the exception' \
+            'A card with one destination is clickable as a whole' \
+            'Delete, critique, then delete again' 'Never open a modal over a modal' \
+            'Nothing moves while loading' 'One skeleton per view'; do
+  grep -Fq "$tell" "$r/taste.md" || fail "taste.md lost the template tell: $tell"
+done
+
 # --- The emotion axis. -------------------------------------------------------
 grep -Eqi 'one engineered peak' "$r/feel.md" || fail "feel.md does not require one engineered peak"
 grep -Fqi "it's the site where" "$r/feel.md" || fail "feel.md is missing the tell-someone sentence"
