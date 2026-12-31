@@ -241,6 +241,13 @@ if [ "$is_prod" -eq 1 ] && [ "${WP_AUDIT_GATE_HELD:-}" != "$gate_host" ]; then
   exec "$here/bin/prod-gate.sh" ${prod_flag[@]+"${prod_flag[@]}"} "$url" -- "$0" ${orig_args[@]+"${orig_args[@]}"}
 fi
 
+# A wrong path is this machine's mistake: say so before the first request and before anything is
+# scaffolded. It was read after the time-to-first-byte sample, up to a minute on a silent host.
+if [ -n "${WP_AUDIT_SUITE_NODE_MODULES:-}" ] && [ ! -d "$WP_AUDIT_SUITE_NODE_MODULES" ]; then
+  echo "audit-suite: WP_AUDIT_SUITE_NODE_MODULES=$WP_AUDIT_SUITE_NODE_MODULES is not a directory" >&2
+  exit 1
+fi
+
 # ---------------------------------------------------------------------------
 # Slow host
 # ---------------------------------------------------------------------------
@@ -559,12 +566,8 @@ if [ -z "${WP_AUDIT_SUITE_NODE_MODULES:-}" ] && [ -f "$template/package-lock.jso
   fi
 fi
 if [ -n "${WP_AUDIT_SUITE_NODE_MODULES:-}" ]; then
-  if [ ! -d "$WP_AUDIT_SUITE_NODE_MODULES" ]; then
-    echo "audit-suite: WP_AUDIT_SUITE_NODE_MODULES=$WP_AUDIT_SUITE_NODE_MODULES is not a directory" >&2
-    exit 1
-  fi
   # Absolute and physical. The link below resolves a relative target against $dir, not
-  # against the directory the check above ran in, so a relative value would pass the check
+  # against the directory the check before the sample ran in, so a relative value would pass the check
   # and leave a dangling link.
   modules="$(cd "$WP_AUDIT_SUITE_NODE_MODULES" && pwd -P)"
   echo "audit-suite: using the packages in $modules ($modules_from); npm ci is not run"
