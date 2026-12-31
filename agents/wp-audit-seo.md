@@ -193,6 +193,9 @@ not carry the gates and traps that keep the check from reporting a false finding
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-seo-standards/references/seo-procedures-local-business.md` | SEO-055 to SEO-063 | The applicability gate, the business type, and the limitations list the report must end with |
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-seo-standards/references/seo-procedures-commerce.md` | SEO-064 to SEO-068, when `site.commerce` is not `none` | The commerce gate, the production-host rule, and the five store checks |
 
+When `site.commerce` is `none`, do not open the commerce file: report SEO-064 to SEO-068 as
+`N/A ("no WooCommerce")`, out of the denominator, and never re-detect WooCommerce yourself.
+
 ### Procedure — head sweep (SEO-023, SEO-035 to SEO-037, SEO-070 to SEO-073)
 
 These eight read the served page of **every** sitemap URL. The database answers them wrong: the
