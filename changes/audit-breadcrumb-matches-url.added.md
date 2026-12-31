@@ -4,6 +4,4 @@
   `get_the_terms()[0]`, the alphabetical one: an item filed under two terms would show one branch in
   the address and another on the page. No item had two terms on the day of the audit, so no page
   showed it. SEO-073 measures the served pages in `bin/head-sweep.mjs`; SEO-074 reads the code and
-  reports the two separate rules before the first item shows them. Where the terms sit
-  at the root of the site and the two paths share no first segment, SEO-073 is INFO, and only
-  between branches that other pages confirm.
+  reports the two separate rules before the first item shows them.
