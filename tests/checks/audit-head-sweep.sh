@@ -58,6 +58,12 @@ const trails = {
   '/shop/item/oak/': trail('Oak', ['/shop/chairs/']),                                                  // /shop/item/ is not a page
   '/en/shop/': trail('Shop en', [], { lang: 'en' }), '/en/shop/pine/': trail('Pine', ['/en/port/'], { lang: 'en' }), // only the language in common
   '/pt/shop/pine/': trail('Pinho', ['/pt/port/'], { lang: 'en' }), '/pt/shop/': trail('Loja', [], { lang: 'en' }),    // a slug that is not the lang
+  // Terms at the root: beer and port each have a page whose URL and trail agree, so `off` is between two branches.
+  '/beer/': trail('Root beer', []), '/port/': trail('Root port', []), '/beer/ok/': trail('Root beer ok', ['/beer/']),
+  '/port/ok/': trail('Root port ok', ['/port/']), '/beer/off/': trail('Root off', ['/port/']),
+  // /news/ is such a branch and /blog/ is not: a post under its category is two bases, not a wrong branch.
+  '/news/': trail('News', []), '/news/local/': trail('Local', ['/news/']), '/blog/third/': trail('Third', ['/news/']),
+  '/news/oak/': trail('Oak news', ['/chairs/']),                                                       // nothing confirms /chairs/
   '/schema/off/': trail('Schema off', ['/tables/'], { ld: ['/', '/catalog/', '/schema/off/'] }),
   '/schema/home/': trail('Schema home', ['/tables/'], { ld: ['/', '/schema/home/'] }),
   '/none/': page('es', 'None', D(91), '<h1>None</h1><div class="page has-breadcrumbs"><a href="/lots/port/">Next</a></div>'),
@@ -117,8 +123,8 @@ peak=$(node -e 'fetch(process.argv[1]).then((r)=>r.json()).then((s)=>console.log
 # A product filed under two terms had its URL under one and its trail under the other, and the
 # audit passed the page because a trail and a BreadcrumbList were present.
 sweep --sitemap /trails.xml
-holds 'at("SEO-073")==="/en/lots/beer/off/ /lots/beer/off/ /schema/off/"' "SEO-073 must report a trail that leaves the branch of its URL or of its schema, and nothing else"
-holds 'd.findings.filter((f)=>f.check==="SEO-073").map((f)=>f.severity).sort().join()==="INFO,WARNING,WARNING"' "a wrong branch is WARNING, a schema that differs is INFO"
+holds 'at("SEO-073")==="/beer/off/ /en/lots/beer/off/ /lots/beer/off/ /schema/off/"' "SEO-073 must report a trail that leaves the branch of its URL or of its schema, and nothing else"
+holds 'd.findings.filter((f)=>f.check==="SEO-073").map((f)=>f.severity).sort().join()==="INFO,INFO,WARNING,WARNING"' "a wrong branch is WARNING; a schema that differs, or two paths with no first segment in common, is INFO"
 holds 'd.findings.every((f)=>f.ownership===(f.check==="SEO-073"?"code":"content"))' "a breadcrumb is fixed in code, a text by its author"
 holds 'd.pages.find((p)=>p.resource==="page:/none/").crumb_parent===null' "a wrapper class was read as a trail"
 
