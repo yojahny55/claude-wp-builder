@@ -360,7 +360,11 @@ sample of them to report the rest as fixed.
 
 SEO-073 sees only what the pages show today. It says nothing about a page whose trail it did not
 recognise (`crumb_parent` is `null` in `pages`), and it cannot tell that the URL and the trail
-agree on the wrong term. A clean SEO-073 does not close SEO-074, which reads the code.
+agree on the wrong term. It also stays silent when the two paths differ from the first segment on:
+`/beer/item/` under a `/port/` crumb is a wrong branch, but `/blog/post/` under a `/news/` crumb is
+two bases, and the addresses alone do not tell them apart. On a site whose permalinks start with the
+term, compare `crumb_parent` with the URL in `pages` by hand. A clean SEO-073 does not close SEO-074,
+which reads the code.
 
 ### Procedure — content and link checks
 
