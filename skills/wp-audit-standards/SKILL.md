@@ -153,7 +153,7 @@ One finding of each status:
 
 ### Counted checks
 
-SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-072 are counts over a set of pages or
+SEO-023, SEO-031, SEO-035 to SEO-037 and SEO-070 to SEO-073 are counts over a set of pages or
 images, so listing one in `checks_executed` says nothing. The report carries a row for each, with
 zero failures too:
 
