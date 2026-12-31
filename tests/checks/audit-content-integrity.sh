@@ -17,7 +17,8 @@ cd "$(dirname "$0")/../.."
 fail() { echo "FAIL: $1"; exit 1; }
 
 PRA=agents/wp-audit-practices.md
-SEO=agents/wp-audit-seo.md
+# agent-text.sh: the agent plus the procedures it reads on demand.
+SEO=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
 . tests/checks/lib/expand-command.sh; expand_command commands/wp-audit.md
 CMD=$EXPANDED
 SKILL=skills/wp-cli-patterns/SKILL.md

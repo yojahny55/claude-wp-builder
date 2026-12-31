@@ -22,7 +22,8 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 cd "$(dirname "$0")/../.." || fail "cannot cd to the repository root"
 
-AGENT="agents/wp-audit-seo.md"
+# agent-text.sh: the agent plus the procedures it reads on demand.
+AGENT=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
 # §18 lives in its own reference file; SKILL.md keeps a pointer to it, asserted below.
 SKILL="skills/wp-audit-seo-standards/references/woocommerce-seo.md"
 SKILL_MD="skills/wp-audit-seo-standards/SKILL.md"
