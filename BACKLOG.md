@@ -13,12 +13,11 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on January 1, 2027 against `main` at v1.50.0. Every open and partial
-item was checked against what 1.50.0 shipped. None changes state: the release adds audit
-checks (A11Y-075 measures one focus indicator per form field, SEO-073 and SEO-074 compare
-the breadcrumb with the URL and the schema) and seven tells to the craft taste floor, moves
-the SEO auditor's long procedures to references, and fixes one error that came late. No
-change opens or closes an item. Still partial: the craft-family item, which waits for the
+**Reconciled** on January 1, 2027 against `main` at v1.50.1. Every open and partial
+item was checked against what 1.50.1 shipped. None changes state: the release only fixes,
+all in the SEO audit (checks that reported defects the site does not have, and the Rank
+Math configurator, which wrote archive options that do not exist), and no fix opens or
+closes an item. Still partial: the craft-family item, which waits for the
 next real craft demo. No item is open. The full pass against the command,
 agent or script that would own each item was last made at v1.31.0. An item claiming to
 be open while the behavior ships reads as a project that does not know what it has built.
