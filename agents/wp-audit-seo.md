@@ -172,7 +172,7 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-070 | Title or description shared by two URLs | `bin/head-sweep.mjs`, see *Procedure — head sweep*: compared among URLs of one language | WARNING |
 | SEO-071 | No title, or the SEO plugin's default archive title | `bin/head-sweep.mjs`, see *Procedure — head sweep*: a title such as "Projects Archive - Site", which nobody wrote and which stays in English on every language | WARNING |
 | SEO-072 | H1 missing, repeated in the page, or shared with another URL | `bin/head-sweep.mjs`, see *Procedure — head sweep*: a template whose H1 is a fixed phrase ("Apply now") gives every page of that type the same one. SEO-003 reads the templates; this reads the pages | WARNING |
-| SEO-073 | Breadcrumb disagrees with the URL, or with the page's `BreadcrumbList` | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the crumb above the page is in another branch than the URL, or the schema goes up to another page | WARNING; INFO for the schema half |
+| SEO-073 | Breadcrumb disagrees with the URL, or with the page's `BreadcrumbList` | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the crumb above the page is in another branch than the URL, or the schema goes up to another page | WARNING; INFO for the schema half and for two paths with no first segment in common |
 
 ### Procedure
 
@@ -360,11 +360,10 @@ sample of them to report the rest as fixed.
 
 SEO-073 sees only what the pages show today. It says nothing about a page whose trail it did not
 recognise (`crumb_parent` is `null` in `pages`), and it cannot tell that the URL and the trail
-agree on the wrong term. It also stays silent when the two paths differ from the first segment on:
-`/beer/item/` under a `/port/` crumb is a wrong branch, but `/blog/post/` under a `/news/` crumb is
-two bases, and the addresses alone do not tell them apart. On a site whose permalinks start with the
-term, compare `crumb_parent` with the URL in `pages` by hand. A clean SEO-073 does not close SEO-074,
-which reads the code.
+agree on the wrong term. When the two paths differ from the first segment on, it reports INFO only
+if both are branches where some other page has the same URL parent and trail: `/beer/item/` under a
+`/port/` crumb is a wrong branch, `/blog/post/` under a `/news/` crumb is two bases. Read the page
+before you call it a defect. A clean SEO-073 does not close SEO-074, which reads the code.
 
 ### Procedure — content and link checks
 

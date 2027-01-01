@@ -380,10 +380,15 @@ async function main() {
     const s = path.slice(home.length).split('/').filter(Boolean);
     return s.length && (/^[a-z]{2}(?:-[a-z]{2,4})?$/i.test(s[0]) || s[0].toLowerCase() === lang) ? s.slice(1) : s;
   };
+  const parentOf = (p) => { const path = sitePath(o, p.url, p.url); return path.slice(0, path.lastIndexOf('/')); };
+  // Branches where the URL and the trail of some page agree. With no first segment in common, a page
+  // between two of them is likely in the wrong one (`/beer/item/` under `/port/`); `/blog/post/` under
+  // `/news/` is two bases, and no post has `/blog/` as its trail.
+  const agreed = new Set(read.filter((p) => p.crumb_parent !== null && p.crumb_parent === parentOf(p)).map((p) => p.crumb_parent));
   for (const p of read) {
     if (p.crumb_parent === null) continue;
     const path = sitePath(o, p.url, p.url);
-    const own = path.slice(0, path.lastIndexOf('/'));
+    const own = parentOf(p);
     const at = segments(path, p.lang);
     const crumb = segments(p.crumb_parent, p.lang);
     const ownParts = segments(own, p.lang);
@@ -392,6 +397,8 @@ async function main() {
     const sameBranch = (a, b) => a.length > 0 && b.length > 0 && a.slice(0, b.length).every((s, i) => s === b[i]);
     if (crumb[0] === at[0] && ownParts.length && !sameBranch(crumb, ownParts) && known.has(own)) {
       add('SEO-073', 'WARNING', p, 'breadcrumb-off-url', `The URL is under ${own}/ and the breadcrumb says ${p.crumb_parent}/`, 'Take the crumb from the function that builds the permalink', 'code');
+    } else if (crumb.length && ownParts.length && crumb[0] !== at[0] && agreed.has(own) && agreed.has(p.crumb_parent)) {
+      add('SEO-073', 'INFO', p, 'breadcrumb-other-base', `The URL is under ${own}/ and the breadcrumb says ${p.crumb_parent}/; other pages have each of them in both`, 'Check which branch the page belongs to; if it is the URL, take the crumb from the function that builds the permalink', 'code');
     }
     if (p.schema_parents.length && !p.schema_parents.some((s) => !segments(s, p.lang).length || s === p.crumb_parent || sameBranch(crumb, segments(s, p.lang)))) {
       add('SEO-073', 'INFO', p, 'breadcrumb-off-schema', `The breadcrumb on screen goes up to ${p.crumb_parent || ''}/ and the BreadcrumbList to ${p.schema_parents.map((s) => `${s}/`).join(', ')}`, 'Give the schema the trail the page shows', 'code');
