@@ -17,26 +17,32 @@ rel=canonical>` is as valid as the reverse), attributes may be single-quoted, an
 that assumes otherwise returns an empty string — which reads as "no finding" and passes a
 site that is actually broken.
 
+The sample is posts and pages, plus products when the `product` post type exists. Products have
+their own cap: in one query ordered by date, a large catalogue would push the pages out of it.
+
 This costs one HTTP request per post, issued by the site against itself, so it is capped at
-50 by default — enough to characterise a template set, and short of the point where a large
-site starts timing out under its own audit. Raise `\$limit` when the finding needs to name
-every affected post rather than prove the defect exists, and say in the report how many
-posts were sampled out of how many published.
+50 posts and pages and 20 products by default — enough to characterise a template set, and short of the point where a large
+site starts timing out under its own audit. Raise `\$limit` or `\$product_limit` when the finding
+needs to name every affected post rather than prove the defect exists, and say in the report how
+many of each `type` were sampled out of how many published.
 
 ```bash
 $WP eval "
 \$limit = 50;
+\$product_limit = 20;
 \$out = array();
 \$front = (int) get_option('page_on_front');
 \$fronts = \$front && function_exists('pll_get_post_translations') ? array_map('intval', array_values(pll_get_post_translations(\$front))) : array();
 \$fronts[] = \$front;
 \$prev = libxml_use_internal_errors(true);
-foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish')) as \$p) {
+\$sample = get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish'));
+if (post_type_exists('product')) { \$sample = array_merge(\$sample, get_posts(array('post_type' => 'product', 'posts_per_page' => \$product_limit, 'post_status' => 'publish'))); }
+foreach (\$sample as \$p) {
     \$url  = get_permalink(\$p->ID);
     // No redirects: a followed one stores another page's head under this URL.
     \$res  = wp_remote_get(\$url, array('redirection' => 0));
     \$code = (int) wp_remote_retrieve_response_code(\$res);
-    if (\$code !== 200) { \$out[] = array('id' => \$p->ID, 'url' => \$url, 'status' => \$code, 'location' => wp_remote_retrieve_header(\$res, 'location')); continue; }
+    if (\$code !== 200) { \$out[] = array('id' => \$p->ID, 'type' => \$p->post_type, 'url' => \$url, 'status' => \$code, 'location' => wp_remote_retrieve_header(\$res, 'location')); continue; }
     \$body = wp_remote_retrieve_body(\$res);
     \$doc  = new DOMDocument();
     \$doc->loadHTML('<?xml encoding=\"utf-8\" ?>' . \$body);
@@ -74,6 +80,7 @@ foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' =
 
     \$out[] = array(
         'id'        => \$p->ID,
+        'type'      => \$p->post_type,
         'url'       => \$url,
         'status'    => 200,
         'is_front'  => in_array(\$p->ID, \$fronts, true),
@@ -120,6 +127,10 @@ page answered 200").
    `html_lang` = `str_replace('_', '-', pll_get_post_language($id, 'locale'))`,
    `og_locale` = `pll_get_post_language($id, 'locale')` verbatim (`es_ES`, `en_US`, `pt_BR`).
    A mismatch means the theme or another plugin is overriding Polylang's locale filter.
+   When the function returns `false` or an empty value, there is nothing to compare: leave the entry
+   out. Every product is like that when Polylang does not translate the `product` post type. When
+   `pll_is_translated_post_type('product')` is true, report a product with no language as SEO-045
+   from here: the query of that check reads posts and pages only.
 5. **SEO-051** — `og:site_name` is the signal that decides whether an engine prints the brand
    or the bare domain. Absent or empty on any sampled post is the finding. Report which posts.
 6. **SEO-052** — the brand is one entity, so every place it is written must say the same thing.
@@ -151,7 +162,7 @@ page answered 200").
    ("no multi-currency plugin") when no such plugin is active, same as
    `wp-audit-performance.md` PERF-065. This is its own LIVE request pair against the confirmed
    production host, not a reuse of the rendered-head/`json_ld` snapshot above: that snapshot is
-   a bulk *local* self-fetch of up to 50 permalinks over `$WP eval`, run against whatever host
+   a bulk *local* self-fetch of a capped sample over `$WP eval`, run against whatever host
    WP-CLI points at — the clone, per Step 2.3 — so it cannot stand in for a production,
    cache-sensitive read, and this plugin has no mechanism for one subagent to hand a live
    result to another. Request the same product URL twice, selecting a different one of the
