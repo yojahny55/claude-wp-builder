@@ -128,8 +128,9 @@ page answered 200").
    `og_locale` = `pll_get_post_language($id, 'locale')` verbatim (`es_ES`, `en_US`, `pt_BR`).
    A mismatch means the theme or another plugin is overriding Polylang's locale filter.
    When the function returns `false` or an empty value, there is nothing to compare: leave the entry
-   out. Every product is like that when Polylang does not translate the `product` post type. For
-   a translated type the missing language is SEO-045.
+   out. Every product is like that when Polylang does not translate the `product` post type. When
+   `pll_is_translated_post_type('product')` is true, report a product with no language as SEO-045
+   from here: the query of that check reads posts and pages only.
 5. **SEO-051** — `og:site_name` is the signal that decides whether an engine prints the brand
    or the bare domain. Absent or empty on any sampled post is the finding. Report which posts.
 6. **SEO-052** — the brand is one entity, so every place it is written must say the same thing.

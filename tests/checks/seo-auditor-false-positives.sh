@@ -159,5 +159,6 @@ products: 0" "the rendered-head snapshot with no store"
 expect "$(snapshot 1)" "$pages
 products: 20" "the rendered-head snapshot of a store"
 need_token "$head" 'Every product is like that when Polylang does not translate the `product` post type' "a product with no Polylang language reads as a locale mismatch"
+need_token "$head" 'report a product with no language as SEO-045' "a product with no language is reported by no check"
 
 echo "PASS: the SEO auditor measures what Rank Math and the server answer"
