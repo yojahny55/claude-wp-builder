@@ -16,7 +16,8 @@ fail() { echo "FAIL: $1"; exit 1; }
 audit=$EXPANDED
 . tests/checks/lib/expand-command.sh; expand_command commands/wp-yolo.md; yolo=$EXPANDED
 geo=agents/wp-audit-geo.md
-seo=agents/wp-audit-seo.md
+# agent-text.sh: the agent plus the procedures it reads on demand.
+seo=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
 sec=$(bash tests/checks/lib/agent-text.sh wp-audit-security)
 prac=agents/wp-audit-practices.md
 scan=bin/geo-scan.sh

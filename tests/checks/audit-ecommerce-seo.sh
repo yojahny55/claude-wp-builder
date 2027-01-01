@@ -22,7 +22,11 @@ fail() { echo "FAIL: $1"; exit 1; }
 
 cd "$(dirname "$0")/../.." || fail "cannot cd to the repository root"
 
-AGENT="agents/wp-audit-seo.md"
+# agent-text.sh: the agent plus the procedures it reads on demand.
+AGENT=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
+# A site with no store never opens the commerce file, so the agent itself must hold this rule.
+grep -Fq 'report SEO-064 to SEO-068 as' agents/wp-audit-seo.md && grep -Fq 'do not open the commerce file' agents/wp-audit-seo.md \
+  || { echo "FAIL: agents/wp-audit-seo.md does not say what to report for SEO-064 to SEO-068 without a store"; exit 1; }
 # §18 lives in its own reference file; SKILL.md keeps a pointer to it, asserted below.
 SKILL="skills/wp-audit-seo-standards/references/woocommerce-seo.md"
 SKILL_MD="skills/wp-audit-seo-standards/SKILL.md"

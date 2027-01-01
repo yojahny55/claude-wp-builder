@@ -228,7 +228,9 @@ grep -Fq 'At most 4 requests in flight' "$std" || fail "$std lost the concurrenc
 grep -Fq 'bin/link-sweep.mjs' "$std" || fail "$std does not name the helper"
 grep -Fq 'WP-CLI or the database first' "$std" || fail "$std lost the DB-first rule"
 grep -Fq '20 per taxonomy' "$std" || fail "$std lost the term-archive sample"
-for a in agents/wp-audit-seo.md agents/wp-audit-ux.md; do
+# agent-text.sh: the agent plus the procedures it reads on demand.
+seo=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
+for a in "$seo" agents/wp-audit-ux.md; do
   grep -Fq 'Link and page sweeps against a site' "$a" || fail "$a does not point at the sweep rule"
   grep -Fq 'bin/link-sweep.mjs' "$a" || fail "$a does not name the helper"
 done

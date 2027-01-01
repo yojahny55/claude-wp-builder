@@ -65,7 +65,9 @@ grep -qF 'untrailingslashit(html_entity_decode(\$loc))' "$sm_ref" \
   || fail "$sm_ref: sitemap membership must be an exact <loc> comparison"
 
 # The head snapshot issues one request per post against the site itself; it must stay capped.
-grep -q 'posts_per_page.*\\\$limit' agents/wp-audit-seo.md \
+# agent-text.sh: the agent plus the procedures it reads on demand.
+seo=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
+grep -q 'posts_per_page.*\\\$limit' "$seo" \
   || fail "wp-audit-seo.md: the rendered-head snapshot must cap how many posts it fetches"
 
 # A blanket link[media="print"] sweep also unhides the theme's real print stylesheet.
@@ -83,18 +85,18 @@ grep -q "child sitemaps" "$sm_ref" \
 # Head values must be parsed, not pattern-matched: a regex that assumes double quotes or
 # rel-before-href returns '' on valid markup, which reads as "no finding" and passes a
 # broken site.
-grep -q "DOMXPath" agents/wp-audit-seo.md \
+grep -q "DOMXPath" "$seo" \
   || fail "wp-audit-seo.md: the rendered-head snapshot must parse the DOM, not regex the markup"
-if grep -q 'preg_match.*rel=.*canonical' agents/wp-audit-seo.md; then
+if grep -q 'preg_match.*rel=.*canonical' "$seo"; then
   fail "wp-audit-seo.md: canonical is being regexed out of the markup again"
 fi
 
 # The site-name signal decides whether an engine prints the brand or the bare domain, and
 # nothing in the plugin checked it. Both halves are pinned: the auditor must read it out of
 # the rendered head, and the Rank Math configurator must write it in the first place.
-grep -q 'og:site_name' agents/wp-audit-seo.md \
+grep -q 'og:site_name' "$seo" \
   || fail "wp-audit-seo.md: nothing checks og:site_name"
-grep -q 'website_alternate_name' agents/wp-audit-seo.md \
+grep -q 'website_alternate_name' "$seo" \
   || fail "wp-audit-seo.md: an alternate name identical to the name must be a finding"
 grep -qF "\$opts['website_name']" agents/wp-audit-rankmath.md \
   || fail "wp-audit-rankmath.md: website_name must be written, not left to drift"

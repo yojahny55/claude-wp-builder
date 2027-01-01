@@ -41,6 +41,11 @@ the same section numbers they carry here:
   checks (SEO-020 to SEO-034, 052, 057), PERF-060 tables. Read when `stack.seo` is `yoast`.
 - [references/woocommerce-seo.md](references/woocommerce-seo.md) — §18, the store-only checks
   SEO-064 to SEO-068. Read only when `site.commerce` is `woocommerce`.
+- `wp-audit-seo` check procedures, one file per group; the agent's index says when to read each:
+  [references/seo-procedures-rendered-head.md](references/seo-procedures-rendered-head.md),
+  [references/seo-procedures-content-and-links.md](references/seo-procedures-content-and-links.md),
+  [references/seo-procedures-local-business.md](references/seo-procedures-local-business.md) and
+  [references/seo-procedures-commerce.md](references/seo-procedures-commerce.md).
 
 ---
 

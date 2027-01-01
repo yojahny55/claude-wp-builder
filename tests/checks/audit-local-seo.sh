@@ -22,7 +22,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL: $*"; exit 1; }
 
-AGENT="agents/wp-audit-seo.md"
+# agent-text.sh: the agent plus the procedures it reads on demand.
+AGENT=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
 SKILL="skills/wp-audit-local-standards/SKILL.md"
 
 [ -f "$SKILL" ] || fail "$SKILL is missing — the local checks have no criteria to read"

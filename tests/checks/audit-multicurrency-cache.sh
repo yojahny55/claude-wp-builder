@@ -41,7 +41,8 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 cd "$(dirname "$0")/../.." || fail "cannot cd to the repository root"
 
 perf=$(bash tests/checks/lib/agent-text.sh wp-audit-performance)
-seo=agents/wp-audit-seo.md
+# agent-text.sh: the agent plus the procedures it reads on demand.
+seo=$(bash tests/checks/lib/agent-text.sh wp-audit-seo)
 # CHANGELOG.md plus the archive of releases before 1.30.0, newest first
 changelog=$(mktemp); trap 'rm -f "$changelog"' EXIT
 cat CHANGELOG.md docs/changelog-archive.md > "$changelog"
