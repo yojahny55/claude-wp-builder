@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [1.51.0] - 2027-01-01
+
+### Changed
+
+- **The GEO auditor checks every public post type.** Its rendered-head snapshot took posts and pages
+  only, so GEO-A06 to GEO-A08 and GEO-A25 never saw a product or the types `/wp-cpt` registers. It
+  now adds up to 10 of each. GEO-A07 does not count the `seller` that WooCommerce nests in every
+  `Offer` as a second identity block.
+
+- **The SEO auditor checks every public post type.** Its rendered-head snapshot took posts and pages
+  only, so SEO-038, SEO-040 to SEO-043, SEO-051 and SEO-052 never saw a product or the types
+  `/wp-cpt` registers. It now adds up to 10 of each, under a cap per type, so a large catalogue does
+  not push the pages out of the sample. SEO-045 and SEO-046 read every type Polylang translates. The
+  two Polylang locale checks leave out content with no language.
+
+### Fixed
+
+- **The GEO auditor no longer reads a redirect as a page.** Its snapshot followed redirects, so an
+  empty cart or checkout page was stored with the head of another page. It now records the redirect
+  and leaves that entry out of the head checks.
+
 ## [1.50.1] - 2027-01-01
 
 ### Fixed
