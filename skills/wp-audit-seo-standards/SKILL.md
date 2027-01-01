@@ -46,6 +46,8 @@ the same section numbers they carry here:
   [references/seo-procedures-content-and-links.md](references/seo-procedures-content-and-links.md),
   [references/seo-procedures-local-business.md](references/seo-procedures-local-business.md) and
   [references/seo-procedures-commerce.md](references/seo-procedures-commerce.md).
+- `scripts/rankmath-archive-robots.php` — read-only; `wp-audit-seo` runs it with `wp eval-file` for
+  SEO-032 on a Rank Math site, and each `INDEXABLE` line is a finding.
 
 ---
 
