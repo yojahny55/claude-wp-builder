@@ -115,7 +115,16 @@ awk '/^\$WP eval "$/{on=1; next} on && /^"$/{exit} on' "$head" | sed 's/\\\$/$/g
 [ -s "$tmp/body" ] || fail "could not read the snapshot from $head"
 cat > "$tmp/s.php" <<'PHP'
 <?php
-function get_posts($a) { return array((object) array('ID' => 1), (object) array('ID' => 2), (object) array('ID' => 3)); }
+// Newest first, as WordPress returns them: 60 products, then the three pages. A query that mixes
+// the types loses the pages to the cap.
+function get_posts($a) {
+	$all = array();
+	for ($i = 160; $i > 100; $i--) { $all[] = (object) array('ID' => $i, 'post_type' => 'product'); }
+	foreach (array(1, 2, 3) as $i) { $all[] = (object) array('ID' => $i, 'post_type' => 'page'); }
+	$all = array_filter($all, function ($p) use ($a) { return in_array($p->post_type, (array) $a['post_type'], true); });
+	return array_slice(array_values($all), 0, $a['posts_per_page']);
+}
+function post_type_exists($t) { return 'product' === $t && '1' === getenv('STORE'); }
 function get_permalink($id) { return "http://x.test/$id/"; }
 function get_option($n, $d = false) { return 'page_on_front' === $n ? '1' : $d; }
 function pll_get_post_translations($id) { return array('es' => 1, 'en' => 3); }
@@ -131,13 +140,24 @@ function wp_json_encode($v) { return json_encode($v); }
 PHP
 cat "$tmp/body" >> "$tmp/s.php"
 printf '\n' >> "$tmp/s.php"
-php "$tmp/s.php" > "$tmp/s.json"
-got=$(php -r '
+snapshot() { # <1 for a store, 0 for no store>
+  STORE=$1 php "$tmp/s.php" > "$tmp/s.json"
+  php -r '
+$products = 0;
 foreach (json_decode(file_get_contents($argv[1]), true) as $e) {
-	echo $e["id"], " ", $e["status"], " ", isset($e["title"]) ? $e["robots"] . " " . $e["og_title"] . $e["og_url"] . " " . ($e["is_front"] ? "front" : "inner") : $e["location"], "\n";
-}' "$tmp/s.json")
-expect "$got" "1 200 noindex OU front
-2 302 http://x.test/cart/
-3 200 noindex OU front" "the rendered-head snapshot"
+	if ("product" === $e["type"]) { $products += isset($e["title"]) ? 1 : 0; continue; }
+	echo $e["id"], " ", $e["type"], " ", $e["status"], " ", isset($e["title"]) ? $e["robots"] . " " . $e["og_title"] . $e["og_url"] . " " . ($e["is_front"] ? "front" : "inner") : $e["location"], "\n";
+}
+echo "products: ", $products, "\n";' "$tmp/s.json"
+}
+pages="1 page 200 noindex OU front
+2 page 302 http://x.test/cart/
+3 page 200 noindex OU front"
+expect "$(snapshot 0)" "$pages
+products: 0" "the rendered-head snapshot with no store"
+# Products have their own cap, so a large catalogue does not push the pages out of the sample.
+expect "$(snapshot 1)" "$pages
+products: 20" "the rendered-head snapshot of a store"
+need_token "$head" 'Every product is like that when Polylang does not translate the `product` post type' "a product with no Polylang language reads as a locale mismatch"
 
 echo "PASS: the SEO auditor measures what Rank Math and the server answer"
