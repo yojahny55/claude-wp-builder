@@ -115,16 +115,28 @@ awk '/^\$WP eval "$/{on=1; next} on && /^"$/{exit} on' "$head" | sed 's/\\\$/$/g
 [ -s "$tmp/body" ] || fail "could not read the snapshot from $head"
 cat > "$tmp/s.php" <<'PHP'
 <?php
-// Newest first, as WordPress returns them: 60 products, then the three pages. A query that mixes
-// the types loses the pages to the cap.
+// What the site registers: viewable or not, in search or not, translated by Polylang or not.
+function registered() {
+	$t = array('post' => array(1, 1, 1), 'page' => array(1, 1, 1), 'attachment' => array(1, 1, 1));
+	if ('1' === getenv('STORE')) { $t += array('product' => array(1, 1, 1), 'service' => array(1, 1, 1), 'job' => array(1, 1, 0), 'quote' => array(0, 1, 1), 'builder_template' => array(1, 0, 1)); }
+	return $t;
+}
+function get_post_types($a = array()) {
+	$all = array_filter(registered(), function ($f) use ($a) { return !isset($a['exclude_from_search']) || $a['exclude_from_search'] !== (bool) $f[1]; });
+	return array_combine(array_keys($all), array_keys($all));
+}
+function is_post_type_viewable($t) { return (bool) registered()[$t][0]; }
+// Newest first, as WordPress returns them: 60 of each other type, then the pages. A query that
+// mixes the types loses the pages to the cap.
 function get_posts($a) {
 	$all = array();
-	for ($i = 160; $i > 100; $i--) { $all[] = (object) array('ID' => $i, 'post_type' => 'product'); }
+	foreach (array('product', 'service', 'job', 'quote', 'builder_template', 'attachment') as $n => $t) {
+		for ($i = 160; $i > 100; $i--) { $all[] = (object) array('ID' => 1000 * $n + $i, 'post_type' => $t); }
+	}
 	foreach (array(1, 2, 3) as $i) { $all[] = (object) array('ID' => $i, 'post_type' => 'page'); }
 	$all = array_filter($all, function ($p) use ($a) { return in_array($p->post_type, (array) $a['post_type'], true); });
 	return array_slice(array_values($all), 0, $a['posts_per_page']);
 }
-function post_type_exists($t) { return 'product' === $t && '1' === getenv('STORE'); }
 function get_permalink($id) { return "http://x.test/$id/"; }
 function get_option($n, $d = false) { return 'page_on_front' === $n ? '1' : $d; }
 function pll_get_post_translations($id) { return array('es' => 1, 'en' => 3); }
@@ -140,25 +152,63 @@ function wp_json_encode($v) { return json_encode($v); }
 PHP
 cat "$tmp/body" >> "$tmp/s.php"
 printf '\n' >> "$tmp/s.php"
-snapshot() { # <1 for a store, 0 for no store>
+snapshot() { # <1 for a store, 0 for a site with no types of its own>
   STORE=$1 php "$tmp/s.php" > "$tmp/s.json"
   php -r '
-$products = 0;
+$n = array();
 foreach (json_decode(file_get_contents($argv[1]), true) as $e) {
-	if ("product" === $e["type"]) { $products += isset($e["title"]) ? 1 : 0; continue; }
-	echo $e["id"], " ", $e["type"], " ", $e["status"], " ", isset($e["title"]) ? $e["robots"] . " " . $e["og_title"] . $e["og_url"] . " " . ($e["is_front"] ? "front" : "inner") : $e["location"], "\n";
+	if ("page" !== $e["type"]) { $n[$e["type"]] = (isset($n[$e["type"]]) ? $n[$e["type"]] : 0) + (isset($e["title"]) ? 1 : 0); continue; }
+	echo $e["id"], " ", $e["status"], " ", isset($e["title"]) ? $e["robots"] . " " . $e["og_title"] . $e["og_url"] . " " . ($e["is_front"] ? "front" : "inner") : $e["location"], "\n";
 }
-echo "products: ", $products, "\n";' "$tmp/s.json"
+echo "other types: ", json_encode($n), "\n";' "$tmp/s.json"
 }
-pages="1 page 200 noindex OU front
-2 page 302 http://x.test/cart/
-3 page 200 noindex OU front"
+pages="1 200 noindex OU front
+2 302 http://x.test/cart/
+3 200 noindex OU front"
 expect "$(snapshot 0)" "$pages
-products: 0" "the rendered-head snapshot with no store"
-# Products have their own cap, so a large catalogue does not push the pages out of the sample.
+other types: []" "the rendered-head snapshot of a site with no types of its own"
+# Each type has its own cap, so a large catalogue does not push the pages out of the sample. A type
+# with no single page, a page-builder template and an attachment are not sampled.
 expect "$(snapshot 1)" "$pages
-products: 20" "the rendered-head snapshot of a store"
-need_token "$head" 'Every product is like that when Polylang does not translate the `product` post type' "a product with no Polylang language reads as a locale mismatch"
-need_token "$head" 'report a product with no language as SEO-045' "a product with no language is reported by no check"
+other types: {\"product\":10,\"service\":10,\"job\":10}" "the rendered-head snapshot of a store"
+need_token "$head" 'the missing language is SEO-045' "content with no Polylang language reads as a locale mismatch"
+
+# SEO-045 and SEO-046, run with stubs: every translated type with a public page, and no other.
+cat > "$tmp/types.php" <<'PHP'
+// What the site registers: viewable or not, in search or not, translated by Polylang or not.
+function registered() {
+	$t = array('post' => array(1, 1, 1), 'page' => array(1, 1, 1), 'attachment' => array(1, 1, 1));
+	if ('1' === getenv('STORE')) { $t += array('product' => array(1, 1, 1), 'service' => array(1, 1, 1), 'job' => array(1, 1, 0), 'quote' => array(0, 1, 1), 'builder_template' => array(1, 0, 1)); }
+	return $t;
+}
+function get_post_types($a = array()) {
+	$all = array_filter(registered(), function ($f) use ($a) { return !isset($a['exclude_from_search']) || $a['exclude_from_search'] !== (bool) $f[1]; });
+	return array_combine(array_keys($all), array_keys($all));
+}
+function is_post_type_viewable($t) { return (bool) registered()[$t][0]; }
+function pll_is_translated_post_type($t) { return (bool) registered()[$t][2]; }
+function pll_get_post_language($id) { return 1 === $id % 10 ? false : 'es'; }
+function pll_get_post_translations($id) { return 2 === $id % 10 ? array('es' => $id) : array('es' => $id, 'en' => $id + 500); }
+function get_post_type($id) { return array_keys(registered())[intdiv($id, 10)]; }
+function get_the_title($id) { return 'T'; }
+// Three posts of each type: no language, no translation, complete.
+class Db {
+	public $posts = 'wp_posts';
+	function get_col($sql) {
+		preg_match("/post_type IN \\('(.*)'\\)/", $sql, $m);
+		$ids = array();
+		foreach (array_keys(registered()) as $n => $t) { if (in_array($t, explode("','", $m[1]), true)) { array_push($ids, 10 * $n + 1, 10 * $n + 2, 10 * $n + 3); } }
+		return $ids;
+	}
+}
+$wpdb = new Db();
+PHP
+polylang_row() { # <code> <1 for a store, 0 for none>
+  { printf '<?php\n'; cat "$tmp/types.php"; row "$1" | sed 's/^[^`]*`\$WP eval "//; s/"`.*$//; s/\\\$/$/g; s/\\"/"/g'; } > "$tmp/r.php"
+  STORE=$2 php "$tmp/r.php"
+}
+expect "$(polylang_row SEO-045 0)" "2/6 posts have no language: post #1 T, page #11 T" "SEO-045 with posts and pages only"
+expect "$(polylang_row SEO-045 1)" "4/12 posts have no language: post #1 T, page #11 T, product #31 T, service #41 T" "SEO-045 with types of its own"
+expect "$(polylang_row SEO-046 1)" "4 posts have no translation: post #2 T, page #12 T, product #32 T, service #42 T" "SEO-046 with types of its own"
 
 echo "PASS: the SEO auditor measures what Rank Math and the server answer"

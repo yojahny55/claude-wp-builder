@@ -17,26 +17,28 @@ rel=canonical>` is as valid as the reverse), attributes may be single-quoted, an
 that assumes otherwise returns an empty string — which reads as "no finding" and passes a
 site that is actually broken.
 
-The sample is posts and pages, plus products when the `product` post type exists. Products have
-their own cap: in one query ordered by date, a large catalogue would push the pages out of it.
+The sample is posts and pages, plus every other post type with a public page of its own: products
+and the types `/wp-cpt` registers. Each has its own cap: in one query ordered by date, a large
+catalogue would push the pages out of it. A type with no single page, or one left out of search
+as page-builder templates are, is not sampled.
 
 This costs one HTTP request per post, issued by the site against itself, so it is capped at
-50 posts and pages and 20 products by default — enough to characterise a template set, and short of the point where a large
-site starts timing out under its own audit. Raise `\$limit` or `\$product_limit` when the finding
-needs to name every affected post rather than prove the defect exists, and say in the report how
-many of each `type` were sampled out of how many published.
+50 posts and pages and 10 of each other type by default — enough to characterise a template set,
+and short of the point where a large site starts timing out under its own audit. Raise `\$limit`
+or `\$type_limit` when the finding needs to name every affected post rather than prove the defect
+exists, and say in the report how many of each `type` were sampled out of how many published.
 
 ```bash
 $WP eval "
 \$limit = 50;
-\$product_limit = 20;
+\$type_limit = 10;
 \$out = array();
 \$front = (int) get_option('page_on_front');
 \$fronts = \$front && function_exists('pll_get_post_translations') ? array_map('intval', array_values(pll_get_post_translations(\$front))) : array();
 \$fronts[] = \$front;
 \$prev = libxml_use_internal_errors(true);
 \$sample = get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish'));
-if (post_type_exists('product')) { \$sample = array_merge(\$sample, get_posts(array('post_type' => 'product', 'posts_per_page' => \$product_limit, 'post_status' => 'publish'))); }
+foreach (array_diff(array_filter(get_post_types(array('exclude_from_search' => false)), 'is_post_type_viewable'), array('post', 'page', 'attachment')) as \$type) { \$sample = array_merge(\$sample, get_posts(array('post_type' => \$type, 'posts_per_page' => \$type_limit, 'post_status' => 'publish'))); }
 foreach (\$sample as \$p) {
     \$url  = get_permalink(\$p->ID);
     // No redirects: a followed one stores another page's head under this URL.
@@ -128,9 +130,8 @@ page answered 200").
    `og_locale` = `pll_get_post_language($id, 'locale')` verbatim (`es_ES`, `en_US`, `pt_BR`).
    A mismatch means the theme or another plugin is overriding Polylang's locale filter.
    When the function returns `false` or an empty value, there is nothing to compare: leave the entry
-   out. Every product is like that when Polylang does not translate the `product` post type. When
-   `pll_is_translated_post_type('product')` is true, report a product with no language as SEO-045
-   from here: the query of that check reads posts and pages only.
+   out. All the content of a type Polylang does not translate is like that. In a translated type
+   the missing language is SEO-045.
 5. **SEO-051** — `og:site_name` is the signal that decides whether an engine prints the brand
    or the bare domain. Absent or empty on any sampled post is the finding. Report which posts.
 6. **SEO-052** — the brand is one entity, so every place it is written must say the same thing.

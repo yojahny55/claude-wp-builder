@@ -172,9 +172,9 @@ single-quoted, and a regex that assumes otherwise returns an empty string — wh
 as "no finding" and passes a site that is actually broken.
 
 This costs one HTTP request per post issued by the site against itself, so it is capped
-by `$limit` (default 50 posts and pages) and `$product_limit` (default 20 products, when the
-`product` post type exists) — enough to characterise a template set without the site timing out
-under its own audit. Products have their own cap: in one query ordered by date, a large catalogue
+by `$limit` (default 50 posts and pages) and `$type_limit` (default 10 of each other post type
+with a public page of its own) — enough to characterise a template set without the site timing out
+under its own audit. Each type has its own cap: in one query ordered by date, a large catalogue
 would push the pages out of the sample. Say in the report how many of each `type` were sampled
 out of how many are published.
 
@@ -236,14 +236,18 @@ those shapes, and the check cannot read `PASS` while any shape is unmeasured or 
 ```bash
 $WP eval "
 \$limit = 50;
-\$product_limit = 20;
+\$type_limit = 10;
 \$out = array();
 \$prev = libxml_use_internal_errors(true);
 \$sample = get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish'));
-if (post_type_exists('product')) { \$sample = array_merge(\$sample, get_posts(array('post_type' => 'product', 'posts_per_page' => \$product_limit, 'post_status' => 'publish'))); }
+foreach (array_diff(array_filter(get_post_types(array('exclude_from_search' => false)), 'is_post_type_viewable'), array('post', 'page', 'attachment')) as \$type) { \$sample = array_merge(\$sample, get_posts(array('post_type' => \$type, 'posts_per_page' => \$type_limit, 'post_status' => 'publish'))); }
 foreach (\$sample as \$p) {
     \$url  = get_permalink(\$p->ID);
-    \$body = wp_remote_retrieve_body(wp_remote_get(\$url));
+    // No redirects: a followed one stores another page's head under this URL.
+    \$res  = wp_remote_get(\$url, array('redirection' => 0));
+    \$code = (int) wp_remote_retrieve_response_code(\$res);
+    if (\$code !== 200) { \$out[] = array('id' => \$p->ID, 'type' => \$p->post_type, 'url' => \$url, 'status' => \$code, 'location' => wp_remote_retrieve_header(\$res, 'location')); continue; }
+    \$body = wp_remote_retrieve_body(\$res);
     \$doc  = new DOMDocument();
     \$doc->loadHTML('<?xml encoding=\"utf-8\" ?>' . \$body);
     libxml_clear_errors();
@@ -267,6 +271,7 @@ foreach (\$sample as \$p) {
         'id'        => \$p->ID,
         'type'      => \$p->post_type,
         'url'       => \$url,
+        'status'    => 200,
         'html_lang' => \$html ? \$html->getAttribute('lang') : '',
         'canonical' => \$canonical,
         'og_type'   => \$og_type,
@@ -279,6 +284,11 @@ libxml_use_internal_errors(\$prev);
 echo wp_json_encode(\$out);
 "
 ```
+
+An entry whose `status` is not 200 has no head to compare. Leave it out of every check below and
+say how many there were. A cart or checkout page that redirects while the cart is empty is normal.
+When no entry has `status` 200, these checks are `UNMEASURED` ("needs the public URL: no sampled
+page answered 200").
 
 1. **GEO-A06** — canonical, `html lang`, `og:image` and `og:type` must all be non-empty;
    only then is metadata complete. A missing one is the finding.
