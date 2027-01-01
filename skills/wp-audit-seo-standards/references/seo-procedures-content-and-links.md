@@ -38,7 +38,10 @@ requests in flight, WP-CLI or the database before HTTP, term archives sampled, a
    without `rel="noopener"`.
 4. **SEO-045 / SEO-046** — skip unless Polylang is active with more than one language. Not every
    post needs a translation, but every post needs a language assigned.
-5. **SEO-048** — `wp_strip_all_tags()` then `str_word_count()`. Under 300 words is thin unless
+5. **SEO-048** — `wp_strip_all_tags()`, then count with the Unicode pattern in
+   the check table. `str_word_count()` is ASCII: it splits `categoría` in two, so a thin page in
+   Spanish or French passes. The pattern needs spaces between words: for Chinese, Japanese or Thai
+   report `N/A` ("the language has no spaces between words"). Under 300 words is thin unless
    the page is deliberately navigational (contact, thank-you, legal stub) — say which it is.
 6. **SEO-049** — resolve each `data-src` / `poster` path against `get_template_directory()` and
    report the missing file, not just the attribute.
@@ -73,7 +76,7 @@ requests in flight, WP-CLI or the database before HTTP, term archives sampled, a
     `$WP widget list <sidebar>` as well as at the theme's registered locations.
 
     ```bash
-    $WP eval-file <skills>/wp-cli-patterns/scripts/audit-menu-links.php
+    $WP eval-file ${CLAUDE_PLUGIN_ROOT}/skills/wp-cli-patterns/scripts/audit-menu-links.php
     ```
 
     Three shapes, and the fix differs:
