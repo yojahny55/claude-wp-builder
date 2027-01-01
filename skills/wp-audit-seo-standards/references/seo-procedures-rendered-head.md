@@ -27,10 +27,17 @@ posts were sampled out of how many published.
 $WP eval "
 \$limit = 50;
 \$out = array();
+\$front = (int) get_option('page_on_front');
+\$fronts = \$front && function_exists('pll_get_post_translations') ? array_map('intval', array_values(pll_get_post_translations(\$front))) : array();
+\$fronts[] = \$front;
 \$prev = libxml_use_internal_errors(true);
 foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish')) as \$p) {
     \$url  = get_permalink(\$p->ID);
-    \$body = wp_remote_retrieve_body(wp_remote_get(\$url));
+    // No redirects: a followed one stores another page's head under this URL.
+    \$res  = wp_remote_get(\$url, array('redirection' => 0));
+    \$code = (int) wp_remote_retrieve_response_code(\$res);
+    if (\$code !== 200) { \$out[] = array('id' => \$p->ID, 'url' => \$url, 'status' => \$code, 'location' => wp_remote_retrieve_header(\$res, 'location')); continue; }
+    \$body = wp_remote_retrieve_body(\$res);
     \$doc  = new DOMDocument();
     \$doc->loadHTML('<?xml encoding=\"utf-8\" ?>' . \$body);
     libxml_clear_errors();
@@ -41,6 +48,9 @@ foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' =
 
     \$og = '';
     foreach (\$xp->query('//meta[@property=\"og:locale\"]') as \$n) { \$og = \$n->getAttribute('content'); }
+
+    \$robots = '';
+    foreach (\$xp->query('//meta[@name=\"robots\"]') as \$n) { \$robots = strtolower(\$n->getAttribute('content')); }
 
     \$hreflang = array();
     foreach (\$xp->query('//link[@hreflang]') as \$n) { \$hreflang[\$n->getAttribute('hreflang')] = \$n->getAttribute('href'); }
@@ -59,6 +69,9 @@ foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' =
     \$out[] = array(
         'id'        => \$p->ID,
         'url'       => \$url,
+        'status'    => 200,
+        'is_front'  => in_array(\$p->ID, \$fronts, true),
+        'robots'    => \$robots,
         'html_lang' => \$html ? \$html->getAttribute('lang') : '',
         'canonical' => \$canonical,
         'og_locale' => \$og,
@@ -73,11 +86,19 @@ echo wp_json_encode(\$out);
 "
 ```
 
+An entry whose `status` is not 200 has no head to compare. Leave it out of every check below and
+say how many there were. A cart or checkout page that redirects while the cart is empty is normal.
+When no entry has `status` 200, these checks are `UNMEASURED`.
+
 1. **SEO-038** — `canonical` must equal the post's own `url` (compare with `untrailingslashit()`).
    A paginated page canonicalising to page 1 is allowed; anything else pointing at a different
-   post is the finding.
+   post is the finding. Rank Math and Yoast print no canonical on a noindexed page, so an empty
+   `canonical` with `noindex` in `robots` is not a finding. When `blog_public` is `0` (a local or
+   staging copy) that is every page: report SEO-038 `UNMEASURED` ("the copy is noindexed").
 2. **SEO-040** — for every `hreflang` href, `url_to_postid()` then `get_post_status()` must be
-   `publish`. A hreflang to a draft or a 404 is worse than no hreflang.
+   `publish`. A hreflang to a draft or a 404 is worse than no hreflang. `url_to_postid()` returns
+   `0` for the front page, a language home and every archive, the shop page included, so `0` alone
+   is never the finding: request that URL once and report it only when it answers 404 or 410.
 3. **SEO-041** — hreflang must be reciprocal: if A's snapshot lists B, B's snapshot must list A.
    Same code, INFO: a page whose snapshot has `hreflang` alternates but no `x-default` one
    (Polylang prints it on the front page only; the fix is the `pll_rel_hreflang_attributes`
@@ -109,7 +130,8 @@ echo wp_json_encode(\$out);
 
    It is a finding when any non-empty option value disagrees with `blogname`; when the
    `<title>`'s brand segment — the part after the last `title_separator` — disagrees with
-   `og:site_name`; when the schema `WebSite.name` in `json_ld` disagrees with either; or when
+   `og:site_name` (the front page, `is_front`, puts the brand first and the tagline last, so there
+   it is a finding only when no segment matches); when the schema `WebSite.name` in `json_ld` disagrees with either; or when
    `website_alternate_name` equals `website_name`, which tells an engine nothing while
    occupying the slot a real alternate name would use. An ampersand written one way in the
    title and another in the option (`A&B` vs `AB`) is exactly this finding, not a typo to

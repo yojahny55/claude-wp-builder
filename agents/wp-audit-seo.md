@@ -32,7 +32,12 @@ Before running ANY audit checks, read the following project files:
 3. **Note whether the site is reachable** — the Step 3 checks read the live site. Without a
    reachable host they are `UNMEASURED`, and every template scan in Steps 1-2 still runs.
 
-4. **If the site is a local business** — read `skills/wp-audit-local-standards/SKILL.md` before running SEO-055 through SEO-063. It carries the applicability gate, the business-type and vertical taxonomies, the NAP normalization rules and the location-page sampling gates those checks depend on. Running the local checks without it produces false criticals: a service-area business has no street address by design, and reporting one as missing is wrong.
+4. **Is the site a local business?** Read *Applicability Gate* in `skills/wp-audit-local-standards/SKILL.md` and decide with it. If the gate fails, SEO-055 through SEO-063 are `N/A`. If it passes, read the rest before running them: it carries the business-type and vertical taxonomies, the NAP normalization rules and the location-page sampling gates those checks depend on. Running the local checks without it produces false criticals: a service-area business has no street address by design, and reporting one as missing is wrong.
+
+5. **Values the dispatch gives you.** `$SITE_URL` is the audited URL, `<out>` the report directory
+   and `site.commerce` is `woocommerce` or `none`. When you run without a dispatch, take
+   `$SITE_URL` from `$WP option get home`, ask the caller for `<out>`, and set `site.commerce` with
+   `$WP plugin is-active woocommerce`.
 
 ## Adopted sites (`origin: adopted`)
 
@@ -81,14 +86,14 @@ Scan theme template files using Grep and Glob. No WP-CLI needed.
 | SEO-009 | Hardcoded OG meta | Grep header.php for `og:title\|og:description\|og:image` | INFO | Yes |
 | SEO-010 | No breadcrumb template | Grep templates for `breadcrumb\|rank_math_the_breadcrumbs\|yoast_breadcrumb` | INFO | Yes |
 | SEO-011 | Bad link text | Grep for `>click here<\|>read more<\|>learn more<` without screen-reader-text | WARNING | No |
-| SEO-012 | No structured data | Check if any JSON-LD `<script type="application/ld+json">` in templates | INFO | Yes |
+| SEO-012 | No structured data | No JSON-LD `<script type="application/ld+json">` in the served page: the `json_ld` of the rendered-head snapshot, or the templates when no host answers. With an SEO plugin active its output counts, and the fix is in that plugin: adding JSON-LD to the theme creates SEO-039 | INFO | Yes |
 | SEO-039 | Duplicate schema sources | Grep templates for `<script type="application/ld+json"` — if Rank Math is active AND the theme also outputs JSON-LD, both render. More than one schema source on a page is a violation. | WARNING | Yes |
 | SEO-044 | Affiliate links missing `rel="sponsored"` | Grep templates for affiliate `href=` patterns (`amazon.`, `booking.`, `shareasale.`, `cj.com`, `impact.com`, `ref=`, `aff=`, `utm_source=affiliate`) without `rel="sponsored"`. Also flag `target="_blank"` without `rel="noopener"`. | WARNING | Yes |
 | SEO-049 | Dead asset references | Grep templates for `data-src`, `data-src-mobile` and `poster=` attributes, resolve each path against the theme directory and flag any file that does not exist — the browser pays for a 404. | WARNING | Yes |
 | SEO-055 | Local business without `LocalBusiness` schema | Applicability gate passes (see skill) but no `LocalBusiness` node or subtype appears in the theme's JSON-LD and Rank Math's `rich-snippet` module does not emit one | WARNING | Yes |
 | SEO-056 | No click-to-call or map embed | Grep templates for a `tel:` href and for a map embed. A missing `tel:` link is WARNING on every business type; a missing map is INFO, and brick-and-mortar or hybrid only — a service-area business has no location to pin | WARNING | No |
 | SEO-061 | Location or service page without local intent | For each location or service template, the `<h1>` and the title source carry neither a city nor the service term — a generic heading on a page whose whole purpose is local intent | WARNING | No |
-| SEO-074 | Breadcrumb and permalink choose the term separately | Grep templates and `inc/` for a breadcrumb that takes the first item of `get_the_terms`, `wp_get_post_terms` or `get_the_category` (`[0]`, `reset(`, `current(`, `array_shift(`), and compare it with what puts the term in the URL. An item filed under two terms then shows one branch in the URL and another in the trail. See Procedure | WARNING; INFO while no published item has two terms | No |
+| SEO-074 | Breadcrumb and permalink choose the term separately | Grep templates and `inc/` for a breadcrumb that takes the first item of `get_the_terms`, `wp_get_post_terms`, `wp_get_object_terms`, `wc_get_product_terms` or `get_the_category` (`[0]`, `reset(`, `current(`, `array_shift(`), and compare it with what puts the term in the URL. An item filed under two terms then shows one branch in the URL and another in the trail. See Procedure | WARNING; INFO while no published item has two terms | No |
 
 ### Procedure
 
@@ -133,25 +138,25 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 | SEO-024 | Pages missing focus kw | Rank Math: `$WP eval` count pages without `rank_math_focus_keyword`. Yoast: the same count on postmeta `_yoast_wpseo_focuskw` for published pages | INFO |
 | SEO-025 | Schema not configured | Rank Math: check `rank-math-options-titles` for `knowledgegraph_type`. Yoast: `wpseo_titles` `company_or_person` (company needs `company_name` and `company_logo` or `company_logo_id`; person needs `company_or_person_user_id`), `website_name`, and sameAs from `wpseo_social` `other_social_urls`, `facebook_site`, `twitter_site` | WARNING |
 | SEO-026 | Sitemap not active | Rank Math: check if `sitemap` in `rank_math_modules`. Yoast: `wpseo` `enable_xml_sitemap` is true and `/sitemap_index.xml` answers 200 XML | WARNING |
-| SEO-027 | robots.txt missing | `$WP eval "echo file_exists(ABSPATH . 'robots.txt') ? 'exists' : 'missing';"` | WARNING |
-| SEO-028 | llms.txt missing | `$WP eval "echo file_exists(ABSPATH . 'llms.txt') ? 'exists' : 'missing';"` | INFO |
+| SEO-027 | robots.txt missing | The served answer, never the file: WordPress and the SEO plugin serve it with no file on disk. See *Served text files* | WARNING |
+| SEO-028 | llms.txt missing | The served answer, as in SEO-027; the right setup has no file (SEO-050). See *Served text files* | INFO |
 | SEO-029 | IndexNow not enabled | Rank Math: check `instant-indexing` in modules. Yoast: `wpseo` `enable_index_now` (key absent means a version without it: `N/A`) | INFO |
 | SEO-030 | No OG defaults | Rank Math: check `rank-math-options-titles` for `open_graph_image`. Yoast: `wpseo_social` `opengraph` is true and `og_default_image` is set | INFO |
 | SEO-031 | Images missing alt | `$WP eval "global \$wpdb; \$total = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts WHERE post_type='attachment' AND post_mime_type LIKE 'image/%'\"); \$missing = \$wpdb->get_var(\"SELECT COUNT(*) FROM \$wpdb->posts p LEFT JOIN \$wpdb->postmeta m ON p.ID=m.post_id AND m.meta_key='_wp_attachment_image_alt' WHERE p.post_type='attachment' AND p.post_mime_type LIKE 'image/%' AND (m.meta_value IS NULL OR m.meta_value='')\"); echo \"\$missing/\$total images missing alt text\";"` — return both numbers as `count` and as a `measurements` row with the population `media-library` | WARNING |
-| SEO-032 | Archives not noindexed | Rank Math: check `noindex_tax_post_tag`, `noindex_date_archive`, `noindex_author_archive` in `rank-math-options-titles`. Yoast: `wpseo_titles` `noindex-tax-post_tag`, and `disable-date` or `noindex-archive-wpseo`, and `disable-author` or `noindex-author-wpseo` | INFO |
+| SEO-032 | Archives not noindexed | Rank Math: `$WP eval-file ${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-seo-standards/scripts/rankmath-archive-robots.php`; each `INDEXABLE` line is a finding. Yoast: `wpseo_titles` `noindex-tax-post_tag`, and `disable-date` or `noindex-archive-wpseo`, and `disable-author` or `noindex-author-wpseo` | INFO |
 | SEO-033 | Breadcrumbs disabled | Rank Math: check `breadcrumbs` in `rank-math-options-general`. Yoast: `wpseo_titles` `breadcrumbs-enable` | INFO |
 | SEO-034 | Category base not stripped | Rank Math: check `strip_category_base` in `rank-math-options-general`. Yoast: `wpseo_titles` `stripcategorybase` | INFO |
 | SEO-035 | Title too long (>60 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served title, with the site name the SEO plugin appends | WARNING |
 | SEO-036 | Description too long (>160 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep*: the served description, which the SEO plugin fills from the excerpt when none is stored | WARNING |
 | SEO-037 | Description too short (<70 chars) | `bin/head-sweep.mjs`, see *Procedure — head sweep* | INFO |
-| SEO-038 | Canonical not self-referencing | Compare `canonical` from the rendered-head snapshot (see Procedure) with `get_permalink()` for the same post | WARNING |
-| SEO-040 | hreflang target not published | For each `hreflang` href in the snapshot, resolve it with `url_to_postid()` and check `get_post_status()` is `publish` | WARNING |
+| SEO-038 | Canonical not self-referencing | Compare `canonical` from the rendered-head snapshot (see Procedure) with `get_permalink()` for the same post; a noindexed page prints none | WARNING |
+| SEO-040 | hreflang target not published | For each `hreflang` href in the snapshot, resolve it with `url_to_postid()` and check `get_post_status()` is `publish`; on `0` (front page, archive) the HTTP status decides. See Procedure | WARNING |
 | SEO-041 | hreflang not reciprocal, or no `x-default` | For each snapshot pair A→B, verify B's snapshot carries an `hreflang` back to A. On a multilingual site, a page with an `hreflang` set and no `x-default` is INFO (Polylang prints it on the front page only) | WARNING / INFO |
 | SEO-042 | `html lang` mismatch (Polylang) | Compare `html_lang` from the snapshot with `str_replace('_', '-', pll_get_post_language(\$id, 'locale'))` | WARNING |
 | SEO-043 | `og:locale` mismatch (Polylang) | Compare `og_locale` from the snapshot with `pll_get_post_language(\$id, 'locale')` | WARNING |
 | SEO-045 | Polylang language not assigned | `$WP eval "if (!function_exists('pll_get_post_language')) { echo 'SKIP: Polylang not active'; return; } global \$wpdb; \$ids = \$wpdb->get_col(\"SELECT ID FROM \$wpdb->posts WHERE post_status='publish' AND post_type IN ('post','page')\"); \$missing = array(); foreach (\$ids as \$id) { if (!pll_get_post_language(\$id)) \$missing[] = '#' . \$id . ' ' . get_the_title(\$id); } echo count(\$missing) . '/' . count(\$ids) . ' posts have no language: ' . implode(', ', \$missing);"` | WARNING |
 | SEO-046 | Translation group incomplete | `$WP eval "if (!function_exists('pll_get_post_translations')) { echo 'SKIP: Polylang not active'; return; } global \$wpdb; \$ids = \$wpdb->get_col(\"SELECT ID FROM \$wpdb->posts WHERE post_status='publish' AND post_type IN ('post','page')\"); \$missing = array(); foreach (\$ids as \$id) { if (!pll_get_post_language(\$id)) continue; if (count(pll_get_post_translations(\$id)) < 2) \$missing[] = '#' . \$id . ' ' . get_the_title(\$id); } echo count(\$missing) . ' posts have no translation: ' . implode(', ', \$missing);"` | WARNING |
-| SEO-048 | Thin content (<300 words) | `$WP eval "global \$wpdb; \$rows = \$wpdb->get_results(\"SELECT ID, post_title, post_content FROM \$wpdb->posts WHERE post_status='publish' AND post_type IN ('post','page')\"); foreach (\$rows as \$r) { \$w = str_word_count(wp_strip_all_tags(\$r->post_content)); if (\$w < 300) echo 'THIN [' . \$w . ' words] #' . \$r->ID . ': ' . \$r->post_title . PHP_EOL; }"` | WARNING |
+| SEO-048 | Thin content (<300 words) | `$WP eval "global \$wpdb; \$rows = \$wpdb->get_results(\"SELECT ID, post_title, post_content FROM \$wpdb->posts WHERE post_status='publish' AND post_type IN ('post','page')\"); foreach (\$rows as \$r) { \$w = preg_match_all('/[\p{L}\p{N}][\p{L}\p{M}\p{N}\x27\x{2019}-]*/u', wp_strip_all_tags(\$r->post_content)); if (\$w < 300) echo 'THIN [' . \$w . ' words] #' . \$r->ID . ': ' . \$r->post_title . PHP_EOL; }"` | WARNING |
 | SEO-050 | Static llms.txt | `$WP eval "echo file_exists(ABSPATH . 'llms.txt') ? 'STATIC FILE — should be a rewrite endpoint' : 'not a static file';"` | INFO |
 | SEO-051 | `og:site_name` missing | Rendered-head snapshot (see Procedure) — `og:site_name` absent or empty on a sampled post | WARNING |
 | SEO-053 | Duplicate intent / cannibalization | Two published URLs target the same intent — a term archive and a post that both rank for one query. See Procedure | WARNING |
@@ -180,6 +185,15 @@ These checks require a running WordPress installation. Use `$WP` from `.wp-creat
 2. For module checks, retrieve the active modules array and compare against the recommended list: `seo-analysis`, `sitemap`, `rich-snippet`, `breadcrumbs`, `404-monitor`, `redirections`, `local-seo`, `image-seo`, `instant-indexing`, `link-counter`.
 3. For option checks, read the full option array once and check multiple keys from it.
 
+### Served text files (SEO-027, SEO-028)
+
+```bash
+$WP eval "foreach (array('robots.txt', 'llms.txt') as \$f) { \$r = wp_remote_get(home_url('/' . \$f), array('redirection' => 0)); echo \$f . ': ' . (is_wp_error(\$r) ? 'UNMEASURED ' . \$r->get_error_message() : wp_remote_retrieve_response_code(\$r) . ' ' . wp_remote_retrieve_header(\$r, 'content-type')) . PHP_EOL; }"
+```
+
+Present means `200` with a `text/plain` or `text/markdown` type. An HTML `200` is a theme page, so
+the file is missing. `UNMEASURED` is not a finding.
+
 ### Procedures (read on demand)
 
 "See Procedure" in the table above points to one of these files, or to the head sweep below. Read
@@ -194,7 +208,7 @@ not carry the gates and traps that keep the check from reporting a false finding
 | `${CLAUDE_PLUGIN_ROOT}/skills/wp-audit-seo-standards/references/seo-procedures-commerce.md` | SEO-064 to SEO-068, when `site.commerce` is not `none` | The commerce gate, the production-host rule, and the five store checks |
 
 When `site.commerce` is `none`, do not open the commerce file: report SEO-064 to SEO-068 as
-`N/A ("no WooCommerce")`, out of the denominator, and never re-detect WooCommerce yourself.
+`N/A ("no WooCommerce")`, out of the denominator, and do not re-detect WooCommerce when the dispatch gave the value.
 
 ### Procedure — head sweep (SEO-023, SEO-035 to SEO-037, SEO-070 to SEO-073)
 
@@ -233,12 +247,14 @@ before you call it a defect. A clean SEO-073 does not close SEO-074, which reads
 
 ## Step 3: Live-Site Checks
 These four read the served site rather than the theme source, so they need a reachable host.
-Without one, report them `UNMEASURED` with the request that would answer them:
+Without one, report them `UNMEASURED` with the request that would answer them. Each one is part of
+a check above: report it under that id, with that severity, and name what is missing.
 
-- **robots.txt validation** — verify directives are correct and sitemap URL is present
-- **Sitemap completeness** — ensure all public post types are included
-- **Structured data coverage** — verify JSON-LD schema exists for applicable page types
-- **Social meta coverage** — check OG tags render for all public pages
+- **robots.txt validation** (SEO-027) — no `Disallow: /` for every agent, and a `Sitemap:` line. On
+  a site with `blog_public` at `0` the block is intended: `N/A`
+- **Sitemap completeness** (SEO-026) — every public, indexable post type is in the sitemap
+- **Structured data coverage** (SEO-012) — JSON-LD in `json_ld` for each page type sampled
+- **Social meta coverage** (SEO-051) — `og:title`, `og:url` and `og:site_name` on each page sampled
 
 ## Step 4: Output Report
 
