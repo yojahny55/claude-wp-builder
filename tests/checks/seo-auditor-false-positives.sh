@@ -92,6 +92,18 @@ expect "$(archives "$kept")" \
 date: noindexed (date_archive_robots)
 author: INDEXABLE (robots_global)" "the configurator on a site whose owner chose index"
 
+# An approved fix does overwrite the stored choice, and leaves robots_global alone.
+awk '/^## Step 4\.1:/{s=1} s && /^\$WP eval "$/{on=1; next} on && /^"$/{exit} on' "$rankmath" | sed 's/\\\$/$/g' > "$tmp/fix"
+[ -s "$tmp/fix" ] || fail "$rankmath Step 4.1 has no SEO-032 fix command"
+{ printf '%s\n' '<?php function get_option($n, $d = false) { return array("robots_global" => array("index"), "tax_post_tag_custom_robots" => "off", "tax_post_tag_robots" => array("noindex"), "date_archive_robots" => array("index"), "author_robots" => array("index")); }' \
+  'function update_option($n, $v) { var_export($v); }'; cat "$tmp/fix"; } > "$tmp/f.php"
+fixed=$(php "$tmp/f.php")
+expect "$(archives "$fixed")" \
+"post_tag: noindexed (tax_post_tag_robots)
+date: noindexed (date_archive_robots)
+author: noindexed (author_robots)" "the approved SEO-032 fix"
+[ "$(tr -d ' \n' <<<"$fixed" | grep -Fc "'robots_global'=>array(0=>'index',)")" -eq 1 ] || fail "the SEO-032 fix changed robots_global"
+
 # Words, with the pattern of the row itself. The shell turns \\$ into $ before PHP sees it.
 pattern=$(row SEO-048 | grep -oE "'/\[.*/u'") || fail "SEO-048 has no word pattern"
 printf '<?php echo preg_match_all(%s, "Categoría, diseño español: l’été 2026 — año-luz cafe\\u{301}s");' "$pattern" > "$tmp/c.php"

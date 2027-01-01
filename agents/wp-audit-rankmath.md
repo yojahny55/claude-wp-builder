@@ -253,7 +253,7 @@ if (isset(\$opts['website_alternate_name']) && \$opts['website_alternate_name'] 
 // Noindex rules for archives. Rank Math reads a *_robots list, and for tags and authors only
 // while the matching *_custom_robots switch is 'on'. Write only what is not stored: Rank Math
 // installs with these noindexed, so a stored 'index' is the owner's choice and the archive may
-// earn traffic. Change a stored value only to fix an approved SEO-032 finding.
+// earn traffic. An approved SEO-032 fix uses Step 4.1, not this block.
 if (!isset(\$opts['tax_post_tag_robots'])) {
     \$opts['tax_post_tag_custom_robots'] = 'on';
     \$opts['tax_post_tag_robots']        = array('noindex');
@@ -288,6 +288,28 @@ $WP eval "
 echo in_array(\$type, ['person', 'company'], true) ? \"knowledgegraph_type OK ({\$type})\" : \"FAIL: knowledgegraph_type is '{\$type}', not 'person' or 'company' — Rank Math will silently treat it as 'person'\";
 "
 ```
+
+## Step 4.1: Close an approved SEO-032 finding
+
+Run this only when SEO-032 is an approved fix. Keep in `\$todo` only the types the check printed as
+`INDEXABLE` and the user approved; it overwrites what is stored for them. Never change
+`robots_global`, even when the check names it as the option that decides: it covers every page.
+
+```bash
+$WP eval "
+\$todo = array('post_tag', 'date', 'author');
+\$keys = array('post_tag' => 'tax_post_tag', 'author' => 'author');
+\$opts = get_option('rank-math-options-titles', array());
+foreach (\$todo as \$type) {
+    if ('date' === \$type) { \$opts['date_archive_robots'] = array('noindex'); continue; }
+    \$opts[\$keys[\$type] . '_custom_robots'] = 'on';
+    \$opts[\$keys[\$type] . '_robots']        = array('noindex');
+}
+update_option('rank-math-options-titles', \$opts);
+"
+```
+
+Run the SEO-032 check again: no approved type may still say `INDEXABLE`.
 
 ## Step 4.5: Category noindex (MUST set BOTH options)
 
