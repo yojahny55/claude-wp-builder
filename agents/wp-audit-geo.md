@@ -172,9 +172,11 @@ single-quoted, and a regex that assumes otherwise returns an empty string — wh
 as "no finding" and passes a site that is actually broken.
 
 This costs one HTTP request per post issued by the site against itself, so it is capped
-by `$limit` (default 50) — enough to characterise a template set without the site timing
-out under its own audit. Say in the report how many posts were sampled out of how many
-are published.
+by `$limit` (default 50 posts and pages) and `$product_limit` (default 20 products, when the
+`product` post type exists) — enough to characterise a template set without the site timing out
+under its own audit. Products have their own cap: in one query ordered by date, a large catalogue
+would push the pages out of the sample. Say in the report how many of each `type` were sampled
+out of how many are published.
 
 | Code | Probe | What to record | Severity |
 |------|-------|----------------|----------|
@@ -234,9 +236,12 @@ those shapes, and the check cannot read `PASS` while any shape is unmeasured or 
 ```bash
 $WP eval "
 \$limit = 50;
+\$product_limit = 20;
 \$out = array();
 \$prev = libxml_use_internal_errors(true);
-foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish')) as \$p) {
+\$sample = get_posts(array('post_type' => array('post','page'), 'posts_per_page' => \$limit, 'post_status' => 'publish'));
+if (post_type_exists('product')) { \$sample = array_merge(\$sample, get_posts(array('post_type' => 'product', 'posts_per_page' => \$product_limit, 'post_status' => 'publish'))); }
+foreach (\$sample as \$p) {
     \$url  = get_permalink(\$p->ID);
     \$body = wp_remote_retrieve_body(wp_remote_get(\$url));
     \$doc  = new DOMDocument();
@@ -260,6 +265,7 @@ foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' =
 
     \$out[] = array(
         'id'        => \$p->ID,
+        'type'      => \$p->post_type,
         'url'       => \$url,
         'html_lang' => \$html ? \$html->getAttribute('lang') : '',
         'canonical' => \$canonical,
@@ -277,7 +283,9 @@ echo wp_json_encode(\$out);
 1. **GEO-A06** — canonical, `html lang`, `og:image` and `og:type` must all be non-empty;
    only then is metadata complete. A missing one is the finding.
 2. **GEO-A07** — exactly one identity block (Organization / LocalBusiness) among the
-   JSON-LD scripts. Zero means no entity; more than one means duplicate schema sources.
+   JSON-LD scripts. Zero means no entity; more than one means duplicate schema sources. An
+   Organization nested in another node is not one: WooCommerce prints the store as the `seller`
+   of every `Offer`.
 3. **GEO-A08** — the identity block's `sameAs` array must be populated (Wikipedia,
    Wikidata, social profiles, registry ids).
 4. **GEO-A25** — decode every JSON-LD block, collect each `@id` a node **declares**, then
