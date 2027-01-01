@@ -41,7 +41,7 @@ requests in flight, WP-CLI or the database before HTTP, term archives sampled, a
 5. **SEO-048** — `wp_strip_all_tags()`, then count with the Unicode pattern in
    the check table. `str_word_count()` is ASCII: it splits `categoría` in two, so a thin page in
    Spanish or French passes. The pattern needs spaces between words: for Chinese, Japanese or Thai
-   report `UNMEASURED`. Under 300 words is thin unless
+   report `N/A` ("the language has no spaces between words"). Under 300 words is thin unless
    the page is deliberately navigational (contact, thank-you, legal stub) — say which it is.
 6. **SEO-049** — resolve each `data-src` / `poster` path against `get_template_directory()` and
    report the missing file, not just the attribute.

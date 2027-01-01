@@ -251,13 +251,20 @@ if (isset(\$opts['website_alternate_name']) && \$opts['website_alternate_name'] 
 }
 
 // Noindex rules for archives. Rank Math reads a *_robots list, and for tags and authors only
-// while the matching *_custom_robots switch is 'on'. On a site whose authors are the product
-// (a magazine, a team blog), leave the two author lines out.
-\$opts['tax_post_tag_custom_robots'] = 'on';
-\$opts['tax_post_tag_robots']        = array('noindex');
-\$opts['date_archive_robots']        = array('noindex');
-\$opts['author_custom_robots']       = 'on';
-\$opts['author_robots']              = array('noindex');
+// while the matching *_custom_robots switch is 'on'. Write only what is not stored: Rank Math
+// installs with these noindexed, so a stored 'index' is the owner's choice and the archive may
+// earn traffic. Change a stored value only to fix an approved SEO-032 finding.
+if (!isset(\$opts['tax_post_tag_robots'])) {
+    \$opts['tax_post_tag_custom_robots'] = 'on';
+    \$opts['tax_post_tag_robots']        = array('noindex');
+}
+if (!isset(\$opts['date_archive_robots'])) {
+    \$opts['date_archive_robots'] = array('noindex');
+}
+if (!isset(\$opts['author_robots'])) {
+    \$opts['author_custom_robots'] = 'on';
+    \$opts['author_robots']        = array('noindex');
+}
 // Keys an older version of this agent wrote; Rank Math never read them.
 unset(\$opts['noindex_tax_post_tag'], \$opts['noindex_date_archive'], \$opts['noindex_author_archive']);
 

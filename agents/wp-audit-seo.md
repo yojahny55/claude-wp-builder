@@ -250,11 +250,14 @@ These four read the served site rather than the theme source, so they need a rea
 Without one, report them `UNMEASURED` with the request that would answer them. Each one is part of
 a check above: report it under that id, with that severity, and name what is missing.
 
-- **robots.txt validation** (SEO-027) — no `Disallow: /` for every agent, and a `Sitemap:` line. On
-  a site with `blog_public` at `0` the block is intended: `N/A`
+- **robots.txt validation** (SEO-027) — no `Disallow: /` for every agent, and a `Sitemap:` line. With
+  `blog_public` at `0` WordPress asks engines to stay out. On a local or staging site
+  (`Local clone: yes`, or a development host) that is intended: `N/A`, with that reason. On
+  production it hides the whole site: report it here as CRITICAL, resource `option:blog_public`
 - **Sitemap completeness** (SEO-026) — every public, indexable post type is in the sitemap
 - **Structured data coverage** (SEO-012) — JSON-LD in `json_ld` for each page type sampled
-- **Social meta coverage** (SEO-051) — `og:title`, `og:url` and `og:site_name` on each page sampled
+- **Social meta coverage** (SEO-051) — `og:title`, `og:url` and `og:site_name` on each page sampled, from
+  `og_title`, `og_url` and `og_site_name` in the snapshot
 
 ## Step 4: Output Report
 

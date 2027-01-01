@@ -49,6 +49,12 @@ foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' =
     \$og = '';
     foreach (\$xp->query('//meta[@property=\"og:locale\"]') as \$n) { \$og = \$n->getAttribute('content'); }
 
+    \$og_title = '';
+    foreach (\$xp->query('//meta[@property=\"og:title\"]') as \$n) { \$og_title = \$n->getAttribute('content'); }
+
+    \$og_url = '';
+    foreach (\$xp->query('//meta[@property=\"og:url\"]') as \$n) { \$og_url = \$n->getAttribute('content'); }
+
     \$robots = '';
     foreach (\$xp->query('//meta[@name=\"robots\"]') as \$n) { \$robots = strtolower(\$n->getAttribute('content')); }
 
@@ -77,6 +83,8 @@ foreach (get_posts(array('post_type' => array('post','page'), 'posts_per_page' =
         'og_locale' => \$og,
         'hreflang'  => \$hreflang,
         'og_site_name' => \$site_name,
+        'og_title'     => \$og_title,
+        'og_url'       => \$og_url,
         'title'        => \$title,
         'json_ld'      => \$ld,
     );
@@ -88,13 +96,15 @@ echo wp_json_encode(\$out);
 
 An entry whose `status` is not 200 has no head to compare. Leave it out of every check below and
 say how many there were. A cart or checkout page that redirects while the cart is empty is normal.
-When no entry has `status` 200, these checks are `UNMEASURED`.
+When no entry has `status` 200, these checks are `UNMEASURED` ("needs the public URL: no sampled
+page answered 200").
 
 1. **SEO-038** — `canonical` must equal the post's own `url` (compare with `untrailingslashit()`).
    A paginated page canonicalising to page 1 is allowed; anything else pointing at a different
    post is the finding. Rank Math and Yoast print no canonical on a noindexed page, so an empty
-   `canonical` with `noindex` in `robots` is not a finding. When `blog_public` is `0` (a local or
-   staging copy) that is every page: report SEO-038 `UNMEASURED` ("the copy is noindexed").
+   `canonical` with `noindex` in `robots` is not a finding. When `blog_public` is `0` that is
+   every page. On a local or staging site report SEO-038 `UNMEASURED` ("needs production: the
+   local copy is noindexed"); on production `blog_public` itself is the finding (SEO-027).
 2. **SEO-040** — for every `hreflang` href, `url_to_postid()` then `get_post_status()` must be
    `publish`. A hreflang to a draft or a 404 is worse than no hreflang. `url_to_postid()` returns
    `0` for the front page, a language home and every archive, the shop page included, so `0` alone

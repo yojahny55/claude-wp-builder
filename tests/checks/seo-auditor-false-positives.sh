@@ -36,10 +36,23 @@ need_token "$agent" 'Read *Applicability Gate* in' "the local gate is not read b
 for id in SEO-027 SEO-026 SEO-012 SEO-051; do
   [ "$(sed -n '/^## Step 3/,/^## Step 4/p' "$agent" | grep -Fc "($id)")" -gt 0 ] || fail "a live check has no id ($id)"
 done
-need_token "$head" 'the copy is noindexed' "SEO-038 reports every page of a noindexed copy"
+need_token "$head" 'local copy is noindexed' "SEO-038 reports every page of a noindexed copy"
 need_token "$head" 'is never the finding' "SEO-040 reads url_to_postid() 0 as a broken target"
 need_token "$head" '`is_front`, puts the brand first' "SEO-052 reads the front-page tagline as the brand"
 need_token "$content" '`str_word_count()` is ASCII' "SEO-048 lost its reason"
+
+need_token "$agent" 'resource `option:blog_public`' "a production site hidden by blog_public is not a finding"
+
+# Every UNMEASURED reason these files dictate must be one the coverage gate accepts; any other
+# wording is counted as a check not run and sent back to be measured again.
+require_tool node
+reasons=$(tr '\n' ' ' < "$head" | tr -s ' ' | grep -oE '`UNMEASURED` \("[^"]+"\)' | sed 's/.*("//; s/")$//') || fail "$head dictates no UNMEASURED reason"
+[ "$(grep -c . <<<"$reasons")" -ge 3 ] || fail "expected the SEO-038, SEO-069 and no-200 reasons in $head, got: $reasons"
+while IFS= read -r r; do
+  node --input-type=module -e "
+    import { classifyUnmeasured } from '$PWD/bin/lib/audit-schema.mjs';
+    process.exit(classifyUnmeasured(process.argv[1]) ? 0 : 1);" "$r" || fail "the coverage gate rejects the reason: $r"
+done <<<"$reasons"
 
 # --- behavior ----------------------------------------------------------------------------
 require_tool php
@@ -73,6 +86,12 @@ written=$(php "$tmp/w.php")
 [ "$(grep -c noindex_date_archive <<<"$written" || true)" -eq 0 ] || fail "$rankmath keeps the dead option"
 [ "$(archives "$written" | grep -c INDEXABLE || true)" -eq 0 ] || fail "$rankmath leaves an archive indexable: $(archives "$written")"
 
+kept=$(sed 's/"noindex_date_archive" => "on"/"tax_post_tag_robots" => array("index"), "author_robots" => array("index")/' "$tmp/w.php" > "$tmp/k.php"; php "$tmp/k.php")
+expect "$(archives "$kept")" \
+"post_tag: INDEXABLE (robots_global)
+date: noindexed (date_archive_robots)
+author: INDEXABLE (robots_global)" "the configurator on a site whose owner chose index"
+
 # Words, with the pattern of the row itself. The shell turns \\$ into $ before PHP sees it.
 pattern=$(row SEO-048 | grep -oE "'/\[.*/u'") || fail "SEO-048 has no word pattern"
 printf '<?php echo preg_match_all(%s, "Categoría, diseño español: l’été 2026 — año-luz cafe\\u{301}s");' "$pattern" > "$tmp/c.php"
@@ -91,7 +110,7 @@ function pll_get_post_translations($id) { return array('es' => 1, 'en' => 3); }
 function wp_remote_get($u, $a = array()) {
 	$moved = 'http://x.test/2/' === $u;
 	if ($moved && !(isset($a['redirection']) && 0 === $a['redirection'])) { $moved = false; }
-	return $moved ? array(302, '', 'http://x.test/cart/') : array(200, '<html lang="es"><head><meta name="robots" content="NOINDEX"><title>T</title></head></html>', '');
+	return $moved ? array(302, '', 'http://x.test/cart/') : array(200, '<html lang="es"><head><meta name="robots" content="NOINDEX"><meta property="og:title" content="O"><meta property="og:url" content="U"><title>T</title></head></html>', '');
 }
 function wp_remote_retrieve_response_code($r) { return $r[0]; }
 function wp_remote_retrieve_body($r) { return $r[1]; }
@@ -103,10 +122,10 @@ printf '\n' >> "$tmp/s.php"
 php "$tmp/s.php" > "$tmp/s.json"
 got=$(php -r '
 foreach (json_decode(file_get_contents($argv[1]), true) as $e) {
-	echo $e["id"], " ", $e["status"], " ", isset($e["title"]) ? $e["robots"] . " " . ($e["is_front"] ? "front" : "inner") : $e["location"], "\n";
+	echo $e["id"], " ", $e["status"], " ", isset($e["title"]) ? $e["robots"] . " " . $e["og_title"] . $e["og_url"] . " " . ($e["is_front"] ? "front" : "inner") : $e["location"], "\n";
 }' "$tmp/s.json")
-expect "$got" "1 200 noindex front
+expect "$got" "1 200 noindex OU front
 2 302 http://x.test/cart/
-3 200 noindex front" "the rendered-head snapshot"
+3 200 noindex OU front" "the rendered-head snapshot"
 
 echo "PASS: the SEO auditor measures what Rank Math and the server answer"
