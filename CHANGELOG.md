@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+## [1.50.0] - 2027-01-01
+
+### Added
+
+- **The accessibility audit measures that a form field shows one focus indicator (A11Y-075).** The
+  rule existed only as advice in the A11Y-025/026 fix, and those two checks look for a missing
+  indicator, never a second one. On a full build a text box showed two rings: its container drew
+  one, and a global `:focus-visible` that loaded later turned the field's cleared outline back on.
+  An audit had passed "not stacked" after looking at three other fields, and a tester found it.
+  `bin/focus-probe.mjs` focuses every visible field, reads the field, the boxes around it, their
+  siblings and pseudo-elements, and lists what it measured, so a report cannot claim more than that.
+
+- **The SEO audit compares the breadcrumb with the page's URL and with its schema (SEO-073,
+  SEO-074).** It only looked for a breadcrumb and a `BreadcrumbList` being present, so both passed
+  whatever they said. On a real store the URL took the item's deepest term and the breadcrumb took
+  `get_the_terms()[0]`, the alphabetical one: an item filed under two terms would show one branch in
+  the address and another on the page. No item had two terms on the day of the audit, so no page
+  showed it. SEO-073 measures the served pages in `bin/head-sweep.mjs`; SEO-074 reads the code and
+  reports the two separate rules before the first item shows them.
+
+- **SEO-073 also covers terms at the root of the site.** With `/beer/item/` under a `/port/` crumb the
+  two paths share no first segment, and the check said nothing. It is now INFO, and only between
+  branches that other pages confirm, so `/blog/post/` under a `/news/` crumb stays silent.
+
+- **The taste floor names seven more template tells.** `taste.md` covered identical card grids and
+  nested cards, and said nothing about the small patterns that make a page look generated, so a demo
+  could pass the floor with all of them. It now refuses coloured left borders on notices and cards,
+  a badge on every item, a card that is only partly clickable, copy that repeats what is visible, a
+  modal over a modal, content that moves while loading, and more than one skeleton per view.
+
+### Changed
+
+- **The SEO auditor reads its long procedures when it needs them.** `wp-audit-seo` had grown to 50 KB
+  and was loaded whole on every dispatch, store and local-business procedures included. They moved
+  unchanged to `skills/wp-audit-seo-standards/references/seo-procedures-*.md`; the agent keeps the
+  check tables and an index, and has a size budget like the performance and security auditors.
+
+### Fixed
+
+- **The browser suite names a wrong `WP_AUDIT_SUITE_NODE_MODULES` before it touches the host.** The
+  path was checked after the time-to-first-byte sample and the scaffold, so on a host that never
+  answers the operator waited up to a minute to read it, with a half-made suite left on disk.
+
 ## [1.49.3] - 2026-12-23
 
 ### Fixed
