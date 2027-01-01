@@ -106,7 +106,7 @@ author: noindexed (author_robots)" "the approved SEO-032 fix"
 
 # Words, with the pattern of the row itself. The shell turns \\$ into $ before PHP sees it.
 pattern=$(row SEO-048 | grep -oE "'/\[.*/u'") || fail "SEO-048 has no word pattern"
-printf '<?php echo preg_match_all(%s, "Categoría, diseño español: l’été 2026 — año-luz cafe\\u{301}s");' "$pattern" > "$tmp/c.php"
+printf '<?php echo preg_match_all(%s, "Categoría, diseño español: l\\u{2019}été 2026 — año-luz cafe\\u{301}s");' "$pattern" > "$tmp/c.php"
 expect "$(php "$tmp/c.php")" 7 "SEO-048 word count"
 
 # The snapshot, run with stubs: a redirect is recorded, never stored as that page's head.
