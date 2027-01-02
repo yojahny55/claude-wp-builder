@@ -181,7 +181,7 @@ The user can override any field. Once confirmed, use these values for the rest o
   Then, always, once you have decided below that the page converts:
 
   ```bash
-  bash -c 'o=demo/.original; mkdir -p $o; if sha256sum -c --status $o/.by-init 2>/dev/null; then echo "backup: kept"; elif [ -e $o/index.html ]; then echo "backup: not from this page"; else cp demo/index.html $o/index.html && echo "backup: made"; fi'
+  bash -c 'o=demo/.original; mkdir -p $o; if sha256sum -c --status $o/.by-init 2>/dev/null || cmp -s demo/index.html $o/index.html; then echo "backup: kept"; elif [ -e $o/index.html ]; then echo "backup: not from this page"; else cp demo/index.html $o/index.html && echo "backup: made"; fi'
   ```
 
   It never replaces a backup: the page may be a converted one, and then the backup is the only plain

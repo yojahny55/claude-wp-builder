@@ -39,6 +39,7 @@ d=skills/wp-init-run/references/demo-first.md
 need_token $d '/wp-tailwindify demo/index.html --out demo/index.html'
 # ...but that backup is what /wp-yolo reads as "already converted", and it stopped every project.
 need_token $d 'sha256sum demo/index.html > demo/.original/.by-init'
+need_token skills/wp-yolo-run/references/normalize.md '  mv demo/.original/*.html demo/' "the printed way out of the guard does not open it"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/demo/.original"
 restore=$(grep -F "bash -c 'if [ -f demo/.original/.by-init ]" skills/wp-yolo-run/references/normalize.md)
 [ -n "$restore" ] || fail "normalize.md no longer restores a demo that only /wp-init converted"
@@ -60,6 +61,7 @@ init() { # init [new demo]: what /wp-init does to a demo it converts
 yolo() { bash -c "$restore" >/dev/null; cat demo/index.html; }
 fresh() { rm -rf "${T:?}/demo"; mkdir "$T/demo"; cd "$T"; }
 ( fresh; init v1; init; [ "$(yolo)" = v1 ] ) || fail "/wp-init twice over one demo takes the converted page for the original"
+( fresh; echo v1 > demo/index.html; bash -c "$backup" >/dev/null; init; [ "$(yolo)" = v1 ] ) || fail "/wp-init cut short after its backup blocks the full build for good"
 ( fresh; init v1; init v2; [ "$(yolo)" = v2 ] && [ "$(cat demo/.original/index.html.*)" = v1 ] ) || fail "a second demo builds the first one, or loses its original"
 ( fresh; mkdir demo/.original; echo plain > demo/.original/index.html; echo built-tw > demo/index.html; init
   [ "$(yolo)" = built-tw-tw ] && [ "$(cat demo/.original/index.html)" = plain ] ) || fail "/wp-init over a demo a full build converted loses the plain copy"

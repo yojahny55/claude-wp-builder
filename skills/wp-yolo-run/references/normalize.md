@@ -36,8 +36,8 @@ Error: demo/ has already been converted to Tailwind (demo/.original/ holds <n> p
 Normalizing converted markup would empty the manifest's cssRules, fonts and backgrounds —
 silently, and the build would still report success.
 
-Restore the originals first, then run again:
-  cp demo/.original/*.html demo/
+Restore the originals first (mv, not cp: this check looks for the copies), then run again:
+  mv demo/.original/*.html demo/
 Or run against a pristine copy of the demo folder.
 ```
 
