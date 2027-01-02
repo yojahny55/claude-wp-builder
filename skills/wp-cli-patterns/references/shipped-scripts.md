@@ -14,6 +14,7 @@ how to read what it prints. How to run each one, and what its exit code means, i
 - `resolve-link-targets.php` — internal links the database can answer
 - `list-mail-senders.php` — the address each message is really sent from (SEC-050)
 - `list-request-handlers.php` — the AJAX and form handlers the site registers (SEC-051)
+- `php-in-uploads.php` — PHP under uploads that would run (SEC-029)
 
 ---
 
@@ -157,3 +158,15 @@ on one store: without them, none of a vendor plugin's settings handlers were reg
 It does not build WooCommerce's payment gateways, so their `woocommerce_api_*` callbacks are not in
 the list: on that store, one gateway's constructor called the payment provider. A handler added on
 `admin_init` or later, and REST routes, are not there either.
+
+## `php-in-uploads.php` — PHP under uploads that would run (SEC-029)
+
+Plugins leave `index.php` guard files in every folder they make, and some keep their data in a `.php`
+file behind `__halt_compiler()` so that a visitor cannot read it. `find -name "*.php"` reported each
+one as a CRITICAL backdoor, and a real one would have been one line among them.
+
+The script reads each file with PHP's own tokenizer. A file is `inert` when it is empty, holds only
+comments or text, or stops before any code with a bare `exit;` or `__halt_compiler()`. An `exit` with
+an argument is `EXECUTABLE`, because the argument can be a call. So is a file it cannot read. A guard
+such as `defined( 'ABSPATH' ) || exit;` is code, so that file is listed: open it before reporting it.
+It follows symlinks, each directory once.

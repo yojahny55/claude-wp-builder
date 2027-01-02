@@ -40,7 +40,7 @@ while IFS=$'\t' read -r code domain file pattern; do
     *) fail "$code: unknown domain $domain" ;;
   esac
   [ -f "$catalog" ] || fail "$code: catalog $catalog does not exist"
-  grep -Fq "| $code |" "$catalog" || fail "$code is not a check in $catalog"
+  grep -Eq "^\| $code(@[0-9]+)? \|" "$catalog" || fail "$code is not a check in $catalog"
   [ -f "$fx/$file" ] || fail "$code: $fx/$file does not exist"
   grep -Fq -- "$pattern" "$fx/$file" || fail "$code: pattern not found in $file (defect fixed or reworded?): $pattern"
   grep -Fq "SEEDED $code" "$fx/$file" || fail "$code: $file has no 'SEEDED $code' marker"

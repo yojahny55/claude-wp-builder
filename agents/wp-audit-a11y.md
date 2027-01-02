@@ -77,11 +77,24 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 | A11Y-007 | Viewport blocks zoom | Grep header.php for `user-scalable=no\|maximum-scale=1` | CRITICAL | Yes |
 | A11Y-008 | Text spacing | Verify CSS doesn't use fixed heights that would clip with 1.5x line-height | INFO | No |
 
+### Read the page, not header.php
+
+A child theme often has no `header.php`, and a block theme never has one: core prints the skip link,
+`lang` and `wp_body_open()` itself. Grepping the theme's file called all three missing on sites that
+served them. For A11Y-020 and A11Y-040, fetch the page
+(`curl -skL -w '\n%{http_code}' <url>`, through `bin/prod-gate.sh` on production) and decide on that
+HTML. Anything but a `200` with an `<html>` in it is `UNMEASURED`: a maintenance or error page is not
+the site's. Before WordPress 7.0 a block theme's skip link is added by a script, so the HTML does not
+hold it: there, `wp-block-template-skip-link` in the page together with a `<main>` is a pass. With no
+site URL, read the header WordPress would load: `header.php` of the active theme, else of its parent
+(`Template:` in `style.css`); a theme with `templates/index.html` and no `header.php` is a block
+theme, and both are `UNMEASURED` ("needs the served page"), never `FAIL`.
+
 ## Step 2: Operable Checks
 
 | Code | Check | How to Detect | Severity | Auto-fix |
 |------|-------|---------------|----------|----------|
-| A11Y-020 | Skip link missing | Grep header.php for `skip-link\|skip-to-content\|skip.to` | CRITICAL | Yes |
+| A11Y-020@2 | Skip link missing | Read the served HTML of the home page and one inner page: among the first links of `<body>`, one whose `href` is `#<id>` and whose `<id>` exists in the document. See *Read the page, not header.php* | CRITICAL | Yes |
 | A11Y-021 | Skip target no tabindex | Check `<main id="primary">` or `<main id="content">` has `tabindex="-1"` | WARNING | Yes |
 | A11Y-022 | Skip link not visible on focus | Check CSS for `.skip-link:focus` rules | WARNING | Yes |
 | A11Y-023 | Mobile toggle missing aria-expanded | Grep for `.menu-toggle\|button.*menu` without `aria-expanded` | WARNING | Yes |
@@ -102,7 +115,7 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 
 | Code | Check | How to Detect | Severity | Auto-fix |
 |------|-------|---------------|----------|----------|
-| A11Y-040 | Missing lang attribute | Grep header.php for `language_attributes()` | CRITICAL | Yes |
+| A11Y-040@2 | Missing lang attribute | The served `<html>` carries a non-empty `lang`. See *Read the page, not header.php* | CRITICAL | Yes |
 | A11Y-041 | No lang on foreign text | For bilingual sites, check templates for `lang="es"` on Spanish blocks | INFO | No |
 | A11Y-042 | Form inputs without labels | Grep templates for `<input` without associated `<label for=` or `aria-label` | CRITICAL | No |
 | A11Y-043 | No error announcements | Check forms for `role="alert"` or `aria-live` on error containers | WARNING | No |
@@ -124,7 +137,7 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 | A11Y-060 | Nav missing aria-label | Grep `<nav` elements for unique `aria-label` | WARNING | Yes |
 | A11Y-061 | screen-reader-text class wrong | Check CSS for `.screen-reader-text` — must use `position:absolute; clip-path:inset(50%)`, NOT `display:none` | CRITICAL | Yes |
 | A11Y-062 | Admin bar offset missing | Check CSS for `.admin-bar .site-header` and `.admin-bar .skip-link:focus` adjustments | WARNING | Yes |
-| A11Y-063 | Missing wp_body_open | Grep header.php for `wp_body_open()` (duplicate of WP-018, see the Same defect table in `skills/wp-audit-standards/SKILL.md`) | WARNING | Yes |
+| A11Y-063@2 | Missing wp_body_open | Grep the `header.php` that WordPress loads, the child theme's or else the parent's, for `wp_body_open()`; `N/A (block theme)` when there is none to load, because core calls it (duplicate of WP-018, see the Same defect table in `skills/wp-audit-standards/SKILL.md`) | WARNING | Yes |
 | A11Y-064 | Content not in main | Check if `the_content()` is inside `<main>` or `<article>` | WARNING | No |
 | A11Y-065 | Search missing role | Check searchform.php for `role="search"` and labeled input | WARNING | Yes |
 | A11Y-066 | Comment form unlabeled | Check comment form for labeled inputs with `aria-required` | WARNING | No |

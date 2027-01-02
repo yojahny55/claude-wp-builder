@@ -99,7 +99,7 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 | PERF-016 | Hero missing fetchpriority | Grep hero template for `<img` without `fetchpriority="high"` | WARNING | Yes |
 | PERF-017 | Images missing dimensions | Grep `<img` for missing `width=` or `height=` | WARNING | No |
 | PERF-018 | No responsive images | Grep for `<img` without `srcset` or `sizes` | INFO | No |
-| PERF-019 | No WebP conversion | Grep functions.php for `image_editor_output_format` filter | INFO | Yes |
+| PERF-019@2 | No WebP conversion | Grep every `.php` of the theme (`functions.php`, `inc/`) and of its parent theme for `image_editor_output_format` filter | INFO | Yes |
 | PERF-056 | CSS background serves the original while a WebP sibling exists | Grep the theme's templates and CSS for `background-image` / `background:` with a `url(...)` pointing at `wp-content/uploads`. For each, test both sibling names on disk — the appended form `foto.png.webp` (what Robin Image Optimizer and most bulk optimizers write) and the replaced-extension form `foto.webp` (what WordPress writes). Report every URL whose sibling exists but whose declaration names only the original, and whose value is not produced by the theme's `prefix_background_image()` helper | WARNING | Templates only — a background in a stylesheet needs the server rule (see the `wp-robin` skill), not a template edit |
 | PERF-057 | Decorative CSS background below the fold downloaded on first paint | Grep the templates and `template-parts/` for `background-image` / `background:` with a `url(...)`, and for `prefix_background_image(`. For each hit, decide whether the element is the hero — the front page's first section, or a `hero`/`banner` block in `header.php` — by where the call sits in the template, not by the file name. Report every NON-hero background whose declaration is printed directly instead of through `prefix_lazy_background_attr(`, with the file size of the image it names. A background has no `loading` attribute, so all of them are on the critical path; four of 120–320KB each were 2.3MB of first paint on a real build. Do NOT report the hero: deferring the LCP element makes the metric worse | WARNING | Yes — swap the call for `prefix_lazy_background_attr()`, and only when `prefix_print_lazy_background_noscript()` is hooked to `wp_footer`; without it a visitor with JavaScript disabled loses the background |
 | PERF-079 | Images preloaded from JavaScript on page load | Grep the theme's own scripts (source and built bundle, not `vendors/`) for `new Image` (a minified bundle drops the parentheses) and for `createElement('img')` whose node is never inserted. For each, read what starts it: page load (`load`, `DOMContentLoaded`, module top level) is the defect; an `IntersectionObserver`, or a hover, focus or click handler, is not. Confirm in the browser when there is one. See "Procedure — images preloaded from JavaScript" below. `N/A` when the theme has no such call | WARNING | No |
@@ -121,8 +121,8 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 
 | Code | Check | How to Detect | Severity | Auto-fix |
 |------|-------|---------------|----------|----------|
-| PERF-025 | Emoji scripts loaded | Grep functions.php for `remove_action.*print_emoji` | INFO | Yes |
-| PERF-026 | Heartbeat not throttled | Grep functions.php for `heartbeat_settings` filter | INFO | Yes |
+| PERF-025@2 | Emoji scripts loaded | Grep every `.php` of the theme (`functions.php`, `inc/`) and of its parent theme for `remove_action.*print_emoji` | INFO | Yes |
+| PERF-026@2 | Heartbeat not throttled | Grep every `.php` of the theme (`functions.php`, `inc/`) and of its parent theme for `heartbeat_settings` filter | INFO | Yes |
 | PERF-027 | wp_head not cleaned | Check for `remove_action.*rsd_link\|wlwmanifest_link\|wp_generator` | INFO | Yes |
 | PERF-028 | Block CSS loaded | Grep for `wp_dequeue_style.*wp-block-library` | INFO | Yes |
 | PERF-029@2 | XML-RPC not disabled | Grep for `xmlrpc_enabled.*__return_false` (duplicate of SEC-022, see the Same defect table in `skills/wp-audit-standards/SKILL.md`) | WARNING | Yes |
@@ -136,10 +136,10 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 | PERF-035 | Too many plugins | `$WP plugin list --status=active --format=count` | ≤20 | WARNING |
 | PERF-036 | Autoloaded options large | `$WP db query "SELECT SUM(LENGTH(option_value)) FROM $($WP db prefix)options WHERE autoload IN ('yes','on','auto-on','auto');"` | ≤800KB | WARNING |
 | PERF-037 | Top autoloaded options | `$WP db query "SELECT option_name, LENGTH(option_value) AS size FROM $($WP db prefix)options WHERE autoload IN ('yes','on','auto-on','auto') ORDER BY size DESC LIMIT 10;"` | Info only | INFO |
-| PERF-038 | No object cache | `$WP cache type` | Not "WP Object Cache" (default) | INFO |
+| PERF-038@2 | No object cache | `$WP cache type` | Anything but `Default`, which is what WP-CLI prints when no object cache is installed | INFO |
 | PERF-039 | Expired transients | `$WP db query "SELECT COUNT(*) FROM $($WP db prefix)options WHERE option_name LIKE '\_transient\_timeout\_%' AND option_value < UNIX_TIMESTAMP();"` | 0 | INFO |
 | PERF-040@2 | PHP version old (duplicate of SEC-026, see the Same defect table in `skills/wp-audit-standards/SKILL.md`) | `$WP eval "echo phpversion();"` | Not below SEC-026's floor | WARNING |
-| PERF-041 | OPcache off | `$WP eval "echo function_exists('opcache_get_status') && opcache_get_status() ? 'ON' : 'OFF';"` | ON | WARNING |
+| PERF-041@2 | OPcache off | The PHP that serves the site, never `$WP eval`: the command line has its own `opcache.enable_cli`, off by default. See *What the command line cannot measure* | `opcache.enable => On`; `UNMEASURED` ("needs the web server's PHP") when it cannot be read | WARNING |
 | PERF-042 | Database bloated | `$WP db size --tables --format=json` | Info only | INFO |
 | PERF-061 | Action Scheduler backlog not pruned | `$WP db query "SELECT COUNT(*) FROM $($WP db prefix)actionscheduler_actions WHERE status IN ('complete','failed','canceled');"` | ≤10,000 completed/failed/canceled rows | WARNING |
 | PERF-062 | `woocommerce_sessions` oversized | `$WP db query "SELECT COUNT(*) FROM $($WP db prefix)woocommerce_sessions WHERE session_expiry < UNIX_TIMESTAMP();"` | ≤1,000 expired rows | WARNING |
@@ -150,9 +150,9 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 | PERF-073 | Rank Math 404 monitor log growing without a cap (Yoast: `N/A (Yoast keeps no 404 log)`) | `$WP eval` reading `rank_math_404_logs` row count and size, and the monitor mode and limit stored in the `rank-math-options-general` option. See the procedure below; PERF-060 only checks that the table exists | ≤30,000 rows and ≤20MB, or a mode/limit that bounds it. N/A when the 404 Monitor module is off or the table does not exist | WARNING |
 | PERF-074 | Autoloaded options whose owner plugin or theme is not installed | `$WP eval` listing autoloaded options whose name prefix matches no installed plugin or theme, with their size. See the procedure below | ≤50KB of orphan autoloaded data | INFO |
 | PERF-043 | Too many revisions | `$WP post list --post_type='revision' --format=count` | ≤100 | INFO |
-| PERF-044 | Memory limit low | `$WP eval "echo defined('WP_MEMORY_LIMIT') ? WP_MEMORY_LIMIT : ini_get('memory_limit');"` | ≥256M | WARNING |
+| PERF-044@2 | Memory limit low | `$WP eval "echo WP_MEMORY_LIMIT;"`, then the web server's own `memory_limit`: the larger of the two applies. See *What the command line cannot measure* | Either ≥256M (`-1` is no limit). `UNMEASURED` when the constant is lower and the web value cannot be read | WARNING |
 | PERF-045 | Excessive cron events | `$WP cron event list --format=count` | ≤50 | INFO |
-| PERF-046 | Page generation time | `$WP eval "echo timer_stop();"` | <1.0s | WARNING |
+| PERF-046@2 | Page generation time | Median of 5 requests to the home page that no cache answers. See *What the command line cannot measure* | <1.0s; `UNMEASURED` when the site does not answer | WARNING |
 | PERF-060 | Rank Math module on without its table, or Yoast's own tables missing | Yoast: `$WP eval 'global $wpdb; foreach(["yoast_indexable","yoast_indexable_hierarchy","yoast_migrations","yoast_primary_term","yoast_seo_links"] as $t){ $n=$wpdb->prefix.$t; echo $n.": ".($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$n))===$n?"OK":"MISSING").PHP_EOL; }'`; a `MISSING` line means Yoast's migrations did not complete (`Fix: manual`, reactivate the plugin). Rank Math: `$WP eval 'global $wpdb; $m=(array)get_option("rank_math_modules",[]); foreach(["404-monitor"=>"rank_math_404_logs","redirections"=>"rank_math_redirections"] as $mod=>$t){ if(in_array($mod,$m,true)){ $n=$wpdb->prefix.$t; echo $n.": ".($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$n))===$n?"OK":"MISSING").PHP_EOL; } }'`. Enabling a module through `rank_math_modules` skips the activation that creates its table, so every request runs two failing queries (TTFB 1.7–5.8 s → 0.5–0.7 s once fixed on a real build). Fix: `$WP eval 'RankMath\Installer::create_tables(get_option("rank_math_modules"));'`, then re-run the check | No `MISSING` line; N/A when neither Rank Math nor Yoast is active. On a local clone, first read the sync tool's exclude list (`/wp-audit` Step 2.3, "Local clone — severity ceiling"): a table it skipped is `N/A (excluded by the sync tool)`, any other miss is `WARNING`, confirm on prod | CRITICAL |
 | PERF-048 | `fetchpriority` on a non-LCP element | Run PSI/Lighthouse on the homepage and read the `largest-contentful-paint-element` audit | LCP element is an `<img>` whenever any image carries `fetchpriority="high"` | WARNING |
 | PERF-054 | `loading="lazy"` on the real LCP element | Per template (not just the homepage), see "Procedure — finding the real LCP element" below | The element a `PerformanceObserver` reports for `largest-contentful-paint` never carries `loading="lazy"` | WARNING |
@@ -170,6 +170,22 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 | PERF-080 | Pages served over HTTP/1.1 | LIVE, confirmed production host only. `curl -s -o /dev/null -w '%{http_version}\n' <production_url>`. See "Procedure — HTTP version, static cache and TTFB" below | `2` or `3`. `UNMEASURED` ("needs the public URL") when only a clone was audited, never `PASS` or `N/A` | WARNING |
 | PERF-081 | Static files with no useful browser cache | LIVE, confirmed production host only. GET one theme stylesheet, one script, one font and one image from `uploads/`, and read `Cache-Control` and `Expires`. Same procedure | `max-age` of at least 30 days on each. `UNMEASURED` ("needs the public URL") when only a clone was audited, never `PASS` or `N/A` | WARNING |
 | PERF-082 | Slow first byte (TTFB) | LIVE, confirmed production host only. Median of 5 requests to each key template, through the production gate. Same procedure | Median ≤0.8s on each. `UNMEASURED` ("needs the public URL") when only a clone was audited, never `PASS` or `N/A` | WARNING |
+
+### What the command line cannot measure
+
+`$WP eval` runs the command line's PHP: another `php.ini`, another OPcache, no web server. What it
+says about OPcache, memory or time is about WP-CLI, so PERF-041, PERF-044 and PERF-046 ask the PHP
+that serves the site.
+
+- **PERF-041, PERF-044.** When the audited site is served by PHP-FPM on this machine or in its own
+  container, read that binary's configuration, of the version the site uses:
+  `php-fpm<version> -i | grep -E '^(opcache\.enable|memory_limit) '` (a pool may override it with
+  `php_admin_value`; read the site's pool file too). On any other host, take Tools > Site Health >
+  Info > Server from the operator. Neither available: `UNMEASURED`. Never write a probe file into
+  the site.
+- **PERF-046.** `for i in 1 2 3 4 5; do curl -s -o /dev/null -w '%{http_code} %{time_starttransfer}\n' "<home>/?nocache=$RANDOM"; done`,
+  through `bin/prod-gate.sh` on a production host. Use the median, and only answers with `200`. On a
+  local clone it is a `clone measurement` (below), never a finding.
 
 ### Procedures (read on demand)
 

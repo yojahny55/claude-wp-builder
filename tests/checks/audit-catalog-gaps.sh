@@ -46,11 +46,14 @@ p5=$(pattern SEC-005); p10=$(pattern SEC-010)
 while IFS= read -r l; do hits "$p5" "$l" || fail "SEC-005 misses: $l"; done <<'EOF'
 $api_key = 'abc123';
 $password="hunter2";
+$config['client_secret'] = 'abc123';
+  'api-key' => 'abc123',
 EOF
 while IFS= read -r l; do ! hits "$p5" "$l" || fail "SEC-005 reports: $l"; done <<'EOF'
 function send( string $token = '' ) {
 $secret = "";
 $password = get_option( 'x' );
+<label><?php esc_html_e( 'Password', 'demo' ); ?></label>
 EOF
 while IFS= read -r l; do hits "$p10" "$l" || fail "SEC-010 misses: $l"; done <<'EOF'
 chmod( $dir, 0777 );

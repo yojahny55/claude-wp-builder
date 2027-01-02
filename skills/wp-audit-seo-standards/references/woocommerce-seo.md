@@ -145,6 +145,10 @@ $WP eval "
 \$urls = file('<scratch>/sitemap-urls.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
 if (!\$urls) { echo \"UNMEASURED: the sitemap URL list is empty\n\"; return; }
 \$tax_meta   = get_option('wpseo_taxonomy_meta', []); // Yoast fallback for term-level robots.
+\$titles     = get_option('wpseo_titles', []);        // Yoast defaults per type and taxonomy.
+\$rm_on      = class_exists('\\RankMath\\Helper') && method_exists('\\RankMath\\Helper', 'is_post_indexable');
+\$yoast_on   = defined('WPSEO_VERSION');
+if (!\$rm_on && !\$yoast_on) { echo \"UNMEASURED: neither Rank Math nor Yoast is loaded; use the live fallback\n\"; return; }
 \$unresolved = fopen('<scratch>/sitemap-urls-unresolved.txt', 'w');
 foreach (\$urls as \$url) {
     \$noindex  = false;
@@ -152,12 +156,14 @@ foreach (\$urls as \$url) {
     \$post_id  = url_to_postid(\$url);
     if (\$post_id) {
         \$resolved = true;
-        \$rm = get_post_meta(\$post_id, 'rank_math_robots', true);
-        \$noindex = is_array(\$rm) && in_array('noindex', \$rm, true);
-        if (!\$noindex) {
-            // Yoast stores this as real post meta; confirmed against the Rank Math Yoast
-            // importer, which reads the same key when migrating a site off Yoast.
-            \$noindex = '1' === get_post_meta(\$post_id, '_yoast_wpseo_meta-robots-noindex', true);
+        // The effective value: most posts store nothing and take the default of their type, so
+        // reading only their own meta calls a whole noindexed type indexable.
+        if (\$rm_on) {
+            \$noindex = ! \RankMath\Helper::is_post_indexable(\$post_id, false);
+        } elseif (\$yoast_on) {
+            // '1' noindex, '2' index, anything else: the default of the type.
+            \$own = (string) get_post_meta(\$post_id, '_yoast_wpseo_meta-robots-noindex', true);
+            \$noindex = '1' === \$own || ('2' !== \$own && ! empty(\$titles['noindex-' . get_post_type(\$post_id)]));
         }
     } else {
         \$path  = trim((string) wp_parse_url(\$url, PHP_URL_PATH), '/');
@@ -166,14 +172,14 @@ foreach (\$urls as \$url) {
         \$term  = get_term_by('slug', \$slug, 'product_cat');
         if (\$term) {
             \$resolved = true;
-            \$rm = get_term_meta(\$term->term_id, 'rank_math_robots', true);
-            \$noindex = is_array(\$rm) && in_array('noindex', \$rm, true);
-            if (!\$noindex) {
+            if (\$rm_on) {
+                \$noindex = ! \RankMath\Helper::is_term_indexable(\$term);
+            } elseif (\$yoast_on) {
                 // Yoast never wrote real term meta for this — it lives in the
-                // wpseo_taxonomy_meta option, keyed by taxonomy then term ID. Confirmed
-                // against the same Rank Math Yoast importer (its termmeta() step).
-                \$field = \$tax_meta['product_cat'][\$term->term_id]['wpseo_noindex'] ?? '';
-                \$noindex = 'noindex' === \$field;
+                // wpseo_taxonomy_meta option, keyed by taxonomy then term ID: 'noindex',
+                // 'index', or 'default' for the value of the taxonomy.
+                \$field = \$tax_meta['product_cat'][\$term->term_id]['wpseo_noindex'] ?? 'default';
+                \$noindex = 'noindex' === \$field || ('index' !== \$field && ! empty(\$titles['noindex-tax-product_cat']));
             }
         }
     }

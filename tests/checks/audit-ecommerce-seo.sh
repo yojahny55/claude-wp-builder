@@ -45,7 +45,7 @@ agent_flat=$(tr '\n' ' ' < "$AGENT" | sed 's/  */ /g') || fail "could not read $
 # The commerce assertions read only what belongs to SEO-064..068: their table rows plus their
 # own procedure. A phrase that also appears elsewhere in the agent (UNMEASURED, site.commerce)
 # must not satisfy a gate that the commerce text itself has dropped.
-commerce_flat=$( { grep -E '^\| *SEO-06[4-8] *\|' "$AGENT" || true   # no rows: the per-code gate below names them
+commerce_flat=$( { grep -E '^\| *SEO-06[4-8](@[0-9]+)? *\|' "$AGENT" || true   # no rows: the per-code gate below names them
                    awk '/^### Procedure — commerce checks \(SEO-064 to SEO-068\)/ { f = 1; print; next }
                         f && /^(## |### )/ { exit }
                         f' "$AGENT"; } | tr '\n' ' ' | sed 's/  */ /g')
@@ -61,9 +61,9 @@ grep -Fq 'Read `skills/wp-audit-seo-standards/references/woocommerce-seo.md` (§
 
 # --- all five codes exist, in the agent's check table -------------------------------------
 for code in SEO-064 SEO-065 SEO-066 SEO-067 SEO-068; do
-  grep -Fq "| $code |" "$AGENT" || fail "$AGENT has no table row for $code"
+  grep -Eq "^\| $code(@[0-9]+)? \|" "$AGENT" || fail "$AGENT has no table row for $code"
   # The row is what an agent reads when it scans the table, so each carries its own gate.
-  grep -Eq "^\| *$code *\|[^|]*\| *WooCommerce only" "$AGENT" \
+  grep -Eq "^\| *$code(@[0-9]+)? *\|[^|]*\| *WooCommerce only" "$AGENT" \
     || fail "$AGENT's $code row lost its WooCommerce-only gate"
 done
 
