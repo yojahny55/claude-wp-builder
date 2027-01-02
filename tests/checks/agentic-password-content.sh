@@ -43,6 +43,7 @@ function wp_trim_words( $s, $n, $m ) { return $s; }
 function sanitize_title( $s ) { return strtolower( $s ); }
 function status_header( $c ) { $GLOBALS['status'] = $c; }
 function wp_json_encode( $d, $f = 0 ) { return json_encode( $d, $f ); }
+function __( $s, $d = '' ) { return 'Home' === $s ? 'Inicio' : $s; }
 function get_theme_mod( $k ) { return ''; }
 function get_option( $k, $f = '' ) { return $f; }
 function is_singular() { return true; }

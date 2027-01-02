@@ -116,6 +116,11 @@ function __starter___resolve_post_id($post_id) {
  * @return mixed Field value
  */
 function __starter___get_field($field_name, $post_id = false) {
+    // The field plugin may be off (an update, a fresh clone): templates then print their fallbacks
+    // instead of a fatal error on every page.
+    if (!function_exists('get_field')) {
+        return null;
+    }
     $lang    = __starter___get_current_lang();
     $post_id = __starter___resolve_post_id($post_id);
 
@@ -139,6 +144,9 @@ function __starter___get_field($field_name, $post_id = false) {
  * @return array Repeater rows
  */
 function __starter___get_repeater($field_name, $translatable_subfields = array(), $post_id = false) {
+    if (!function_exists('get_field')) {
+        return array();
+    }
     $lang     = __starter___get_current_lang();
     $post_id  = __starter___resolve_post_id($post_id);
     $repeater = get_field($field_name, $post_id);
@@ -172,6 +180,9 @@ function __starter___get_repeater($field_name, $translatable_subfields = array()
  * @return mixed Sub-field value
  */
 function __starter___get_sub_field($field_name) {
+    if (!function_exists('get_sub_field')) {
+        return null;
+    }
     $lang = __starter___get_current_lang();
 
     if ($lang !== __STARTER___DEFAULT_LANG) {
