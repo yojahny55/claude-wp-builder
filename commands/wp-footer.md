@@ -112,7 +112,7 @@ Dispatch the **wp-acf** agent with these instructions:
 >
 > For each new field:
 > 1. Add the primary language field after the existing Footer tab fields (before the Contact tab)
-> 2. Add the bilingual `_es` variant in the Spanish Translations tab
+> 2. Add its `_<lang>` variant, one for each secondary language, in that language's Translations tab, under either `i18n strategy`: options are one set for the whole site
 > 3. Follow the existing naming convention: `field_settings_footer_<element>`
 >
 > All fields use `'option'` as post ID. Instructions on the secondary-language fields name the

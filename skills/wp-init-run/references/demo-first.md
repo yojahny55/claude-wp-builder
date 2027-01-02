@@ -168,7 +168,15 @@ The user can override any field. Once confirmed, use these values for the rest o
   delete the indirection the alias table above exists to preserve. `/wp-yolo` Step 2.6
   makes the same exception in the same terms.
 
-  Otherwise, **run `/wp-tailwindify`** on the demo — do not merely suggest it. On the
+  Otherwise, **run `/wp-tailwindify`** on the demo — do not merely suggest it — in place, with a
+  copy of the original kept first:
+
+  ```bash
+  mkdir -p demo/.original && { [ -e demo/.original/index.html ] || cp demo/index.html demo/.original/index.html; }
+  ```
+
+  then `/wp-tailwindify demo/index.html --out demo/index.html`. Without `--out` the result goes to
+  `demo/index-tailwind.html`, which no later command reads and `/wp-seed` turns into a page. On the
   tailwind template the build transcribes from the demo, so a plain-CSS demo yields a
   plain-CSS theme. Whether to skip is decided on positive evidence that the demo is
   already Tailwind-native, never on the absence of a `<style>` block: a demo that keeps

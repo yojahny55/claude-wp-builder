@@ -196,7 +196,7 @@ What it does, in order — **you do not run any of these yourself**:
 | — Checkpoint | you edit the manifest if needed (skipped with `--yolo`) | |
 | 2 Build | `/wp-settings` → `/wp-cpt` per content type → `/wp-header` → `/wp-footer` → `/wp-section --transcribe` per section of every page → `/wp-page embed` for IDX/plugin pages | `fields/*.php`, `template-parts/*.php`, `page-<slug>.php`, CSS |
 | 2.5 Fonts | copies self-hosted fonts | `assets/fonts/` |
-| 3 Seed & finish | `/wp-seed` → CPT seeders → `/wp-finalize` → `/wp-polish` → `/wp-responsive-check` → `/wp-audit --all` | pages, menus, media, ACF values |
+| 3 Seed & finish | `/wp-seed` → CPT seeders → `/wp-finalize` → leftover sweep → `/wp-responsive-check` → `/wp-audit --all` | pages, menus, media, ACF values |
 | 3.5 Parity gate | static + WP-CLI + visual diff vs the demo | auto-fixes mechanical drift, **blocks** on anything it can't fix |
 | 4 Report | | what was built, skipped, and what needs review |
 

@@ -45,11 +45,11 @@ and import them in `index.js` first.
 > - Field keys: `field_<section>_<element>`
 > - Group key: `group_<section>`
 >
-> **Bilingual fields:**
-> For every text/textarea/wysiwyg field, create variants for each language:
-> - `<section>_<element>_en` (English)
-> - `<section>_<element>_es` (Spanish)
-> - Wrap each language variant in a conditional tab or group named by language
+> **Languages:** do your "Strategy check" first; it decides this.
+> - `i18n strategy: polylang`: NO language variants. One field per element, `<section>_<element>`.
+> - `suffix`, or no such line: `<section>_<element>` with no suffix holds the PRIMARY language, and
+>   each secondary language of `.claude/CLAUDE.md` adds `<section>_<element>_<lang>` in a tab named
+>   after it. Never suffix the primary language: `prefix_get_field()` reads it from the bare name.
 >
 > **Location rule:** Show on front page (or specified page template).
 >

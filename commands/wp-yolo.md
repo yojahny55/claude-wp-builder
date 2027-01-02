@@ -270,6 +270,9 @@ Drive the existing commands/agents in this exact order, reading everything from 
    Pass **`--no-teaser`** when the contentType has `hasTeaser: false`, OR when no
    `sections[].kind == "cpt-teaser"` with `cpt == <name>` exists anywhere in the manifest —
    otherwise let `/wp-cpt` build the teaser.
+   Pass **`--no-inject`** when such a section exists, but none of them is on the `role: home` page:
+   the teaser file is built and the home page does not get a section its demo never had. Item 6
+   places it.
 3. **`/wp-header`** — the shared header → `header.php` + nav-walker + registered menus.
 4. **`/wp-footer`** — the shared footer → `footer.php`.
 5. **Home page sections** — for the `pages[role=home]` entry: if the scope reconciliation
@@ -330,7 +333,10 @@ Drive the existing commands/agents in this exact order, reading everything from 
      `cssRules` and never the backup at `demo/.original/<slug>.html`.
    - `kind: "contact"` → `/wp-section <name> --cf7 --page <slug> --target page-<slug>.php --transcribe --block <block> --css <css-source> --defer-promotion`,
      same transcribe dispatch.
-   - `kind: "cpt-teaser"` on an inner page → same skip rule as step 5 (owned by `/wp-cpt`).
+   - `kind: "cpt-teaser"` on an inner page → do not dispatch `/wp-section`: `/wp-cpt` owns the file
+     and built it in step 2. Place it, in this section's position among the page's sections:
+     `get_template_part( 'template-parts/section', '<cpt>' );` in `page-<slug>.php`, once. Nothing
+     else does, and without that line the page ships without the section.
 
    > **Template routing.** As in step 5, no template flag; `/wp-section` reads `Template:` from `.claude/CLAUDE.md` itself. When `Template:` is `tailwind`, `/wp-section` dispatches `wp-tailwind` in author mode instead of `wp-css`, and `--css` is the Step 2.6-converted page.
 
@@ -436,8 +442,17 @@ Run, in order:
    `${CLAUDE_PLUGIN_ROOT}/commands/wp-finalize.md` and execute every step in this same
    run). It runs the 3-layer demo-parity gate (Layers 1-3) that signs off delivery;
    Step 5.5 consumes its findings. Without it there is no gate result and no delivery.
-5. **`/wp-polish`** — MANDATORY. Same dispatch. Cleans the seeded site and theme
-   (menus, placeholders, leftovers) after seeding, so it runs after item 1, never before.
+5. **Leftover sweep** — MANDATORY. No command owns this one; do it here, after item 1 has seeded
+   the site. Fix what it finds, and list in Step 6 what you could not:
+   - `$WP post list --post_type=post,page --post_status=any --fields=ID,post_name,post_status` holds
+     no `hello-world` or `sample-page`: delete an untouched one (`post_modified` equal to
+     `post_date`), report an edited one;
+   - `$WP eval-file "${CLAUDE_PLUGIN_ROOT}/skills/wp-cli-patterns/scripts/audit-menu-links.php"`
+     reports no menu item that leads nowhere;
+   - no seeded page or option holds `lorem ipsum`.
+   **Never run `/wp-polish` in this phase.** It normalizes the demo's HTML and touches neither the
+   site nor the theme: here it would rewrite `demo/` after the theme was built from it, and the
+   parity gate would compare the site with another demo.
 6. **`/wp-responsive-check`** — MANDATORY. Same dispatch; it forwards to
    `/wp-demo-verify` against the built site. Fold every **blocking** finding it reports
    into Step 6. Findings printed `[advisory]` (rows flagged `"advisory": true` in

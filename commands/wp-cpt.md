@@ -1,7 +1,7 @@
 ---
 description: Custom post type builder — registers a CPT and generates its fields, archive, single, optional teaser query-section, and seed helper
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
-argument-hint: "<name> [--no-teaser] [--from-demo <section-name>] [--force-adopted]"
+argument-hint: "<name> [--no-teaser] [--no-inject] [--from-demo <section-name>] [--force-adopted]"
 ---
 
 # WP CPT — Custom Post Type Builder
@@ -26,6 +26,9 @@ call (and ignore it everywhere else): the operator chose to build on an adopted 
 ## Step 1: Parse Arguments
 - **First word** = CPT name, singular lowercase (e.g., `team`, `service`, `project`). Required.
 - `--no-teaser` = skip the teaser query-section.
+- `--no-inject` = build the teaser (`template-parts/section-<name>.php`, its fields and CSS) but leave
+  `front-page.php` alone: the caller places it in the page whose demo has it. This holds on both
+  template branches; tell every dispatched agent.
 - `--from-demo <section-name>` = read field/seed hints from that section in `demo/index.html`.
 
 If no name: print usage error and exit.
@@ -222,7 +225,7 @@ Dispatch **wp-template** + **wp-acf** + **wp-css** (mirror the /wp-section flow;
 > - Render N cards via `template-parts/<name>/card.php`
 > - "Show more" button → `get_post_type_archive_link('<name>')`
 > `fields/section-<name>.php`: chrome-only ACF group (heading, intro, button_label) — NOT the items
-> Inject `get_template_part('template-parts/section', '<name>')` into `front-page.php` at the sections placeholder.
+> Inject `get_template_part('template-parts/section', '<name>')` into `front-page.php` at the sections placeholder — unless `--no-inject` was passed.
 
 ## Step 6: Seed helper
 

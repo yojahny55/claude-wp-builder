@@ -1,6 +1,6 @@
 ---
 description: Scaffold a new WordPress project — copies starter theme, replaces placeholders, generates .claude/CLAUDE.md
-allowed-tools: Read, Write, Edit, Bash, Grep, Glob, AskUserQuestion
+allowed-tools: Read, Write, Edit, Bash, Grep, Glob, AskUserQuestion, Agent
 argument-hint: "[project-name] [--path=<dir>] [--mode=cinematic|--starter=__cinematic__|--template=tailwind|cinematic] [--acf-flavor=scf|acf-pro] [--i18n=suffix|polylang] [--no-hybrid] [--force-adopted]"
 ---
 

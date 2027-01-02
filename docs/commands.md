@@ -190,7 +190,7 @@ reconcile (`docs/.scope-manifest.json`: `theme` builds normally, `idx`/`plugin` 
 reported) → `/wp-tailwindify` → build (`/wp-settings`, `/wp-cpt` per content type,
 `/wp-header`, `/wp-footer`, `/wp-section --transcribe --block --css` per section,
 `/wp-page embed` for provider pages) → font carry → `/wp-seed --exclude-slugs <cpt-archives>`
-→ CPT seeders → `/wp-finalize` → `/wp-polish` → `/wp-responsive-check` → `/wp-audit --all`
+→ CPT seeders → `/wp-finalize` → leftover sweep → `/wp-responsive-check` → `/wp-audit --all`
 → demo-parity gate
 (auto-fixes mechanical drift, blocks otherwise) → report. Never reimplements a builder; it
 dispatches the commands above.

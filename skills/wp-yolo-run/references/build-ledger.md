@@ -45,7 +45,7 @@ Two kinds of step are deliberately absent, and adding them would each cause a de
   reverting it. A resume simply runs it. A ledger entry here would be a second source of
   truth for a question the command already answers, and a stale one skips a seed the
   demo needs.
-- **Steps that measure.** The Tailwind rebuild, `/wp-finalize`, `/wp-polish`,
+- **Steps that measure.** The Tailwind rebuild, `/wp-finalize`, the leftover sweep,
   `/wp-responsive-check` and the Step 5.5 parity gate all read the **live site**.
   Skipping one because an earlier run performed it would report a gate result for a
   build that no longer exists — a signed-off deliverable nobody measured. These always

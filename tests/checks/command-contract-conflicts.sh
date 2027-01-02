@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Instructions in one file that another file forbids, or that name a command for work it does not
+# do. An agent follows whichever it read last, so the build came out wrong and nothing failed.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+. tests/lib/assert.sh
+gone() { [ "$(grep -Fc -- "$2" "$1" || true)" = 0 ] || fail "$1 is back to: $2 ($3)"; }
+
+# /wp-polish normalizes demo HTML. The full build ran it after seeding "to clean the site".
+y=commands/wp-yolo.md
+need_token $y '**Leftover sweep** — MANDATORY'
+need_token $y '**Never run `/wp-polish` in this phase.**'
+need_token $y 'scripts/audit-menu-links.php'
+[ "$(sed -n '/^## Step 5: Phase 3/,/^## Step 5\.5/p' $y | grep -c '^[0-9]*\. \*\*`/wp-polish')" = 0 ] || fail "$y runs /wp-polish over the built site again"
+
+# A teaser that only an inner page has was injected into the front page, and nowhere else.
+need_token $y '**`--no-inject`**'
+need_token $y 'without that line the page ships without the section'
+need_token commands/wp-cpt.md '`--no-inject` = build the teaser'
+need_token commands/wp-cpt.md 'unless `--no-inject` was passed'
+
+# The primary language has no suffix; posts under Polylang have none at all; options always do.
+n=skills/wp-section-run/references/non-contact.md
+gone $n '<section>_<element>_en' "a suffixed primary field is one prefix_get_field() never reads"
+need_token $n '`i18n strategy: polylang`: NO language variants'
+gone commands/wp-settings.md '<field_name>_en' "a suffixed primary field is one prefix_get_field() never reads"
+for f in commands/wp-header.md commands/wp-footer.md commands/wp-settings.md; do
+  need_token $f 'one set for the whole' "$f does not say that options keep their _<lang> fields"
+done
+gone commands/wp-header.md 'emit no `_<lang>` duplicate fields' "wp-acf keeps them in options"
+need_token agents/wp-acf.md 'The ONE exception is the **theme settings / options group**'
+
+# Without --out the converted demo went to a file nothing reads and /wp-seed publishes.
+d=skills/wp-init-run/references/demo-first.md
+need_token $d '/wp-tailwindify demo/index.html --out demo/index.html'
+need_token $d 'demo/.original/index.html'
+
+# A command that dispatches an agent must be allowed to.
+for c in wp-init wp-woo-setup; do
+  [ "$(sed -n '2,6p' "commands/$c.md" | grep -Ec '^allowed-tools:.*[ ,]Agent([ ,]|$)')" = 1 ] || fail "commands/$c.md dispatches agents without Agent in allowed-tools"
+done
+echo "PASS: commands and agents agree"
