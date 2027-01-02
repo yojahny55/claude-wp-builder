@@ -31,7 +31,8 @@ function pinu_runs( $file ) {
 	$tokens = token_get_all( $code );
 	foreach ( $tokens as $i => $t ) {
 		// `<?` is text to a command line with short_open_tag off, and code to a web server with it on.
-		if ( is_array( $t ) && T_INLINE_HTML === $t[0] && preg_match( '/<\?(?!xml\b)/i', $t[1] ) ) {
+		// Only a real XML declaration is spared: `<?xml: system()` is a goto label and then a call.
+		if ( is_array( $t ) && T_INLINE_HTML === $t[0] && preg_match( '/<\?(?!xml\s+version\s*=)/i', $t[1] ) ) {
 			return true;
 		}
 		if ( is_array( $t ) && in_array( $t[0], $quiet, true ) || ';' === $t ) {

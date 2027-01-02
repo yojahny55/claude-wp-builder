@@ -91,12 +91,13 @@ printf '<?php\n// exit;\nexit( system( "id" ) );' > "$u/trick.php"
 printf '\n  <?= `id` ?>' > "$u/short.phtml"
 printf '<?php eval($_POST["x"]);' > "$u/2026/shell.PHP"
 printf '<? system($_GET["c"]);' > "$u/tag.php"
+printf '<?xml: system($_GET["c"]);' > "$u/label.php"
 printf '<?xml version="1.0"?>\n<a/>' > "$u/feed.php"
 printf 'not php <?php echo 1;' > "$u/readme.txt"
 ln -s "$u" "$u/2026/loop"
 out=$(php -d short_open_tag=0 skills/wp-cli-patterns/scripts/php-in-uploads.php "$u") || fail "the scanner exited $?"
-[ "$(tail -n 1 <<<"$out")" = 'php-in-uploads: 4 executable, 5 inert' ] || fail "the scanner counted: $out"
-for f in trick.php short.phtml shell.PHP tag.php; do [ "$(grep -c "EXECUTABLE .*$f" <<<"$out")" = 1 ] || fail "the scanner missed $f: $out"; done
+[ "$(tail -n 1 <<<"$out")" = 'php-in-uploads: 5 executable, 5 inert' ] || fail "the scanner counted: $out"
+for f in trick.php short.phtml shell.PHP tag.php label.php; do [ "$(grep -c "EXECUTABLE .*$f" <<<"$out")" = 1 ] || fail "the scanner missed $f: $out"; done
 rc=0; php skills/wp-cli-patterns/scripts/php-in-uploads.php "$T/none" >/dev/null 2>&1 || rc=$?
 [ "$rc" = 2 ] || fail "an unreadable uploads exited $rc, want 2 (unmeasured)"
 
