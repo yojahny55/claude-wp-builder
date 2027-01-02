@@ -69,9 +69,18 @@ Without `environments`, the checks below are all there is.
 ### 1.5.1: Is the destination occupied?
 
 ```bash
-bash -c "$WP db tables --format=count 2>/dev/null || echo 0"
-bash -c "find wp-content/uploads -type f 2>/dev/null | wc -l"
+bash "${CLAUDE_PLUGIN_ROOT}/bin/clone-destination.sh" '<project-path>' --wrapper "$WP"
 ```
+
+| Exit | Means | Do |
+|---|---|---|
+| `0`, `destination: empty` | no WordPress tables and no uploads | proceed silently |
+| `0`, `destination: fresh` | tables exist, holding only what `/wp-create` leaves | take the 1.5.2 backup without asking, then proceed |
+| `10`, `destination: occupied` | there is content, and the line says what | 1.5.2, then 1.5.3 |
+| `2` | the database could not be read | **stop**. Not knowing is not empty: never import over it, `--force` or not |
+
+It prints the counts it decided on. `--db-only` leaves `uploads/` out, for the one case where
+this clone already copied files there.
 
 **An empty destination proceeds silently.** That is the ordinary case — a fresh
 `/wp-create` environment — and a gate that announces itself on every ordinary run is a gate
@@ -79,7 +88,8 @@ people learn to skip past. It speaks only when there is something to lose.
 
 ### 1.5.2: Back up what is about to be replaced
 
-Whenever the destination is occupied, back it up **before** asking anything:
+Whenever the destination is occupied, back it up **before** asking anything. A `fresh` one gets
+the same backup and no question, because settings nobody counted may be in it:
 
 ```bash
 B=$(bash "${CLAUDE_PLUGIN_ROOT}/bin/wp-backup.sh" '<project-path>' --out ~/.wp-clone-backups --label pre-clone) || exit 1

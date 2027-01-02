@@ -363,7 +363,8 @@ Print one block, then the rollback:
 - Commits made since the last reviewed point (git roots only).
 - **Rollback**: `bash "${CLAUDE_PLUGIN_ROOT}/bin/wp-restore.sh" '<wp-root>' "$B" --wrapper "$WP"`
   (checks the sums, imports `db.sql`, verifies the site URL and counts; `--wrapper` because the
-  project may have no manifest); then restore files by extracting the matching tar
+  project may have no manifest; when the update left the site unable to answer `option get siteurl`,
+  add `--yes --no-pre-restore`: a broken database cannot be copied first); then restore files by extracting the matching tar
   over the root (`tar -xzf "$B/plugins.tar.gz" -C <wp-root>/wp-content` after removing the
   updated plugin directories; `tar -xzf "$B/core.tar.gz" -C <wp-root>` for core), then
   `$WP cache flush`. Database migrations in Step 4 are only undone by the db import, so restore

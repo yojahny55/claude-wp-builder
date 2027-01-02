@@ -41,6 +41,11 @@ need 'chmod 600' 'does not restrict the dump permissions locally'
 need 'leaves a window in which the dump already exists' \
   'does not explain why umask is set in the same shell rather than chmod afterwards'
 
+# A dump cut short is a valid gzip: only its footer says it is whole, on both machines.
+need "gunzip -c '\\\$REMOTE_DUMP' | tail -n 5 | grep -c 'Dump completed'" 'does not read the footer of the remote dump'
+need "\$LOCAL_DUMP\\\" | grep -c 'Dump completed'" 'does not read the footer of the dump it downloaded'
+need '**No `Dump completed`, no import.**' 'imports a dump with no footer'
+
 # Both copies deleted, and neither deletion conditional on the preceding step succeeding.
 need 'Delete the remote copy whether or not the transfer worked' \
   'makes the remote cleanup conditional on a successful transfer'
