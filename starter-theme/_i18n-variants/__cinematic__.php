@@ -70,6 +70,11 @@ function __starter___b(string $en, string $es = ''): string {
  * pll_register_string() and read it back through pll__().
  */
 function __starter___setting(string $name): string {
+    // The field plugin may be off (an update, a fresh clone): templates then print their fallbacks
+    // instead of a fatal error on every page.
+    if (!function_exists('get_field')) {
+        return '';
+    }
     $lang  = __starter___current_lang();
     $value = $lang === 'es' ? (string) get_field($name . '_es', 'option') : '';
     if ($value === '') {

@@ -22,9 +22,20 @@
   const mqReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const stage    = document.querySelector('.stage');
-  const videos   = Array.from(document.querySelectorAll('.stage__v'));
-  const canvases = Array.from(document.querySelectorAll('.stage__c'));
   const scenes   = Array.from(document.querySelectorAll('.scene'));
+  // One slot per scene, filled by data-idx. A scene with no video prints no <video> and no
+  // <canvas>, so the order in the document is not the scene's number: counting by order gave
+  // every scene after it the clip of the next one. An empty slot stays null.
+  const byScene  = sel => {
+    const slots = new Array(scenes.length).fill(null);
+    document.querySelectorAll(sel).forEach((el, i) => {
+      const idx = el.dataset.idx === undefined ? i : Number(el.dataset.idx);
+      if (idx in slots) slots[idx] = el;
+    });
+    return slots;
+  };
+  const videos   = byScene('.stage__v');
+  const canvases = byScene('.stage__c');
 
   // cinematic.css sets --nav-h to the bar's height with the default wordmark, which a
   // logo, a longer menu or a restyle changes. Keep it equal to the rendered .nav so
@@ -147,6 +158,13 @@
       e.preventDefault();
       if (window.lenis) window.lenis.scrollTo(el, { duration: 1.4 });
       else el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // preventDefault() also cancels what the browser does for the keyboard: without this the
+      // skip link scrolls and the next Tab goes back to the menu it was meant to skip.
+      if (!el.matches('a[href], button, input, select, textarea, [tabindex]')) {
+        el.setAttribute('tabindex', '-1');
+        el.style.outline = 'none'; // A region, not a control: it shows no ring, as natively.
+      }
+      el.focus({ preventScroll: true });
     });
   });
 
