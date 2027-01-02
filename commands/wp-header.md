@@ -112,12 +112,13 @@ Dispatch the **wp-acf** agent with these instructions:
 > For each new field, following the project's `i18n strategy` (read from
 > `.claude/CLAUDE.md`):
 > 1. Add the primary language field after the existing Header tab fields (before the Footer tab)
-> 2. Under `suffix` only: add the bilingual `_es` variant in the Spanish
->    Translations tab. Under `polylang`, emit no `_<lang>` duplicate fields —
->    one field, one value per language-post; that is what Polylang is for.
+> 2. Add its `_<lang>` variant, one for each secondary language, in that language's
+>    Translations tab, **under `polylang` too**. These are options, one set for the whole
+>    site: Polylang translates posts and never reaches them, so without the variant the
+>    header shows one language everywhere ("Strategy check" in `agents/wp-acf.md`).
 > 3. Follow the existing naming convention: `field_settings_header_<element>`
 >
-> All fields use `'option'` as post ID. Under `suffix`, instructions on the
+> All fields use `'option'` as post ID. Instructions on the
 > secondary-language fields name the project's primary language and are written in it —
 > "Leave empty to use the English version." on an English-primary project. See "Editor
 > Language" in `agents/wp-acf.md`.

@@ -1,7 +1,7 @@
 ---
 description: Custom post type builder — registers a CPT and generates its fields, archive, single, optional teaser query-section, and seed helper
 allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
-argument-hint: "<name> [--no-teaser] [--from-demo <section-name>] [--force-adopted]"
+argument-hint: "<name> [--no-teaser] [--no-inject] [--pages <slug,slug>] [--from-demo <section-name>] [--force-adopted]"
 ---
 
 # WP CPT — Custom Post Type Builder
@@ -26,6 +26,12 @@ call (and ignore it everywhere else): the operator chose to build on an adopted 
 ## Step 1: Parse Arguments
 - **First word** = CPT name, singular lowercase (e.g., `team`, `service`, `project`). Required.
 - `--no-teaser` = skip the teaser query-section.
+- `--no-inject` = build the teaser (`template-parts/section-<name>.php`, its fields and CSS) but leave
+  `front-page.php` alone: the caller places it in the page whose demo has it. This holds on both
+  template branches; tell every dispatched agent.
+- `--pages <slug,slug>` = the inner pages that show the teaser. It decides where its fields are edited:
+  `prefix_get_field()` reads them from the page being shown, so a group bound to the front page alone
+  leaves them out of reach on `about`. Goes to the **wp-acf** dispatch of Step 5, on both branches.
 - `--from-demo <section-name>` = read field/seed hints from that section in `demo/index.html`.
 
 If no name: print usage error and exit.
@@ -165,7 +171,8 @@ Dispatch **wp-acf** agent:
 > - Fields inferred from the demo card (or `--from-demo` section): image (photo/thumbnail),
 >   text (name/title — usually the post title, skip if so), text (role/subtitle), textarea/wysiwyg (bio/description),
 >   repeater (socials: platform + url) when present
-> - Bilingual variants per `wp-bilingual` when languages has a secondary
+> - Languages: do your "Strategy check" first. Under `polylang`, no `_<lang>` variants; under `suffix`,
+>   the bare name is the primary language and each secondary adds `_<lang>`
 > - Group key: `group_<name>`
 
 ## Step 4: Archive and single templates
@@ -210,6 +217,13 @@ Dispatch **wp-css** agent (routed — see "CSS agent routing" above; on `tailwin
 
 ## Step 5: Teaser query-section (unless --no-teaser)
 
+**On both template branches**, put these two lines in the dispatch of whichever agent writes the
+field group and the template:
+
+> - Location of `fields/section-<name>.php`, one OR group each: `page_type == front_page` unless
+>   `--no-inject` was passed, and `page_template == page-<slug>.php` for each slug of `--pages`.
+> - With `--no-inject`, do not touch `front-page.php`.
+
 **This step is the `basic` branch.** On `tailwind` it does not run at all — dispatch
 `wp-tailwind` in author mode with "The `tailwind` prompt body" above instead, and do not
 follow the quoted instructions below.
@@ -221,8 +235,8 @@ Dispatch **wp-template** + **wp-acf** + **wp-css** (mirror the /wp-section flow;
 > - Section chrome from ACF: `prefix_get_field('<name>_heading')`, intro, button label
 > - Render N cards via `template-parts/<name>/card.php`
 > - "Show more" button → `get_post_type_archive_link('<name>')`
-> `fields/section-<name>.php`: chrome-only ACF group (heading, intro, button_label) — NOT the items
-> Inject `get_template_part('template-parts/section', '<name>')` into `front-page.php` at the sections placeholder.
+> `fields/section-<name>.php`: chrome-only ACF group (heading, intro, button_label) — NOT the items.
+> Inject `get_template_part('template-parts/section', '<name>')` into `front-page.php` at the sections placeholder — unless `--no-inject` was passed.
 
 ## Step 6: Seed helper
 

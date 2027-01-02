@@ -120,10 +120,9 @@ grep -q 'no WPML, no Polylang' "skills/wp-bilingual/SKILL.md" && {
 
 # ── /wp-header: the two dispatched prompts must branch on i18n strategy ────
 # The merge left Step 4's wp-template prompt and Step 6's wp-acf prompt
-# suffix-shaped and unconditional: per-language menu locations and `_es`
-# duplicates, ordered no matter the strategy. A polylang project obeying them
-# registers locations Step 7 does not create and fields Polylang cannot
-# serve. Each needle is scoped to its step's QUOTED lines — the only text a
+# suffix-shaped and unconditional. A polylang project obeying Step 4 registers
+# locations Step 7 does not create. Step 6 is the opposite case: its fields are
+# options, so they keep their suffix under either strategy. Each needle is scoped to its step's QUOTED lines — the only text a
 # dispatched agent ever sees — so a passing prose mention elsewhere cannot
 # satisfy it, and the prose is flattened so a re-wrap cannot break it. Each
 # FAIL names the token to restore; a deliberate rephrase must update this
@@ -146,8 +145,8 @@ printf '%s' "$h4" | grep >/dev/null -cF 'pll_the_languages' \
   || { echo "FAIL: wp-header's Step 4 prompt never hands the wp-template agent pll_the_languages() for the polylang switcher — under polylang the header would build a suffix-model switcher over pages that have no suffix URLs"; exit 1; }
 printf '%s' "$h4" | grep >/dev/null -cF 'the bare location' \
   || { echo "FAIL: wp-header's Step 4 prompt never tells wp-template to use the bare nav location under polylang — the agent writes 'primary_' . prefix_get_current_lang(), a location Step 7 does not register on that strategy"; exit 1; }
-printf '%s' "$h6" | grep >/dev/null -cF 'no `_<lang>` duplicate' \
-  || { echo "FAIL: wp-header's Step 6 prompt never tells wp-acf that polylang emits no _<lang> duplicate fields — the agent writes _es variants Polylang cannot serve, and /wp-finalize Check 2 then reports a bilingual failure on correct work"; exit 1; }
+printf '%s' "$h6" | grep >/dev/null -cF 'under `polylang` too' \
+  || { echo "FAIL: wp-header's Step 6 prompt does not keep the _<lang> fields of the options page under polylang — options are one set for the whole site, Polylang never reaches them, and the header shows one language everywhere (the exception in agents/wp-acf.md)"; exit 1; }
 
 # ── /wp-finalize must branch its checks on i18n strategy ────────────────────
 # The merge left Check 2 (field _en/_es coverage), Check 4 item 5, Check 7

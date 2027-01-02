@@ -198,7 +198,7 @@ page changed underneath it.
 Normalizes every page, reconciles it against `docs/.scope-manifest.json` (IDX/plugin pages
 become embed shells, out-of-scope pages are skipped), then drives `/wp-settings` → `/wp-cpt`
 → `/wp-header` → `/wp-footer` → `/wp-section --transcribe` per section → `/wp-seed` →
-`/wp-finalize` → `/wp-polish` → `/wp-demo-verify`, and finishes with a demo-parity gate that
+`/wp-finalize` → leftover sweep → `/wp-demo-verify`, and finishes with a demo-parity gate that
 auto-fixes mechanical drift and blocks on anything it cannot fix. You run nothing else.
 
 ### Path B — step by step

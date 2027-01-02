@@ -168,7 +168,35 @@ The user can override any field. Once confirmed, use these values for the rest o
   delete the indirection the alias table above exists to preserve. `/wp-yolo` Step 2.6
   makes the same exception in the same terms.
 
-  Otherwise, **run `/wp-tailwindify`** on the demo — do not merely suggest it. On the
+  Otherwise, **run `/wp-tailwindify`** on the demo — do not merely suggest it — in place, with a
+  copy of the original kept first:
+
+  **Only when this run copied a new file over `demo/index.html`** (`/wp-init <path>.html`), first set
+  the previous demo's original aside, under a name nothing reads:
+
+  ```bash
+  bash -c 'o=demo/.original; rm -f $o/.by-init; [ ! -e $o/index.html ] || mv $o/index.html $o/index.html.$(date +%s)'
+  ```
+
+  Then, always, once you have decided below that the page converts:
+
+  ```bash
+  bash -c 'o=demo/.original; mkdir -p $o; if sha256sum -c --status $o/.by-init 2>/dev/null || cmp -s demo/index.html $o/index.html; then echo "backup: kept"; elif [ -e $o/index.html ]; then echo "backup: not from this page"; else cp demo/index.html $o/index.html && echo "backup: made"; fi'
+  ```
+
+  It never replaces a backup: the page may be a converted one, and then the backup is the only plain
+  copy there is.
+
+  then `/wp-tailwindify demo/index.html --out demo/index.html`, and last, unless the
+  backup said `not from this page`, leave the mark that tells `/wp-yolo` Step 2 this conversion was
+  yours and nobody has edited the page since (without it `/wp-yolo` stops and says why):
+
+  ```bash
+  sha256sum demo/index.html > demo/.original/.by-init
+  ```
+
+  Without `--out` the result goes to
+  `demo/index-tailwind.html`, which no later command reads and `/wp-seed` turns into a page. On the
   tailwind template the build transcribes from the demo, so a plain-CSS demo yields a
   plain-CSS theme. Whether to skip is decided on positive evidence that the demo is
   already Tailwind-native, never on the absence of a `<style>` block: a demo that keeps

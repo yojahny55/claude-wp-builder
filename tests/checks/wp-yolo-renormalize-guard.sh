@@ -44,7 +44,7 @@ need 'reports success' 'does not say the degraded build still reports success'
 
 # The signal, and the way out. A refusal that does not say how to proceed is a dead end.
 need 'demo/.original/' 'does not name the signal that a conversion has run'
-need 'cp demo/.original/*.html demo/' 'does not give the restore command in the refusal'
+need 'mv demo/.original/*.html demo/' 'does not give the restore command in the refusal'
 
 # --force discards the THEME. It says nothing about the demo, and letting it through here
 # would rebuild from converted markup into exactly the degraded output above -- with the

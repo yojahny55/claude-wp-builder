@@ -62,10 +62,10 @@ Dispatch the **wp-acf** agent with these instructions:
 > **Rules:**
 > 1. DO NOT remove or modify existing fields — only ADD new ones
 > 2. If adding a new logical group, create a new Tab field to organize it
-> 3. For ALL text, textarea, and wysiwyg fields, create bilingual variants:
->    - `<field_name>_en` (English variant)
->    - `<field_name>_es` (Spanish variant)
->    - (adjust languages to match project config)
+> 3. For ALL text, textarea, and wysiwyg fields, `<field_name>` with no suffix holds the
+>    project's PRIMARY language, and each secondary language adds `<field_name>_<lang>`. Under
+>    either `i18n strategy`: options are one set for the whole site, and Polylang never reaches
+>    them. Never suffix the primary language
 > 4. Follow the existing field naming convention in the file
 > 5. Use appropriate field types: text, textarea, wysiwyg, image, url, true_false, select, repeater, etc.
 > 6. Add helpful instructions/descriptions to fields so the client understands what each one does

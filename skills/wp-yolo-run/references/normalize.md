@@ -17,15 +17,27 @@
 bash -c "test -d demo/.original && ls demo/.original/*.html 2>/dev/null | head -1"
 ```
 
-If it holds any page, stop:
+**One case continues: `/wp-init` converted the demo and nothing was built from it.** It leaves
+`demo/.original/.by-init`, the sum of the page it wrote. When that page is still the same, put the
+original back and go on; Step 2.6 converts it again after normalize has read its CSS:
+
+```bash
+bash -c 'if [ -f demo/.original/.by-init ] && [ "$(ls -1 demo/.original/*.html | wc -l)" = 1 ] && sha256sum -c --status demo/.original/.by-init; then mv demo/.original/index.html demo/index.html && rm demo/.original/.by-init && echo "restored the demo /wp-init had converted"; fi'
+```
+
+The backup is moved, not copied: Step 2.6 makes it again, and a run cut short before that finds a plain
+demo and no backup, so the next one can start. It prints nothing when there is no mark, or when somebody edited the converted page: restoring would
+throw that work away, so the stop below applies.
+
+Otherwise, if `demo/.original/` holds any page, stop:
 
 ```
 Error: demo/ has already been converted to Tailwind (demo/.original/ holds <n> pristine pages).
 Normalizing converted markup would empty the manifest's cssRules, fonts and backgrounds —
 silently, and the build would still report success.
 
-Restore the originals first, then run again:
-  cp demo/.original/*.html demo/
+Restore the originals first (mv, not cp: this check looks for the copies), then run again:
+  mv demo/.original/*.html demo/
 Or run against a pristine copy of the demo folder.
 ```
 

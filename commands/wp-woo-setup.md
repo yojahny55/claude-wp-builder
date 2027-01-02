@@ -1,6 +1,6 @@
 ---
 description: Record what a WooCommerce store sells and how, then bring the store in line with it — tier, address, currency, pages, shipping, tax, Stripe in test mode, bot protection
-allowed-tools: Read, Write, Edit, Bash, Grep, Glob
+allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Agent
 argument-hint: "[project-path] [--force] [--store-theme]"
 ---
 
