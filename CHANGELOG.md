@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+## [1.51.2] - 2027-01-01
+
+### Fixed
+
+- **Auditors no longer give a verdict on something they did not measure.** Security: three AIOS keys
+  that the plugin does not have are replaced by the real ones; SQL injection is looked for in every
+  `$wpdb` read, not only `query()`; empty guard files in `uploads` are not backdoors
+  (`php-in-uploads.php` reads what would run); `WP_DEBUG_DISPLAY` counts only with `WP_DEBUG` on.
+  Performance: a site with no object cache passed; OPcache, memory and page time were WP-CLI's own.
+  Accessibility and practices: a child or block theme with no `header.php` of its own was a false
+  CRITICAL. GEO: the site type probe was fatal without ACF, and a `noindex` page was asked for a
+  canonical. SEO: robots are read as they apply, type defaults included; sitemap checks cover every
+  public type; no meta description at all read as OK; child themes are scanned. Changed checks carry
+  a new revision (`@2`), so a project audited before is told to measure them again.
+
+- **Commands no longer contradict the agents they dispatch.** `/wp-yolo` ran `/wp-polish` over the
+  built site, a command that only rewrites demo HTML; it now sweeps the leftovers itself. A CPT
+  teaser that belongs to an inner page is placed there and not on the home page (`/wp-cpt
+  --no-inject`). Section and settings fields follow one language rule: the primary language has no
+  suffix, posts have no variants under Polylang, options always keep them. `/wp-init` converts a demo
+  in place, with a backup, instead of into a file nothing reads. `/wp-init` and `/wp-woo-setup` may
+  dispatch the agents they name.
+
+- **Generated themes hold outside the usual case.** With ACF/SCF off, the field helpers return empty
+  and templates print their fallbacks, instead of a fatal error on every page; form mail still goes
+  out. In the cinematic theme, a scene with no video no longer gives its clip to the next one, and
+  the skip link moves the keyboard focus as well as the page. The agentic surfaces send text and not
+  HTML entities, are never stored by a page cache, and name the home page in the site's language.
+
 ## [1.51.1] - 2027-01-01
 
 ### Fixed
