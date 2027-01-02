@@ -13,10 +13,10 @@ unchecked. A `PARTIAL` item is unchecked because the remaining gap is the item.
 
 **Priority:** Items within each section are ordered by priority (highest first).
 
-**Reconciled** on January 1, 2027 against `main` at v1.51.0. Every open and partial
-item was checked against what 1.51.0 shipped. None changes state: the release widens the SEO
-and GEO audits to every public post type and stops the GEO snapshot from following
-redirects, and no change opens or closes an item. Still partial: the craft-family item, which waits for the
+**Reconciled** on January 1, 2027 against `main` at v1.51.1. Every open and partial
+item was checked against what 1.51.1 shipped. None changes state: the release fixes data loss in
+backup, restore, clone and deploy, and published content that had a password, and no change opens
+or closes an item. Still partial: the craft-family item, which waits for the
 next real craft demo. No item is open. The full pass against the command,
 agent or script that would own each item was last made at v1.31.0. An item claiming to
 be open while the behavior ships reads as a project that does not know what it has built.
