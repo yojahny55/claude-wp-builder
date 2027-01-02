@@ -82,8 +82,11 @@ When it is `adopted`, `/wp-adopt` registered a site this plugin did not build:
 A child theme often has no `header.php`, and a block theme never has one: core prints the skip link,
 `lang` and `wp_body_open()` itself. Grepping the theme's file called all three missing on sites that
 served them. For A11Y-020 and A11Y-040, fetch the page
-(`curl -s <url>`, through `bin/prod-gate.sh` on production) and decide on that HTML. With no site
-URL, read the header WordPress would load: `header.php` of the active theme, else of its parent
+(`curl -skL -w '\n%{http_code}' <url>`, through `bin/prod-gate.sh` on production) and decide on that
+HTML. Anything but a `200` with an `<html>` in it is `UNMEASURED`: a maintenance or error page is not
+the site's. Before WordPress 7.0 a block theme's skip link is added by a script, so the HTML does not
+hold it: there, `wp-block-template-skip-link` in the page together with a `<main>` is a pass. With no
+site URL, read the header WordPress would load: `header.php` of the active theme, else of its parent
 (`Template:` in `style.css`); a theme with `templates/index.html` and no `header.php` is a block
 theme, and both are `UNMEASURED` ("needs the served page"), never `FAIL`.
 

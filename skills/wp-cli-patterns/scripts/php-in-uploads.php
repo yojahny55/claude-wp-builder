@@ -30,6 +30,10 @@ function pinu_runs( $file ) {
 	$quiet = array( T_OPEN_TAG, T_CLOSE_TAG, T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_INLINE_HTML );
 	$tokens = token_get_all( $code );
 	foreach ( $tokens as $i => $t ) {
+		// `<?` is text to a command line with short_open_tag off, and code to a web server with it on.
+		if ( is_array( $t ) && T_INLINE_HTML === $t[0] && preg_match( '/<\?(?!xml\b)/i', $t[1] ) ) {
+			return true;
+		}
 		if ( is_array( $t ) && in_array( $t[0], $quiet, true ) || ';' === $t ) {
 			continue;
 		}

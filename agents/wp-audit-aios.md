@@ -92,9 +92,12 @@ writing, list any key of the table the installed version does not have, and repo
 setting it:
 
 ```bash
-for k in <keys of the table>; do
-  grep -rqF "'$k'" "$($WP plugin path all-in-one-wp-security-and-firewall --dir)" --include=*.php || echo "UNKNOWN to this AIOS version: $k"
-done
+$WP eval '
+$dir = WP_PLUGIN_DIR . "/all-in-one-wp-security-and-firewall"; $src = "";
+if (!is_dir($dir)) { echo "UNMEASURED: AIOS is not in $dir", PHP_EOL; return; }
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir)) as $f) { if ("php" === $f->getExtension()) { $src .= file_get_contents($f->getPathname()); } }
+foreach (explode(" ", "<keys of the table, separated by a space>") as $k) { if (false === strpos($src, "\x27" . $k . "\x27")) { echo "UNKNOWN to this AIOS version: $k", PHP_EOL; } }
+'
 ```
 
 For nested or complex values that cannot be patched individually:

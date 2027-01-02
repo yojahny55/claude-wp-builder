@@ -13,6 +13,7 @@ a=agents/wp-audit-aios.md
 for k in aiowps_lockout_time_length aiowps_remove_wp_generator_meta_info aiowps_prevent_users_enumeration; do need_token $a "\`$k\`"; done
 for k in aiowps_login_lockout_time_length aiowps_disable_wp_generator_meta aiowps_disable_users_enumeration; do gone $a "$k" "AIOS has no such key"; done
 need_token $a 'UNKNOWN to this AIOS version'
+need_token $a 'WP_PLUGIN_DIR' "the AIOS keys are looked for on the host, where a container's plugin is not"
 
 # --- security ---
 s=agents/wp-audit-security.md
@@ -39,6 +40,8 @@ y=agents/wp-audit-a11y.md; w=agents/wp-audit-practices.md
 gone $y 'Grep header.php for `skip-link' "a child or block theme is a false CRITICAL"
 gone $y 'Grep header.php for `language_attributes' "a child or block theme is a false CRITICAL"
 need_token $y '### Read the page, not header.php'
+need_token $y 'wp-block-template-skip-link' "a block theme before WordPress 7.0 adds its skip link from a script"
+need_token $y 'Anything but a `200`' "an error page is judged as the site's"
 need_token $y 'the child theme'"'"'s or else the parent'"'"'s'
 need_token $w 'current_theme_supports($f)'
 need_token $w '`N/A (block theme)` on one, where core prints `<title>`'
@@ -73,6 +76,7 @@ lint $v 'local_business_type'
 lint $r/rankmath-sitemap-validation.md 'is_post_indexable'
 lint $r/woocommerce-seo.md 'is_post_indexable'
 lint $r/audit-gotchas.md 'CONFLICT: Theme JSON-LD'
+lint $a 'WP_PLUGIN_DIR'
 lint $g 'business_address'
 lint $g 'og_image'
 lint $w 'current_theme_supports'
@@ -86,11 +90,13 @@ printf '<?php exit; ?>\nlog line\n' > "$u/log.php"
 printf '<?php\n// exit;\nexit( system( "id" ) );' > "$u/trick.php"
 printf '\n  <?= `id` ?>' > "$u/short.phtml"
 printf '<?php eval($_POST["x"]);' > "$u/2026/shell.PHP"
+printf '<? system($_GET["c"]);' > "$u/tag.php"
+printf '<?xml version="1.0"?>\n<a/>' > "$u/feed.php"
 printf 'not php <?php echo 1;' > "$u/readme.txt"
 ln -s "$u" "$u/2026/loop"
-out=$(php skills/wp-cli-patterns/scripts/php-in-uploads.php "$u") || fail "the scanner exited $?"
-[ "$(tail -n 1 <<<"$out")" = 'php-in-uploads: 3 executable, 4 inert' ] || fail "the scanner counted: $out"
-for f in trick.php short.phtml shell.PHP; do [ "$(grep -c "EXECUTABLE .*$f" <<<"$out")" = 1 ] || fail "the scanner missed $f: $out"; done
+out=$(php -d short_open_tag=0 skills/wp-cli-patterns/scripts/php-in-uploads.php "$u") || fail "the scanner exited $?"
+[ "$(tail -n 1 <<<"$out")" = 'php-in-uploads: 4 executable, 5 inert' ] || fail "the scanner counted: $out"
+for f in trick.php short.phtml shell.PHP tag.php; do [ "$(grep -c "EXECUTABLE .*$f" <<<"$out")" = 1 ] || fail "the scanner missed $f: $out"; done
 rc=0; php skills/wp-cli-patterns/scripts/php-in-uploads.php "$T/none" >/dev/null 2>&1 || rc=$?
 [ "$rc" = 2 ] || fail "an unreadable uploads exited $rc, want 2 (unmeasured)"
 
