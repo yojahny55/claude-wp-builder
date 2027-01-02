@@ -217,6 +217,13 @@ Dispatch **wp-css** agent (routed — see "CSS agent routing" above; on `tailwin
 
 ## Step 5: Teaser query-section (unless --no-teaser)
 
+**On both template branches**, put these two lines in the dispatch of whichever agent writes the
+field group and the template:
+
+> - Location of `fields/section-<name>.php`, one OR group each: `page_type == front_page` unless
+>   `--no-inject` was passed, and `page_template == page-<slug>.php` for each slug of `--pages`.
+> - With `--no-inject`, do not touch `front-page.php`.
+
 **This step is the `basic` branch.** On `tailwind` it does not run at all — dispatch
 `wp-tailwind` in author mode with "The `tailwind` prompt body" above instead, and do not
 follow the quoted instructions below.
@@ -229,8 +236,6 @@ Dispatch **wp-template** + **wp-acf** + **wp-css** (mirror the /wp-section flow;
 > - Render N cards via `template-parts/<name>/card.php`
 > - "Show more" button → `get_post_type_archive_link('<name>')`
 > `fields/section-<name>.php`: chrome-only ACF group (heading, intro, button_label) — NOT the items.
-> Location, one OR group each: `page_type == front_page` unless `--no-inject` was passed, and
-> `page_template == page-<slug>.php` for each slug of `--pages`
 > Inject `get_template_part('template-parts/section', '<name>')` into `front-page.php` at the sections placeholder — unless `--no-inject` was passed.
 
 ## Step 6: Seed helper

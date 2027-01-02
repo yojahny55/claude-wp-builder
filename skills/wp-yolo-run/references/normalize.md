@@ -22,10 +22,11 @@ bash -c "test -d demo/.original && ls demo/.original/*.html 2>/dev/null | head -
 original back and go on; Step 2.6 converts it again after normalize has read its CSS:
 
 ```bash
-bash -c 'if [ -f demo/.original/.by-init ] && sha256sum -c --status demo/.original/.by-init; then cp demo/.original/index.html demo/index.html && rm demo/.original/.by-init && echo "restored the demo /wp-init had converted"; fi'
+bash -c 'if [ -f demo/.original/.by-init ] && [ "$(ls -1 demo/.original/*.html | wc -l)" = 1 ] && sha256sum -c --status demo/.original/.by-init; then mv demo/.original/index.html demo/index.html && rm demo/.original/.by-init && echo "restored the demo /wp-init had converted"; fi'
 ```
 
-It prints nothing when there is no mark, or when somebody edited the converted page: restoring would
+The backup is moved, not copied: Step 2.6 makes it again, and a run cut short before that finds a plain
+demo and no backup, so the next one can start. It prints nothing when there is no mark, or when somebody edited the converted page: restoring would
 throw that work away, so the stop below applies.
 
 Otherwise, if `demo/.original/` holds any page, stop:

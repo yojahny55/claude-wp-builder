@@ -337,7 +337,9 @@ Drive the existing commands/agents in this exact order, reading everything from 
    - `kind: "cpt-teaser"` on an inner page → do not dispatch `/wp-section`: `/wp-cpt` owns the file
      and built it in step 2. Place it, in this section's position among the page's sections:
      `get_template_part( 'template-parts/section', '<cpt>' );` in `page-<slug>.php`, once. Nothing
-     else does, and without that line the page ships without the section.
+     else does, and without that line the page ships without the section. Keep the
+     `Template Name:` header `/wp-page custom` wrote in that file: the teaser's fields, like those of
+     every inner section, show in the editor only when `/wp-seed` can assign the template by it.
 
    > **Template routing.** As in step 5, no template flag; `/wp-section` reads `Template:` from `.claude/CLAUDE.md` itself. When `Template:` is `tailwind`, `/wp-section` dispatches `wp-tailwind` in author mode instead of `wp-css`, and `--css` is the Step 2.6-converted page.
 

@@ -196,7 +196,11 @@ bash -c "SERVICES_ID=\$($WP post create --post_type=page --post_title='Services'
 bash -c "CONTACT_ID=\$($WP post create --post_type=page --post_title='Contact' --post_status=publish --post_author=$AUTHOR --porcelain) && echo \$CONTACT_ID"
 ```
 
-Assign page templates if corresponding template files exist in the theme:
+Assign page templates if corresponding template files exist in the theme. Do it also for a
+`page-<slug>.php` WordPress would pick by slug anyway: field groups bound to
+`page_template == page-<slug>.php` read this meta, and without it the page renders and its fields are
+nowhere to edit. WordPress refuses a file with no `Template Name:` header (`invalid_page_template`):
+add the header, then assign:
 
 ```bash
 bash -c "$WP post update <page_id> --page_template='page-about.php'"

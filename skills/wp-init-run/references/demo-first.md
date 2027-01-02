@@ -172,8 +172,11 @@ The user can override any field. Once confirmed, use these values for the rest o
   copy of the original kept first:
 
   ```bash
-  mkdir -p demo/.original && { [ -e demo/.original/index.html ] || cp demo/index.html demo/.original/index.html; }
+  bash -c 'o=demo/.original; mkdir -p $o && rm -f $o/.by-init && { [ ! -e $o/index.html ] || cmp -s demo/index.html $o/index.html || mv $o/index.html $o/index.html.$(date +%s); } && cp demo/index.html $o/index.html'
   ```
+
+  An older backup belongs to another demo (the client sent a second version), so it is set aside under
+  a name nothing reads and never kept in this one's place: `/wp-yolo` would restore it and build it.
 
   then `/wp-tailwindify demo/index.html --out demo/index.html`, and last, leave the mark that tells
   `/wp-yolo` Step 2 this conversion was yours and nobody has edited the page since:
