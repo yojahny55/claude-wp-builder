@@ -76,7 +76,7 @@ REST callbacks. Merchant is `site.commerce` = `woocommerce` from `/wp-audit` Ste
 
 ```bash
 $WP plugin is-active woocommerce && echo "merchant signal: WooCommerce active"
-$WP eval "echo get_field('business_address','option');"
+$WP eval "echo function_exists('get_field') ? get_field('business_address','option') : get_option('business_address');"
 ```
 
 A site with WooCommerce active but products disabled still detects as `merchant`; its
@@ -107,7 +107,7 @@ does not match the detected site type are reported `N/A`, not failed.
 | GEO-A03 | Redirect hygiene | real `301`/`302` redirects, no meta-refresh or JS redirect | WARNING | Yes |
 | GEO-A04 | Agent-friendly 404 (no soft-404) | every probed nonexistent-path shape returns a real `404` with a short markdown body pointing at the sitemap and `llms.txt`; one passing shape does not pass the check. See Procedure — soft-404 shapes | WARNING | Yes |
 | GEO-A05 | Docs not auth-gated | public pages return `200`, not a login gate | WARNING | Yes |
-| GEO-A06 | Metadata completeness | rendered head carries canonical + `html lang` + `og:image` + `og:type` together | WARNING | Yes |
+| GEO-A06@2 | Metadata completeness | rendered head carries canonical (not asked of a `noindex` page) + `html lang` + `og:image` + `og:type` together | WARNING | Yes |
 | GEO-A07 | Identity JSON-LD | one Organization / LocalBusiness JSON-LD block in the rendered head | WARNING | Yes |
 | GEO-A08 | Entity linking | the identity graph's `sameAs` array is populated | INFO | Yes |
 | GEO-A09 | Org schema completeness | identity graph has `contactPoint` and `address` | INFO | Yes |
@@ -184,7 +184,7 @@ out of how many are published.
 | GEO-D02 | `GET /robots.txt`, and the response headers of `/` | named AI user agents; the `Content-Signal` header present and consistent with them; no bare `Content-Signal:` line in the file | WARNING |
 | GEO-A01 | raw `curl` body vs rendered DOM | body text length, first heading tag, heading sequence, text-to-markup ratio | ERROR |
 | GEO-A04 | `GET` four nonexistent-path shapes on each host (apex and `www`) | final status line per shape is `404`; body points at sitemap and `llms.txt` | WARNING |
-| GEO-A06 | rendered head snapshot | canonical, `html lang`, `og:image`, `og:type` all present | WARNING |
+| GEO-A06 | rendered head snapshot | canonical (unless `robots` holds `noindex`), `html lang`, `og:image`, `og:type` all present | WARNING |
 | GEO-A07 | rendered head snapshot | count of `application/ld+json` identity blocks | WARNING |
 | GEO-A08 | rendered head snapshot | `sameAs` array non-empty | INFO |
 | GEO-A25 | rendered head snapshot | every referenced `@id` resolves inside the same `@graph`; the dangling ones | ERROR |
@@ -256,6 +256,9 @@ foreach (\$sample as \$p) {
     \$canonical = '';
     foreach (\$xp->query('//link[@rel=\"canonical\"]') as \$n) { \$canonical = \$n->getAttribute('href'); }
 
+    \$robots = '';
+    foreach (\$xp->query('//meta[@name=\"robots\"]') as \$n) { \$robots .= ' ' . strtolower(\$n->getAttribute('content')); }
+
     \$og_type = '';
     \$og_image = '';
     foreach (\$xp->query('//meta[@property=\"og:type\"]') as \$n) { \$og_type = \$n->getAttribute('content'); }
@@ -274,6 +277,7 @@ foreach (\$sample as \$p) {
         'status'    => 200,
         'html_lang' => \$html ? \$html->getAttribute('lang') : '',
         'canonical' => \$canonical,
+        'robots'    => trim(\$robots),
         'og_type'   => \$og_type,
         'og_image'  => \$og_image,
         'h1_count'  => \$h1->length,
@@ -291,7 +295,8 @@ When no entry has `status` 200, these checks are `UNMEASURED` ("needs the public
 page answered 200").
 
 1. **GEO-A06** — canonical, `html lang`, `og:image` and `og:type` must all be non-empty;
-   only then is metadata complete. A missing one is the finding.
+   only then is metadata complete. A missing one is the finding. A page whose `robots` holds
+   `noindex` prints no canonical on purpose: do not ask it for one.
 2. **GEO-A07** — exactly one identity block (Organization / LocalBusiness) among the
    JSON-LD scripts. Zero means no entity; more than one means duplicate schema sources. An
    Organization nested in another node is not one: WooCommerce prints the store as the `seller`

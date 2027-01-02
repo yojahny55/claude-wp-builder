@@ -57,23 +57,27 @@ if (!\$skip) { echo \"FAIL: rank_math_registration_skip not set — Rank Math lo
 if (!\$configured) { echo \"FAIL: rank_math_is_configured not set — wizard flag missing\n\"; }
 
 // Check 5: Noindex pages in sitemap
+// Every public type, products and custom types included, and the effective robots: a post with
+// no value of its own takes the default of its type.
 global \$wpdb;
-\$noindex_in_sitemap = \$wpdb->get_col(\"
-    SELECT p.ID FROM {\$wpdb->posts} p
-    JOIN {\$wpdb->postmeta} m ON p.ID=m.post_id
-    WHERE p.post_status='publish' AND p.post_type IN ('post','page')
-    AND m.meta_key='rank_math_robots' AND m.meta_value LIKE '%noindex%'
-\");
-foreach (\$noindex_in_sitemap as \$id) {
+\$types = array_diff(array_filter(get_post_types(array('public' => true)), 'is_post_type_viewable'), array('attachment'));
+\$in = \"'\" . implode(\"','\", array_map('esc_sql', \$types)) . \"'\";
+foreach (\$wpdb->get_col(\"SELECT ID FROM {\$wpdb->posts} WHERE post_status='publish' AND post_type IN (\$in)\") as \$id) {
+    if (\RankMath\Helper::is_post_indexable(\$id, false)) continue;
     if (isset(\$listed[untrailingslashit(get_permalink(\$id))])) {
         echo \"FAIL: noindex post #\$id is listed in the sitemap\n\";
     }
 }
 
 // Check 6: Draft/private posts in sitemap
-\$drafts = \$wpdb->get_col(\"SELECT ID FROM {\$wpdb->posts} WHERE post_status IN ('draft','private') AND post_type IN ('post','page')\");
+\$drafts = \$wpdb->get_col(\"SELECT ID FROM {\$wpdb->posts} WHERE post_status IN ('draft','private','pending','future') AND post_name <> '' AND post_type IN (\$in)\");
 foreach (\$drafts as \$id) {
-    if (isset(\$listed[untrailingslashit(get_permalink(\$id))])) {
+    // The permalink of an unpublished post is ?p=<id>, which no sitemap lists. Ask for the one it
+    // had, or would have, published.
+    \$as_published = clone get_post(\$id);
+    \$as_published->post_status = 'publish';
+    \$as_published->filter = 'sample';
+    if (isset(\$listed[untrailingslashit(get_permalink(\$as_published))])) {
         echo \"FAIL: unpublished post #\$id is listed in the sitemap\n\";
     }
 }

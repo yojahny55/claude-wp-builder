@@ -166,8 +166,8 @@ Seeding commands for both strategies: [references/seeding-recipes.md](references
 ## Shipped Scripts
 
 `scripts/` holds the checks that are worth re-running rather than retyping. Run each with
-`wp eval-file`, except `find-redeclared-functions.php`, which reads files only and runs with
-plain `php`.
+`wp eval-file`, except `find-redeclared-functions.php` and `php-in-uploads.php`, which read files only and run
+with plain `php`.
 
 Run them; do not read them first. Each entry below is how to run the script and what its exit
 code means. What it measures and how to read its output are in [references/shipped-scripts.md](references/shipped-scripts.md).
@@ -219,6 +219,16 @@ treat 2 as not measured, never as a pass. An unreadable file or directory is pri
 `skipped: <path>` and is partial coverage. Each line is
 `CRITICAL` (two loaded sources), `WARNING` (one loaded, the other inactive: it cannot be
 activated) or `INFO` (only inactive plugins).
+
+### `php-in-uploads.php` — PHP under uploads that would run (SEC-029)
+
+```bash
+php "$S/php-in-uploads.php" <wp-root>/wp-content/uploads
+```
+
+Read-only, no WordPress bootstrap, PHP 7.4+. One `EXECUTABLE <path>` line per file that holds code
+that runs, then the counts. Exits 0 whether it found any or not, and 2 when the directory cannot be
+read: not measured, never a pass.
 
 ### `find-missing-media-files.php` — attachments whose file is gone (WP-060/061/062)
 

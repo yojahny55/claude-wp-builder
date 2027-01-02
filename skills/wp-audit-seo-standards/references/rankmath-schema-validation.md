@@ -6,8 +6,10 @@ The script `wp-audit-rankmath` Step 8.5 runs. `$WP` is the project WP-CLI wrappe
 $WP eval "
 // Check 1: Theme JSON-LD + Rank Math = duplicate schema
 \$theme_jsonld = 0;
-\$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(get_template_directory()));
-foreach (\$it as \$f) {
+// The child theme and its parent: get_template_directory() alone is the parent.
+\$theme_files = new AppendIterator();
+foreach (array_unique(array(get_stylesheet_directory(), get_template_directory())) as \$dir) { \$theme_files->append(new RecursiveIteratorIterator(new RecursiveDirectoryIterator(\$dir))); }
+foreach (\$theme_files as \$f) {
     if (\$f->getExtension() !== 'php') continue;
     if (strpos(file_get_contents(\$f->getPathname()), 'application/ld+json') !== false) {
         \$theme_jsonld++;
@@ -25,8 +27,7 @@ if (\$theme_jsonld > 0) {
 
 // Check 1b: Theme's own <meta name=\"description\"> duplicates Rank Math's
 \$meta_desc_theme = [];
-\$it2 = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(get_template_directory()));
-foreach (\$it2 as \$f) {
+foreach (\$theme_files as \$f) {
     if (\$f->getExtension() !== 'php') continue;
     if (preg_match('/<meta\s+name=([\"\x27])description\1/i', file_get_contents(\$f->getPathname()))) {
         \$meta_desc_theme[] = \$f->getFilename();
@@ -43,8 +44,12 @@ if (\$meta_desc_theme) {
 }
 \$dup = wp_remote_get(home_url('/'));
 \$dup_body = wp_remote_retrieve_body(\$dup);
+\$home_ok = 200 === (int) wp_remote_retrieve_response_code(\$dup);
 \$dup_count = preg_match_all('/<meta\s+name=[\"\x27]description[\"\x27]/i', \$dup_body);
-echo \$dup_count > 1 ? \"FAIL: home page renders \$dup_count <meta name=description> tags\n\" : \"home page has \$dup_count description tag OK\n\";
+if (!\$home_ok) { echo \"UNMEASURED: the home page did not answer 200, so its description tags were not counted\n\"; }
+elseif (\$dup_count > 1) { echo \"FAIL: home page renders \$dup_count <meta name=description> tags\n\"; }
+elseif (\$dup_count < 1) { echo \"WARN: home page renders no <meta name=description>\n\"; }
+else { echo \"home page has 1 description tag OK\n\"; }
 
 // Check 2: Validate required schema fields
 \$posts = get_posts(['post_type' => ['post','page'], 'posts_per_page' => -1, 'post_status' => 'publish']);
@@ -65,14 +70,19 @@ if (!empty(\$schema_issues)) {
 }
 
 // Check 3: LocalBusiness schema for service businesses
-\$kg_type = get_option('rank-math-options-titles', [])['knowledgegraph_type'] ?? '';
-if (\$kg_type === 'localBusiness') {
-    \$schema = get_option('rank_math_schema_LocalBusiness', []);
-    if (empty(\$schema['areaServed'])) {
-        echo \"WARN: LocalBusiness schema missing areaServed\n\";
-    }
-    if (empty(\$schema['hasOfferCatalog'])) {
-        echo \"WARN: LocalBusiness schema missing hasOfferCatalog (service catalog)\n\";
+// knowledgegraph_type is only 'company' or 'person'; the kind of business is local_business_type.
+\$titles = get_option('rank-math-options-titles', []);
+\$biz_type = \$titles['local_business_type'] ?? '';
+if ('company' === (\$titles['knowledgegraph_type'] ?? '') && !in_array(\$biz_type, array('', 'Organization'), true)) {
+    // Rank Math stores neither property: they come from a rank_math/json_ld filter, so only the
+    // served page says whether they are there.
+    \$ld = '';
+    if (preg_match_all('#<script[^>]*application/ld\+json[^>]*>(.*?)</script>#is', \$dup_body, \$m)) { \$ld = implode(' ', \$m[1]); }
+    if (!\$home_ok) {
+        echo \"UNMEASURED: \$biz_type schema, the home page did not answer 200\n\";
+    } else {
+        if (strpos(\$ld, '\"areaServed\"') === false) { echo \"WARN: \$biz_type schema missing areaServed\n\"; }
+        if (strpos(\$ld, '\"hasOfferCatalog\"') === false) { echo \"WARN: \$biz_type schema missing hasOfferCatalog (service catalog)\n\"; }
     }
 }
 
