@@ -34,7 +34,8 @@ case "$1 $2" in
     echo "import $3" >> "$FAKE_LOG.import" ;;
   "db tables") n=${FAKE_TABLES:-3}; [ ! -f "$FAKE_LOG.import" ] || n=${FAKE_TABLES_AFTER:-$n}; seq 1 "$n" | sed 's/^/wp_t/' ;;
   "post list") n=${FAKE_POSTS:-7}; [ ! -f "$FAKE_LOG.import" ] || n=${FAKE_POSTS_AFTER:-$n}; echo "$n" ;;
-  "option get") if [ -f "$FAKE_LOG.import" ]; then echo "${FAKE_URL_AFTER:-https://site.test}"; else echo "${FAKE_URL_BEFORE:-https://site.test}"; fi ;;
+  "option get") [ "${FAKE_DEAD:-0}" != 1 ] || [ -f "$FAKE_LOG.import" ] || { echo "Error establishing a database connection" >&2; exit 1; }
+    if [ -f "$FAKE_LOG.import" ]; then echo "${FAKE_URL_AFTER:-https://site.test}"; else echo "${FAKE_URL_BEFORE:-https://site.test}"; fi ;;
   "config get") echo "${FAKE_DB:-wpdb}" ;;
   *) exit 1 ;;
 esac
@@ -73,12 +74,40 @@ node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1]));if(m.up
   || fail "a newline in an upload's name was not counted as one file"
 rm -f -- "$nl"
 
+# --- uploads behind symlinks: the files travel, and what cannot be followed is refused ---
+# The archive held the link, tar and find both counted 0, and an empty copy was "verified".
+LN="$T/linked"; mkdir -p "$LN/wp-content" "$T/shared/2026" "$T/shared-year"
+\cp "$SITE/.wp-create.json" "$LN/"; echo one > "$T/shared/2026/one.txt"; echo two > "$T/shared-year/two.txt"
+ln -s "$T/shared" "$LN/wp-content/uploads"; ln -s "$T/shared-year" "$T/shared/2025"
+rc=$(code bash bin/wp-backup.sh "$LN" --uploads --label ln)
+[ "$rc" = 0 ] || fail "uploads behind a symlink: exit $rc: $(cat "$T/err")"
+LB=$(tail -n 1 "$T/out")
+node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1]));if(m.uploads_files!==2)process.exit(1)' "$LB/backup.json" \
+  || fail "uploads behind a symlink were not counted as the two files they are"
+mkdir "$T/lnx"; tar -xzf "$LB/uploads.tar.gz" -C "$T/lnx"
+[ "$(cat "$T/lnx/uploads/2026/one.txt" "$T/lnx/uploads/2025/two.txt")" = "one
+two" ] || fail "the archive of a symlinked uploads does not hold the files"
+# Restored in place: the link stays a link, and the files come back behind it.
+reset_imports; echo lost > "$T/shared/2026/one.txt"
+rc=$(code bash bin/wp-restore.sh "$LN" "$LB" --yes)
+[ "$rc" = 0 ] || fail "restore over a symlinked uploads exited $rc: $(cat "$T/err")"
+[ -L "$LN/wp-content/uploads" ] || fail "the restore replaced the uploads symlink with a directory"
+[ "$(cat "$T/shared/2026/one.txt")" = one ] || fail "the restore did not reach the files behind the symlink"
+[ "$(cat "$T/shared-year/two.txt")" = two ] || fail "the restore touched the files behind a nested symlink"
+reset_imports
+ln -s "$T/nowhere" "$T/shared/broken"
+rc=$(code bash bin/wp-backup.sh "$LN" --uploads --label br)
+[ "$rc" = 1 ] && grep >/dev/null -c 'cannot be followed.*broken' "$T/err" || fail "a broken symlink under uploads: exit $rc: $(cat "$T/err")"
+rm "$T/shared/broken"; ln -sfn "$T/nowhere" "$LN/wp-content/uploads"
+rc=$(code bash bin/wp-backup.sh "$LN" --uploads --label gone)
+[ "$rc" = 1 ] && grep >/dev/null -c 'does not exist' "$T/err" || fail "an uploads symlink to nowhere: exit $rc: $(cat "$T/err")"
+
 # --- uploads changing during the archive: one retry, then refuse ---
 mkdir -p "$T/tarbin"
 cat > "$T/tarbin/tar" <<'FAKETAR'
 #!/usr/bin/env bash
 # Adds an upload while archiving: every time (FAKE_TAR_ALWAYS=1) or on the first archive only.
-case "${1:-}" in -czf)
+case "${1:-}" in -cz*)
   n=$(cat "$FAKE_TAR_STATE" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_TAR_STATE"
   if [ "${FAKE_TAR_ALWAYS:-0}" = 1 ] || [ "$n" = 1 ]; then echo new > "$FAKE_TAR_SITE/wp-content/uploads/2026/live-$n.txt"; fi ;;
 esac
@@ -169,6 +198,26 @@ line=$(grep -o 'bash "${CLAUDE_PLUGIN_ROOT}/bin/wp-restore.sh".*' "$T/err" | sed
 CLAUDE_PLUGIN_ROOT=/plugin; eval "set -- ${line#bash }"
 got=""; while [ $# -gt 0 ]; do [ "$1" = --wrapper ] && { got=$2; break; }; shift; done
 [ "$got" = "$QW" ] || fail "the printed way-back command does not round-trip the wrapper: got [$got] want [$QW]"
+
+# --- restore over a database that no longer answers: the case a restore is for ---
+reset_imports
+rc=$(FAKE_DEAD=1 code bash bin/wp-restore.sh "$SITE" "$B")
+[ "$rc" = 2 ] && [ "$(imports)" = 0 ] || fail "a dead site without --yes: exit $rc, imports $(imports)"
+grep >/dev/null -c 'pass --yes' "$T/err" || fail "a dead site does not say how to go on: $(cat "$T/err")"
+rc=$(FAKE_DEAD=1 code bash bin/wp-restore.sh "$SITE" "$B" --dry-run)
+[ "$rc" = 0 ] && grep >/dev/null -c 'WARNING .*does not answer' "$T/err" || fail "the plan over a dead site: exit $rc: $(cat "$T/err")"
+rc=$(FAKE_DEAD=1 code bash bin/wp-restore.sh "$SITE" "$B" --yes)
+[ "$rc" = 1 ] && [ "$(imports)" = 0 ] || fail "no pre-restore copy and no consent to skip it: exit $rc, imports $(imports)"
+grep >/dev/null -c 'add --no-pre-restore' "$T/err" || fail "the failed copy does not name the way past it: $(cat "$T/err")"
+# The command a failed restore prints is run as printed, over the database it left dead.
+rc=$(FAKE_IMPORT_FAIL=1 code bash bin/wp-restore.sh "$SITE" "$B" --yes)
+line=$(grep -o 'bash "${CLAUDE_PLUGIN_ROOT}/bin/wp-restore.sh".*' "$T/err" | sed -n 1p)
+n_before=$(find "$HOME/.wp-backups" -maxdepth 1 -name '*-pre-restore*' | wc -l)
+rc=$(CLAUDE_PLUGIN_ROOT=$PWD FAKE_DEAD=1 code bash -c "$line")
+[ "$rc" = 0 ] && [ "$(imports)" = 1 ] || fail "the printed way back does not work on a dead site: exit $rc: $(cat "$T/err")"
+[ "$(find "$HOME/.wp-backups" -maxdepth 1 -name '*-pre-restore*' | wc -l)" = "$n_before" ] || fail "--no-pre-restore still took a copy"
+[ ! -s "$T/out" ] || fail "--no-pre-restore printed a pre-restore path: $(cat "$T/out")"
+reset_imports
 
 # --- restore: corrupt uploads archive with a matching sha -> 1, database already imported ---
 \cp -Rf "$B" "$T/badtar"; echo "not a tar" > "$T/badtar/uploads.tar.gz"

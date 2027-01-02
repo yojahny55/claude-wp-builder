@@ -24,6 +24,7 @@ dry=$(line_of '^## Step 5: Dry run first' "$cmd"); apply=$(line_of '^## Step 6: 
 sync=$(line_of 'store-kit-sync.sh' "$cmd")
 [ -n "$sync" ] && [ "$sync" -lt "$dry" ] || fail "$cmd must sync store-kit before the first run of the script"
 grep -Fq "woo-setup.php\" \"\${2}\" dry-run' _ " "$cmd" || fail "$cmd does not pass dry-run as a bare word"
+grep -Fq 'append ` force` after `dry-run` too' "$cmd" || fail "$cmd approves a plan without force and then applies one with it"
 if grep -E 'eval-file.*--(dry-run|force)' "$cmd" >/dev/null; then fail "$cmd passes a --flag to eval-file, which WP-CLI refuses"; fi
 if grep -Fq "get '\${PROJECT_PATH}' stripe_" "$cmd"; then fail "$cmd reads a Stripe key into the transcript"; fi
 grep -Fq '| `0` | the store matches the block' "$cmd" || fail "$cmd lost its exit 0 row"

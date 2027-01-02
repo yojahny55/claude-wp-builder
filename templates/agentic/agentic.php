@@ -227,6 +227,9 @@ function __prefix___postal_address() {
 
 /**
  * Dynamic llms.txt — GEO-A13 to GEO-A17.
+ *
+ * A page or post with a password is `publish` too, so every query here asks for the ones
+ * without: these files answer to anybody, and read post_content past the password form.
  */
 function __prefix___llms_excerpt( $post ) {
     $text = $post->post_excerpt ? $post->post_excerpt : wp_strip_all_tags( $post->post_content );
@@ -250,13 +253,13 @@ function __prefix___llms_txt() {
     }
     $out .= "\n";
 
-    $pages = get_posts( array( 'post_type' => 'page', 'posts_per_page' => -1, 'post_status' => 'publish', 'orderby' => 'menu_order', 'order' => 'ASC' ) );
+    $pages = get_posts( array( 'post_type' => 'page', 'posts_per_page' => -1, 'post_status' => 'publish', 'has_password' => false, 'orderby' => 'menu_order', 'order' => 'ASC' ) );
     $out  .= "## Pages\n";
     foreach ( $pages as $p ) {
         $out .= '- [' . $p->post_title . '](' . get_permalink( $p->ID ) . '): ' . __prefix___llms_excerpt( $p ) . "\n";
     }
 
-    $posts = get_posts( array( 'post_type' => 'post', 'posts_per_page' => 20, 'post_status' => 'publish' ) );
+    $posts = get_posts( array( 'post_type' => 'post', 'posts_per_page' => 20, 'post_status' => 'publish', 'has_password' => false ) );
     if ( $posts ) {
         $out .= "\n## Posts\n";
         foreach ( $posts as $p ) {
@@ -285,6 +288,7 @@ function __prefix___llms_full_txt() {
         'post_type'      => array( 'page', 'post' ),
         'posts_per_page' => 200,
         'post_status'    => 'publish',
+        'has_password'   => false,
         'orderby'        => 'menu_order',
         'order'          => 'ASC',
     ) );
@@ -298,12 +302,12 @@ function __prefix___llms_full_txt() {
 
 /**
  * Modular per-area llms.txt — GEO-A16. Served at /<slug>/llms.txt for a published
- * page; a slug that does not resolve returns a real 404.
+ * page; a slug that does not resolve, or a page with a password, returns a real 404.
  */
 function __prefix___area_llms_txt( $area ) {
     $area = sanitize_title( (string) $area );
     $page = $area ? get_page_by_path( $area ) : null;
-    if ( ! $page || 'publish' !== $page->post_status ) {
+    if ( ! $page || 'publish' !== $page->post_status || '' !== (string) $page->post_password ) {
         status_header( 404 );
         return "# 404 — Not found\n\nNo machine index exists for '" . $area . "'.\n\n- Site index: " . home_url( '/llms.txt' ) . "\n";
     }
@@ -312,6 +316,9 @@ function __prefix___area_llms_txt( $area ) {
     $out .= "## In this area\n";
     $out .= '- [' . $page->post_title . '](' . get_permalink( $page->ID ) . '): ' . __prefix___llms_excerpt( $page ) . "\n";
     foreach ( get_pages( array( 'child_of' => $page->ID, 'post_status' => 'publish' ) ) as $child ) {
+        if ( '' !== (string) $child->post_password ) {
+            continue;
+        }
         $out .= '- [' . $child->post_title . '](' . get_permalink( $child->ID ) . '): ' . __prefix___llms_excerpt( $child ) . "\n";
     }
     $out .= "\n## Site index\n";
@@ -373,6 +380,9 @@ function __prefix___pricing_md() {
     if ( function_exists( 'wc_get_products' ) ) {
         $out .= "| Product | Price | Currency |\n|---|---|---|\n";
         foreach ( wc_get_products( array( 'limit' => 50, 'status' => 'publish' ) ) as $product ) {
+            if ( '' !== (string) get_post_field( 'post_password', $product->get_id() ) ) {
+                continue;
+            }
             $out .= '| ' . $product->get_name() . ' | ' . $product->get_price() . ' | ' . get_woocommerce_currency() . " |\n";
         }
     } else {
@@ -637,6 +647,9 @@ add_action( 'wp_head', function () {
     $post = get_queried_object();
     if ( ! $post instanceof WP_Post ) {
         return;
+    }
+    if ( post_password_required( $post ) ) {
+        return; // The raw content is behind the password form.
     }
     if ( ! preg_match_all( '#<summary[^>]*>(.*?)</summary>\s*<(?:p|div)[^>]*>(.*?)</(?:p|div)>#is', $post->post_content, $matches, PREG_SET_ORDER ) ) {
         return;

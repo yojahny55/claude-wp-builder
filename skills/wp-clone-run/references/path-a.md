@@ -187,13 +187,24 @@ second site's database into its own destination, with nothing to say so.
 Export with a restrictive umask so the file is never briefly world-readable:
 
 ```bash
-bash -c "ssh user@host \"cd /remote/path && umask 077 && (wp db export - --single-transaction --allow-root 2>/dev/null || wp db export - --single-transaction) | gzip > '\$REMOTE_DUMP'\""
+bash -c "ssh user@host \"cd /remote/path && umask 077 && wp db export - --single-transaction --allow-root | gzip > '\$REMOTE_DUMP'\""
 ```
 
 `--single-transaction` takes a consistent snapshot of InnoDB tables without locking the live
 site, and `gzip` compresses in transit so the dump is written once and is a fraction of the
-size. A failed `wp db export` inside the pipe leaves a truncated file: check the remote file
-is non-empty and `gzip -t '$REMOTE_DUMP'` passes before downloading it.
+size. The pipe reports `gzip`'s result, not the export's: an export that dies halfway leaves a
+short dump inside a perfectly valid `.gz`, so exit `0` and `gzip -t` both pass on it. The
+footer that `mysqldump` and `mariadb-dump` write last is what proves the dump is whole:
+
+```bash
+bash -c "ssh user@host \"gzip -t '\$REMOTE_DUMP' && gunzip -c '\$REMOTE_DUMP' | tail -n 5 | grep -c 'Dump completed'\""
+```
+
+**No `Dump completed`, no import.** When this prints `0` or fails, delete the remote file (A5
+has the command), show what the export wrote to stderr and stop. Do not download it: a cut dump
+imports without one error and leaves a site that lacks the tables it never reached. If the
+server's client configuration turns dump comments off there is no footer either; say so, and
+let the operator export it and come back through Path B.
 
 `umask 077` applies to files the command creates, so it has to be set in the same shell as
 the export — `chmod` afterwards leaves a window in which the dump already exists with the
@@ -207,6 +218,12 @@ bash -c "LOCAL_DUMP=\$(mktemp -t wp-clone-XXXXXXXX.sql) && chmod 600 \"\$LOCAL_D
 
 `rsync --partial` keeps what arrived, so a dropped connection resumes with the same command
 instead of restarting; re-run only the `rsync` with the same `$LOCAL_DUMP.gz` and `$REMOTE_DUMP`, then `gunzip -f`.
+
+Check the same footer on what arrived, and stop if it is missing:
+
+```bash
+bash -c "tail -n 5 \"\$LOCAL_DUMP\" | grep -c 'Dump completed'"
+```
 
 **Delete the remote copy whether or not the transfer worked:**
 
@@ -305,7 +322,8 @@ On exit 2, run the migration before continuing.
 This runs after A9, not before Step 0 — the manifest does not exist until `/wp-create`
 has finished creating it.
 
-**Now run Step 1.5 (The Destination Gate).** This is the last moment before the import
+**Now run Step 1.5 (The Destination Gate).** If A7 already ran it in this clone, add `--db-only`
+to its measurement: the files in `uploads/` are now the ones A7 copied. This is the last moment before the import
 replaces the destination database, and the first at which the destination is known — which
 is why the gate executes here rather than where it is written. Do not run `wp db import`
 until it has passed.

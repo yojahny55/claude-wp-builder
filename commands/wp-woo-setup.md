@@ -190,13 +190,17 @@ The flags are bare words — `dry-run`, `force` — because `wp eval-file` refus
 does not know. Show the operator the plan: every `would-set`, `client` and `degraded` line, and
 the `plan:` summary. Continue on their go-ahead.
 
+**When the operator passed `--force`, append ` force` after `dry-run` too.** Without it the plan
+lists the client's values as `client`, left alone, and Step 6 then replaces them: the operator
+would approve one plan and get another.
+
 ## Step 6: Apply
 
 ```bash
 WP="$WP" bash -c '$WP eval-file "${1}/skills/wp-woocommerce/scripts/woo-setup.php" "${2}"' _ "${CLAUDE_PLUGIN_ROOT}" '${PROJECT_PATH}'
 ```
 
-Append ` force` only when the operator passed `--force`. It takes back values the client
+Append ` force` only when the operator passed `--force`, and only if Step 5 ran with it. It takes back values the client
 changed and applies to a store that already has orders, which otherwise runs report-only. The
 one exception: on a store that has orders, launch state — coming soon, Stripe's
 `enabled`/`testmode`, cash on delivery — is never changed by `force`; change it in WooCommerce

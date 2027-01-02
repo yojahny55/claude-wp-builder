@@ -20,7 +20,8 @@
  * `deploy: ready` or `deploy: blocked, N failed`:
  *   target     the environment is in the manifest, with role staging or prod
  *   source     this site is a development host, and not the target itself
- *   git        no uncommitted change in a tracked file (untracked files are a warning)
+ *   git        no uncommitted change in a tracked file (untracked files are a warning), in every
+ *              repository the deploy ships from: the site's, the theme's and the parent theme's
  *   staging    production only: this commit was deployed to staging with result ok (a warning)
  *   clone      isolation marks on this site; they block only when the plan carries them
  * and, with --plan (the file `wp envsync diff` names in its `plan saved:` line):
@@ -94,7 +95,7 @@ if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $hp
 echo "\\nDEPLOY_PROBE:" . wp_json_encode( array(
 	'home' => home_url(), 'options_table' => $wpdb->options, 'options' => (object) $opts, 'anonymized' => $anon,
 	'public' => (string) get_option( 'blog_public' ), 'isolated' => file_exists( WPMU_PLUGIN_DIR . '/00-clone-isolation.php' ),
-	'theme' => get_stylesheet_directory(),
+	'theme' => get_stylesheet_directory(), 'template' => get_template_directory(),
 ) ) . "\\n";
 `;
 
@@ -135,7 +136,7 @@ for (let i = 0; i < rest.length; i++) {
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const hostOf = (url) => { try { return new URL(url).host.toLowerCase(); } catch { return ''; } };
+const hostOf = (url) => { try { return new URL(url).host.toLowerCase().replace(/\.+(?=:|$)/, ''); } catch { return ''; } };
 const sameHost = (a, b) => a !== '' && a.replace(/^www\./, '') === b.replace(/^www\./, '');
 
 // --- close: no project, no WordPress ----------------------------------------------------------
@@ -182,16 +183,24 @@ function probeSite() {
   try { return JSON.parse(r.out.slice(at + '\nDEPLOY_PROBE:'.length).split('\n')[0]); } catch (e) { return unmeasured(`the site's answer does not parse: ${e.message}`); }
 }
 
-/** The repository that holds the site or, failing that, its theme. */
-function repo(site) {
-  for (const dir of [root, site.theme]) {
-    if (!dir || !existsSync(dir)) continue;
-    const top = git(dir, 'rev-parse', '--show-toplevel');
-    const commit = top && git(dir, 'rev-parse', '--verify', 'HEAD');
-    if (commit) return { top: top.trim(), commit: commit.trim() };
+/**
+ * Every repository the deploy ships from, each once: the one that holds the site, the theme's own
+ * and the parent theme's. Looking only at the first called a theme with uncommitted work clean.
+ */
+function repos(site) {
+  const found = new Map();
+  for (const dir of [root, site.theme, site.template]) {
+    const here = dir && onHost(dir);
+    if (!here || !existsSync(here)) continue;
+    const top = git(here, 'rev-parse', '--show-toplevel')?.trim();
+    if (top && !found.has(top)) found.set(top, git(top, 'rev-parse', '--verify', 'HEAD')?.trim() ?? null);
+    // A repository git refuses to read (another owner) is not the same as no repository.
+    else if (!top && existsSync(join(here, '.git'))) found.set(here, null);
   }
-  return null;
+  return [...found].map(([top, commit]) => ({ top, commit }));
 }
+/** What a record is tied to: one commit per repository, in the order above. */
+const commitOf = (list) => list.map((r) => r.commit).filter(Boolean).join('+') || null;
 
 /** The scopes of this commit's finished staging deploys; one without EnvSync has no scope to name. */
 function stagingScopes(commit) {
@@ -259,21 +268,23 @@ function check() {
   else if (!isLocal(home)) line('fail', 'source', `${home} is not a development host; deploy from the local copy`);
   else line('pass', 'source', home);
 
-  const r = repo(site);
-  if (!r) line('warn', 'git', 'no repository found, so this deploy cannot be tied to a commit');
-  else {
+  const all = repos(site);
+  const commit = commitOf(all);
+  if (!all.length) line('warn', 'git', 'no repository found, so this deploy cannot be tied to a commit');
+  for (const r of all) {
+    const at = r.commit?.slice(0, 12) ?? 'no commit yet';
     const status = git(r.top, 'status', '--porcelain');
     const rows = (status ?? '').split('\n').filter(Boolean);
     const dirty = rows.filter((l) => !l.startsWith('??'));
     if (status === null) line('fail', 'git', `git status fails in ${r.top}, so nobody knows what is uncommitted`);
-    else if (dirty.length) line('fail', 'git', `${dirty.length} uncommitted change(s) in tracked files, first: ${dirty[0].slice(3)}`);
-    else if (rows.length) line('warn', 'git', `${r.commit.slice(0, 12)}, with ${rows.length} untracked path(s), first: ${rows[0].slice(3)}`);
-    else line('pass', 'git', r.commit.slice(0, 12));
+    else if (dirty.length) line('fail', 'git', `${dirty.length} uncommitted change(s) in tracked files of ${r.top}, first: ${dirty[0].slice(3)}`);
+    else if (rows.length) line('warn', 'git', `${at}, with ${rows.length} untracked path(s) in ${r.top}, first: ${rows[0].slice(3)}`);
+    else line('pass', 'git', `${at} in ${r.top}`);
   }
   if (env.role === 'prod') {
     if (!Object.values(envs).some((e) => e?.role === 'staging')) line('warn', 'staging', 'the manifest has no staging environment');
     else {
-      const scopes = r ? stagingScopes(r.commit) : [];
+      const scopes = commit ? stagingScopes(commit) : [];
       const wanted = plan?.report.scope;
       if (scopes.some((x) => x === 'everything' || x === wanted)) line('pass', 'staging', 'this commit was deployed to staging and held');
       else line('warn', 'staging', scopes.length ? `only ${[...new Set(scopes)].join(' and ')} of this commit was deployed to staging` : 'no finished staging deploy of this commit is on record');
@@ -283,7 +294,7 @@ function check() {
   if (marks.length) line('warn', 'clone', `this site is an isolated copy (${marks.join(', ')}); none of it may travel`);
 
   if (plan) checkPlan(site, line, plan);
-  return { failed, commit: r?.commit ?? null };
+  return { failed, commit };
 }
 
 function checkPlan(site, line, { files, report, mirror, drops, dropped }) {
@@ -340,12 +351,12 @@ function checkPlan(site, line, { files, report, mirror, drops, dropped }) {
 
 if (mode === 'open') {
   if (!env || !['staging', 'prod'].includes(env.role) || !targetHost) refuse(`environments.${o.env} is not a staging or prod environment of the manifest`);
-  const r = repo(probeSite());
+  const commit = commitOf(repos(probeSite()));
   const at = new Date();
   const dir = join(deploys, `${slug}-${at.toISOString().replace(/[-:]|\.\d+/g, '')}-${o.env}`);
   mkdirSync(deploys, { recursive: true, mode: 0o700 });
   try { mkdirSync(dir, { mode: 0o700 }); } catch (e) { refuse(`cannot create ${dir}: ${e.message}`); }
-  const rec = { tool: 'deploy', version: 1, slug, root, env: o.env, role: env.role, url: env.url, transport: env.sync?.tool ?? 'manual', commit: r?.commit ?? null, opened_at: at.toISOString(), state: 'open' };
+  const rec = { tool: 'deploy', version: 1, slug, root, env: o.env, role: env.role, url: env.url, transport: env.sync?.tool ?? 'manual', commit, opened_at: at.toISOString(), state: 'open' };
   writeFileSync(join(dir, 'deploy.json'), `${JSON.stringify(rec, null, 2)}\n`, { mode: 0o600 });
   process.stdout.write(`${dir}\n`);
   process.exit(0);

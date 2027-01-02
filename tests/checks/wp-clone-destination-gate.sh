@@ -43,6 +43,48 @@ for pair in "A:$gate_a:$imp_a" "B:$gate_b:$imp_b"; do
     || fail "$f path $label invokes the gate at line $g, AFTER its import at line $i -- a gate downstream of the write it guards is not a gate"
 done
 
+# The measurement. `wp db tables` takes no `--format=count`; with `|| echo 0` behind it every
+# destination read as empty, and the gate above never spoke.
+need 'bin/clone-destination.sh' 'does not measure the destination with the script'
+if grep -E 'db tables.*(--format=count|\|\| echo 0)' "$f" >/dev/null; then fail "$f turns a failed table count into 0 again"; fi
+need 'Not knowing is not empty' 'does not stop when the destination cannot be measured'
+need 'add `--db-only`' 'counts the uploads this clone copied itself as the destination content'
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/site/wp-content/uploads" "$T/bin"; touch "$T/site/wp-config.php"
+cat > "$T/bin/wp" <<'WP'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "config get") echo wp_ ;;
+  "db query")
+    [ -z "${DB_ERR:-}" ] || { echo "$DB_ERR" >&2; exit 1; }
+    case "$3" in
+      'SHOW TABLES') [ -z "${TABLES-wp_posts wp_options wp_users}" ] || printf '%s\n' ${TABLES-wp_posts wp_options wp_users} ;;
+      *wp_posts*) echo "${POSTS:-0}" ;;
+      *wp_users*) echo "${USERS:-1}" ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+WP
+chmod +x "$T/bin/wp"
+dest() { # dest <exit> <text> [args]
+  local want=$1 text=$2 out rc=0; shift 2
+  out=$(PATH="$T/bin:$PATH" bash bin/clone-destination.sh "$T/site" --wrapper wp "$@" 2>&1) || rc=$?
+  [ "$rc" = "$want" ] || fail "clone-destination exited $rc, want $want ($text): $out"
+  case "$out" in *"$text"*) ;; *) fail "clone-destination did not say '$text': $out" ;; esac
+}
+dest 0 'destination: fresh'
+TABLES='' dest 0 'destination: empty'
+POSTS=47 dest 10 'destination: occupied (3 tables, 47 pieces of content'
+USERS=2 dest 10 'destination: occupied'
+TABLES='other_posts other_options' dest 10 'destination: occupied'
+DB_ERR="ERROR 1049 (42000): Unknown database 'x'" dest 0 'destination: empty'
+DB_ERR="ERROR 2002 (HY000): Can't connect" dest 2 'do not import'
+touch "$T/site/wp-content/uploads/index.html"; dest 0 'destination: fresh'
+touch "$T/site/wp-content/uploads/photo.jpg"; dest 10 '1 uploaded files'
+dest 0 'destination: fresh' --db-only
+rm "$T/site/wp-config.php"; dest 10 'no wp-config.php'
+rm "$T/site/wp-content/uploads/photo.jpg"; dest 0 'destination: empty'
+
 # The ordinary case must stay quiet, or the gate becomes noise people click through and the
 # one run that mattered looks like all the others.
 need 'empty destination proceeds silently' \
