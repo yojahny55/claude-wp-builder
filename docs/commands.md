@@ -14,7 +14,7 @@ it; manual runs are for re-runs/overrides) · **utility** (any time, any path).
 | [`/wp-context`](#wp-context) | all | auto / optional | `docs/**` | `.claude/CLAUDE.md` constraints block, `docs/.scope-manifest.json` |
 | [`/wp-yolo`](#wp-yolo) | A | **required** | demo folder, `.claude/CLAUDE.md`, scope manifest | everything below it |
 | [`/wp-demo`](#wp-demo) | all | demo stage | brief, `.claude/CLAUDE.md` | `demo/index.html` |
-| [`/wp-polish`](#wp-polish) | all | demo stage; auto in init and yolo | any HTML | `demo/index.html`, `demo/.prepolish/<file>` |
+| [`/wp-polish`](#wp-polish) | all | demo stage; auto in init | any HTML | `demo/index.html`, `demo/.prepolish/<file>` |
 | [`/wp-tailwindify`](#wp-tailwindify) | A, B | auto | `demo/*.html` | Tailwind-native HTML |
 | [`/wp-header`](#wp-header) | B | **required** | demo header | `header.php`, nav walker, Header settings fields, CSS |
 | [`/wp-footer`](#wp-footer) | B | **required** | demo footer | `footer.php`, Footer fields, CSS |

@@ -272,7 +272,8 @@ Drive the existing commands/agents in this exact order, reading everything from 
    otherwise let `/wp-cpt` build the teaser.
    Pass **`--no-inject`** when such a section exists, but none of them is on the `role: home` page:
    the teaser file is built and the home page does not get a section its demo never had. Item 6
-   places it.
+   places it. Pass **`--pages <slug,slug>`** with every inner page that holds one, home page or not:
+   without it the teaser's fields cannot be edited on those pages.
 3. **`/wp-header`** — the shared header → `header.php` + nav-walker + registered menus.
 4. **`/wp-footer`** — the shared footer → `footer.php`.
 5. **Home page sections** — for the `pages[role=home]` entry: if the scope reconciliation

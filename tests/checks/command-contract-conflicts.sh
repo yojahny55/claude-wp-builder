@@ -17,7 +17,9 @@ need_token $y 'scripts/audit-menu-links.php'
 need_token $y '**`--no-inject`**'
 need_token $y 'without that line the page ships without the section'
 need_token commands/wp-cpt.md '`--no-inject` = build the teaser'
-need_token commands/wp-cpt.md 'unless `--no-inject` was passed'
+need_token commands/wp-cpt.md '`page_template == page-<slug>.php` for each slug of `--pages`' "a teaser on an inner page has no fields there"
+need_token $y '**`--pages <slug,slug>`**'
+gone commands/wp-cpt.md 'Bilingual variants per `wp-bilingual`' "wp-acf forbids them under Polylang"
 
 # The primary language has no suffix; posts under Polylang have none at all; options always do.
 n=skills/wp-section-run/references/non-contact.md
@@ -34,6 +36,16 @@ need_token agents/wp-acf.md 'The ONE exception is the **theme settings / options
 d=skills/wp-init-run/references/demo-first.md
 need_token $d '/wp-tailwindify demo/index.html --out demo/index.html'
 need_token $d 'demo/.original/index.html'
+# ...but that backup is what /wp-yolo reads as "already converted", and it stopped every project.
+need_token $d 'sha256sum demo/index.html > demo/.original/.by-init'
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/demo/.original"
+restore=$(grep -F "bash -c 'if [ -f demo/.original/.by-init ]" skills/wp-yolo-run/references/normalize.md)
+[ -n "$restore" ] || fail "normalize.md no longer restores a demo that only /wp-init converted"
+echo plain > "$T/demo/.original/index.html"; echo tailwind > "$T/demo/index.html"
+( cd "$T"; sha256sum demo/index.html > demo/.original/.by-init; echo edited >> demo/index.html; bash -c "$restore" )
+[ "$(tail -n 1 "$T/demo/index.html")" = edited ] || fail "the restore throws away edits made after /wp-init"
+( cd "$T"; sha256sum demo/index.html > demo/.original/.by-init; bash -c "$restore" >/dev/null )
+[ "$(cat "$T/demo/index.html")" = plain ] && [ ! -e "$T/demo/.original/.by-init" ] || fail "a demo only /wp-init converted is not restored"
 
 # A command that dispatches an agent must be allowed to.
 for c in wp-init wp-woo-setup; do

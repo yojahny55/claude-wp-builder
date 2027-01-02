@@ -175,7 +175,14 @@ The user can override any field. Once confirmed, use these values for the rest o
   mkdir -p demo/.original && { [ -e demo/.original/index.html ] || cp demo/index.html demo/.original/index.html; }
   ```
 
-  then `/wp-tailwindify demo/index.html --out demo/index.html`. Without `--out` the result goes to
+  then `/wp-tailwindify demo/index.html --out demo/index.html`, and last, leave the mark that tells
+  `/wp-yolo` Step 2 this conversion was yours and nobody has edited the page since:
+
+  ```bash
+  sha256sum demo/index.html > demo/.original/.by-init
+  ```
+
+  Without `--out` the result goes to
   `demo/index-tailwind.html`, which no later command reads and `/wp-seed` turns into a page. On the
   tailwind template the build transcribes from the demo, so a plain-CSS demo yields a
   plain-CSS theme. Whether to skip is decided on positive evidence that the demo is

@@ -17,7 +17,18 @@
 bash -c "test -d demo/.original && ls demo/.original/*.html 2>/dev/null | head -1"
 ```
 
-If it holds any page, stop:
+**One case continues: `/wp-init` converted the demo and nothing was built from it.** It leaves
+`demo/.original/.by-init`, the sum of the page it wrote. When that page is still the same, put the
+original back and go on; Step 2.6 converts it again after normalize has read its CSS:
+
+```bash
+bash -c 'if [ -f demo/.original/.by-init ] && sha256sum -c --status demo/.original/.by-init; then cp demo/.original/index.html demo/index.html && rm demo/.original/.by-init && echo "restored the demo /wp-init had converted"; fi'
+```
+
+It prints nothing when there is no mark, or when somebody edited the converted page: restoring would
+throw that work away, so the stop below applies.
+
+Otherwise, if `demo/.original/` holds any page, stop:
 
 ```
 Error: demo/ has already been converted to Tailwind (demo/.original/ holds <n> pristine pages).

@@ -75,9 +75,8 @@ source from outside `demo/` is still sitting at the path the user named.
 The backup lives in a dot-prefixed subdirectory on purpose. `/wp-seed` turns **every**
 `.html` file it finds in `demo/` into a WordPress Page whose slug is the filename, so a backup written beside
 the demo pages seeds a phantom page out of pre-polish markup — one per backup. Within a
-single `/wp-yolo` run that never fires, because Step 5 runs `/wp-seed` (item 1) before
-`/wp-polish` (item 4); the exposure is the *next* seed — a second `/wp-yolo` over the same
-demo folder, a standalone `/wp-polish` followed by `/wp-seed`, or any manual re-seed after
+single `/wp-yolo` run that never fires, because it does not run this command; the exposure is
+the *next* seed — a standalone `/wp-polish` followed by `/wp-seed`, or any manual re-seed after
 a polish. `demo/.prepolish/` falls outside any non-recursive enumeration of `demo/`: shell
 globbing, Python's `glob`, `ripgrep` and `fd` all skip dot-prefixed entries by default, and
 `/wp-seed` states no glob of its own — `commands/wp-seed.md` says only that it processes
