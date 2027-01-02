@@ -171,15 +171,25 @@ The user can override any field. Once confirmed, use these values for the rest o
   Otherwise, **run `/wp-tailwindify`** on the demo — do not merely suggest it — in place, with a
   copy of the original kept first:
 
+  **Only when this run copied a new file over `demo/index.html`** (`/wp-init <path>.html`), first set
+  the previous demo's original aside, under a name nothing reads:
+
   ```bash
-  bash -c 'o=demo/.original; mkdir -p $o && rm -f $o/.by-init && { [ ! -e $o/index.html ] || cmp -s demo/index.html $o/index.html || mv $o/index.html $o/index.html.$(date +%s); } && cp demo/index.html $o/index.html'
+  bash -c 'o=demo/.original; rm -f $o/.by-init; [ ! -e $o/index.html ] || mv $o/index.html $o/index.html.$(date +%s)'
   ```
 
-  An older backup belongs to another demo (the client sent a second version), so it is set aside under
-  a name nothing reads and never kept in this one's place: `/wp-yolo` would restore it and build it.
+  Then, always, once you have decided below that the page converts:
 
-  then `/wp-tailwindify demo/index.html --out demo/index.html`, and last, leave the mark that tells
-  `/wp-yolo` Step 2 this conversion was yours and nobody has edited the page since:
+  ```bash
+  bash -c 'o=demo/.original; mkdir -p $o; if sha256sum -c --status $o/.by-init 2>/dev/null; then echo "backup: kept"; elif [ -e $o/index.html ]; then echo "backup: not from this page"; else cp demo/index.html $o/index.html && echo "backup: made"; fi'
+  ```
+
+  It never replaces a backup: the page may be a converted one, and then the backup is the only plain
+  copy there is.
+
+  then `/wp-tailwindify demo/index.html --out demo/index.html`, and last, unless the
+  backup said `not from this page`, leave the mark that tells `/wp-yolo` Step 2 this conversion was
+  yours and nobody has edited the page since (without it `/wp-yolo` stops and says why):
 
   ```bash
   sha256sum demo/index.html > demo/.original/.by-init

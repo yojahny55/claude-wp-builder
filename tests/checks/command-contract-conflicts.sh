@@ -48,13 +48,21 @@ echo plain > "$T/demo/.original/index.html"; echo tailwind > "$T/demo/index.html
 ( cd "$T"; sha256sum demo/index.html > demo/.original/.by-init; bash -c "$restore" >/dev/null )
 [ "$(cat "$T/demo/index.html")" = plain ] && [ ! -e "$T/demo/.original/.by-init" ] || fail "a demo only /wp-init converted is not restored"
 [ -z "$(find "$T/demo/.original" -name '*.html')" ] || fail "a run cut short after the restore leaves a backup that blocks the next one"
-# A second demo: its own original is kept, not the first one's.
-backup=$(grep -F "bash -c 'o=demo/.original;" $d | sed 's/^ *//')
-[ -n "$backup" ] || fail "$d no longer backs the demo up"
-( cd "$T"; echo v1 > demo/index.html; bash -c "$backup"; echo v1-tw > demo/index.html; sha256sum demo/index.html > demo/.original/.by-init
-  echo v2 > demo/index.html; bash -c "$backup"; echo v2-tw > demo/index.html; sha256sum demo/index.html > demo/.original/.by-init; bash -c "$restore" >/dev/null )
-[ "$(cat "$T/demo/index.html")" = v2 ] || fail "a second /wp-init with a new demo builds the old one"
-[ "$(cat "$T"/demo/.original/index.html.*)" = v1 ] || fail "the first demo's original was thrown away"
+# The plain copy survives every order of events; a second demo brings its own.
+aside=$(grep -F "bash -c 'o=demo/.original; rm -f" $d | sed 's/^ *//')
+backup=$(grep -F "bash -c 'o=demo/.original; mkdir" $d | sed 's/^ *//')
+[ -n "$aside" ] && [ -n "$backup" ] || fail "$d no longer backs the demo up"
+init() { # init [new demo]: what /wp-init does to a demo it converts
+  local said; [ $# -eq 0 ] || { echo "$1" > demo/index.html; bash -c "$aside"; }
+  said=$(bash -c "$backup"); echo "$(cat demo/index.html)-tw" > demo/index.html
+  [ "$said" = 'backup: not from this page' ] || sha256sum demo/index.html > demo/.original/.by-init
+}
+yolo() { bash -c "$restore" >/dev/null; cat demo/index.html; }
+fresh() { rm -rf "${T:?}/demo"; mkdir "$T/demo"; cd "$T"; }
+( fresh; init v1; init; [ "$(yolo)" = v1 ] ) || fail "/wp-init twice over one demo takes the converted page for the original"
+( fresh; init v1; init v2; [ "$(yolo)" = v2 ] && [ "$(cat demo/.original/index.html.*)" = v1 ] ) || fail "a second demo builds the first one, or loses its original"
+( fresh; mkdir demo/.original; echo plain > demo/.original/index.html; echo built-tw > demo/index.html; init
+  [ "$(yolo)" = built-tw-tw ] && [ "$(cat demo/.original/index.html)" = plain ] ) || fail "/wp-init over a demo a full build converted loses the plain copy"
 
 # A command that dispatches an agent must be allowed to.
 for c in wp-init wp-woo-setup; do
