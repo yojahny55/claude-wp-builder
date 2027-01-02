@@ -88,12 +88,22 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 
 | Code | Check | How to Detect | Severity | Auto-fix |
 |------|-------|---------------|----------|----------|
-| WP-010 | Missing title-tag | Grep functions.php + inc/ for `add_theme_support.*title-tag` | CRITICAL | Yes |
-| WP-011 | Missing auto feed links | Grep for `add_theme_support.*automatic-feed-links` | CRITICAL | Yes |
-| WP-012 | Missing post-thumbnails | Grep for `add_theme_support.*post-thumbnails` | WARNING | Yes |
-| WP-013 | Missing html5 support | Grep for `add_theme_support.*html5` | WARNING | Yes |
+| WP-010@2 | Missing title-tag | `title-tag` in the command below; `N/A (block theme)` on one, where core prints `<title>` | CRITICAL | Yes |
+| WP-011@2 | Missing auto feed links | `automatic-feed-links` in the command below | CRITICAL | Yes |
+| WP-012@2 | Missing post-thumbnails | `post-thumbnails` in the command below | WARNING | Yes |
+| WP-013@2 | Missing html5 support | `html5` in the command below | WARNING | Yes |
 | WP-014 | Missing custom-logo | Grep for `add_theme_support.*custom-logo` | INFO | Yes |
 | WP-015 | content_width not set | Grep for `\$content_width` in functions.php | WARNING | Yes |
+
+WP-010 to WP-013 ask WordPress, which adds up the child theme, its parent and core. A grep of the
+active theme calls them missing on every child theme:
+
+```bash
+$WP eval 'echo "block-theme: ", wp_is_block_theme() ? "yes" : "no", PHP_EOL; foreach (array("title-tag", "automatic-feed-links", "post-thumbnails", "html5") as $f) { echo $f, ": ", current_theme_supports($f) ? "yes" : "no", PHP_EOL; }'
+```
+
+A wrapper with `--skip-themes` answers `no` to all: run it without that flag. Without WP-CLI, grep
+`add_theme_support` in every `.php` of the theme and of its parent.
 
 ### Template Standards
 
@@ -106,7 +116,7 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 | WP-054 | Tabs, accordion or directory-filter markup without its script | `node ${CLAUDE_PLUGIN_ROOT}/bin/theme-template-check.mjs <theme> --rule widgets`: `role="tab"`, `data-accordion-trigger` or `data-directory` in a template requires `./tabs.js`, `./accordion.js` or `./directory-filter.js` imported by `assets/js/src/index.js` | WARNING | Yes |
 | WP-063 | PHP trap that fails silently or only with certain data | `node ${CLAUDE_PLUGIN_ROOT}/bin/theme-template-check.mjs <theme> --rule arbitrary --rule globals --rule sprintf --rule wpdate`: PHP inside the brackets of a Tailwind class (never compiled), a top-level assignment to a WordPress global the loop overwrites (`$pages`, `$id`, `$post`…) in a main template, `sprintf()`/`printf()` with a format read from an editable field (`ValueError` on PHP 8 when an editor types `%`), `wp_date()` of a zoneless `strtotime()` (previous day west of UTC) | WARNING | No |
 | WP-017 | Include instead of get_template_part | Grep templates for `include\|require` of template files (should use get_template_part) | WARNING | No |
-| WP-018 | Missing wp_body_open (owner of A11Y-063) | Grep header.php for `wp_body_open()` | WARNING | Yes |
+| WP-018@2 | Missing wp_body_open (owner of A11Y-063) | Grep the `header.php` that WordPress loads, the child theme's or else the parent's, for `wp_body_open()`; `N/A (block theme)` when there is none to load, because core calls it | WARNING | Yes |
 | WP-019 | Broken template part refs | For each `get_template_part()` call, verify the referenced file exists | CRITICAL | No |
 | WP-048 | Orphaned IDs in relationship fields | Resolve every post ID stored in an ACF relationship or post-object field; split the ones a template prints from the ones nothing reads. See Procedure | WARNING / INFO | No |
 

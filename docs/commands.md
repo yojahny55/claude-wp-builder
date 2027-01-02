@@ -820,10 +820,10 @@ copied. Exit `1`: the copy did not verify and was deleted; `2`: the site could n
 ```
 
 Runs `bin/wp-restore.sh`. Checks every sha256 before touching anything, refuses a backup from
-a different `DB_NAME` or `siteurl` unless `--yes`, takes a `pre-restore` copy first (uploads included when the
+a different `DB_NAME` or `siteurl`, or a site whose `siteurl` cannot be read, unless `--yes`, takes a `pre-restore` copy first (uploads included when the
 backup has them), imports, swaps uploads with the old directory kept until verification, then
 requires `option get siteurl`, the table count and the post count to equal the backup's, and on any failure prints the pre-restore copy and the command to go back. The command asks with `AskUserQuestion`
-before importing; `--dry-run` prints the plan and changes nothing.
+before importing; `--no-pre-restore` skips the copy, for a database too broken to copy; `--dry-run` prints the plan and changes nothing.
 
 ### `/wp-deploy`
 

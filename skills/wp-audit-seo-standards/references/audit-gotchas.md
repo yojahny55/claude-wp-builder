@@ -130,12 +130,14 @@ Two schema blocks = duplicate structured data = Google may ignore both.
 ```bash
 # Check for theme JSON-LD
 $WP eval "
-\$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(get_template_directory()));
 \$conflicts = [];
-foreach (\$it as \$f) {
-    if (\$f->getExtension() !== 'php') continue;
-    if (strpos(file_get_contents(\$f->getPathname()), 'application/ld+json') !== false) {
-        \$conflicts[] = \$f->getFilename();
+// The child theme and its parent: get_template_directory() alone is the parent.
+foreach (array_unique(array(get_stylesheet_directory(), get_template_directory())) as \$dir) {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(\$dir)) as \$f) {
+        if (\$f->getExtension() !== 'php') continue;
+        if (strpos(file_get_contents(\$f->getPathname()), 'application/ld+json') !== false) {
+            \$conflicts[] = basename(\$dir) . '/' . \$f->getFilename();
+        }
     }
 }
 if (\$conflicts) {

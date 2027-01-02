@@ -62,8 +62,8 @@ Apply settings based on the selected security level. Use `$WP option patch updat
 |-------------|-------|-------------|---------|
 | `aiowps_enable_login_lockdown` | 1 | 1 | 1 |
 | `aiowps_max_login_attempts` | 5 | 3 | 3 |
-| `aiowps_login_lockout_time_length` | 60 | 60 | 120 |
-| `aiowps_disable_wp_generator_meta` | 1 | 1 | 1 |
+| `aiowps_lockout_time_length` | 60 | 60 | 120 |
+| `aiowps_remove_wp_generator_meta_info` | 1 | 1 | 1 |
 | `aiowps_enable_rename_login_page` | 0 | 1 | 1 |
 | `aiowps_login_page_slug` | — | `my-login` | `my-login` |
 | `aiowps_disable_xmlrpc_pingback_methods` | 0 | 1 | 1 |
@@ -72,7 +72,7 @@ Apply settings based on the selected security level. Use `$WP option patch updat
 | `aiowps_enable_6g_firewall` | 0 | 1 | 1 |
 | `aiowps_enable_automated_fcd_scan` | 0 | 1 | 1 |
 | `aiowps_prevent_default_wp_file_access` | 0 | 1 | 1 |
-| `aiowps_disable_users_enumeration` | 0 | 0 | 1 |
+| `aiowps_prevent_users_enumeration` | 0 | 0 | 1 |
 | `aiowps_enable_comment_captcha` | 0 | 0 | 1 |
 | `aiowps_enable_brute_force_attack_prevention` | 0 | 0 | 1 |
 
@@ -83,8 +83,21 @@ For simple top-level keys, use the patch command:
 ```bash
 $WP option patch update aio_wp_security_configs aiowps_enable_login_lockdown 1
 $WP option patch update aio_wp_security_configs aiowps_max_login_attempts 3
-$WP option patch update aio_wp_security_configs aiowps_login_lockout_time_length 60
+$WP option patch update aio_wp_security_configs aiowps_lockout_time_length 60
 # ... repeat for each key
+```
+
+AIOS ignores a key it does not know and says nothing, so a misspelt one reads as applied. Before
+writing, list any key of the table the installed version does not have, and report it instead of
+setting it:
+
+```bash
+$WP eval '
+$dir = WP_PLUGIN_DIR . "/all-in-one-wp-security-and-firewall"; $src = "";
+if (!is_dir($dir)) { echo "UNMEASURED: AIOS is not in $dir", PHP_EOL; return; }
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir)) as $f) { if ("php" === $f->getExtension()) { $src .= file_get_contents($f->getPathname()); } }
+foreach (explode(" ", "<keys of the table, separated by a space>") as $k) { if (false === strpos($src, "\x27" . $k . "\x27")) { echo "UNKNOWN to this AIOS version: $k", PHP_EOL; } }
+'
 ```
 
 For nested or complex values that cannot be patched individually:

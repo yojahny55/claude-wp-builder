@@ -6,7 +6,8 @@
 #
 #   <out>/<slug>-<UTC %Y%m%dT%H%M%SZ>[-<label>]/
 #     db.sql          wp db export, written to a temp name and renamed only once it is complete
-#     uploads.tar.gz  wp-content/uploads, only with --uploads (gzip -t verified)
+#     uploads.tar.gz  wp-content/uploads, only with --uploads (gzip -t verified). Symlinks are
+#                     followed: the archive holds the files, never a link to them
 #     backup.json     created, slug, siteurl, db_name, table and post counts, sha256 + size of every file
 #
 # wp-config.php is NOT copied: it holds credentials, and a backup is the file people forget
@@ -103,19 +104,28 @@ files=(db.sql)
 uploads_state="not in this copy"
 uploads_files=null
 if [ "$uploads" = 1 ]; then
+  if [ -L "$root/wp-content/uploads" ] && [ ! -d "$root/wp-content/uploads" ]; then
+    bad "wp-content/uploads is a symlink to a directory that does not exist ($(readlink "$root/wp-content/uploads")); there is nothing to copy behind it"
+  fi
   if [ -d "$root/wp-content/uploads" ]; then
+    # Uploads often live on shared storage behind a symlink, the directory itself or one year
+    # inside it. tar stores such a link as a link and find does not enter it, so both counted 0
+    # and an archive with no files was verified. -h and -L follow it; what cannot be followed
+    # (a broken link, a loop) is named and refused, because the copy would lack it.
+    broken=$(find -L "$root/wp-content/uploads" -type l 2>/dev/null | sed -n 1p || true)
+    [ -z "$broken" ] || bad "a symlink under wp-content/uploads cannot be followed, so the copy would lack it: $broken. Remove or repair it"
     # Files on disk, NUL-counted so a name holding a newline counts once (tar lists it once).
-    count_uploads() { find "$root/wp-content/uploads" -type f -print0 | tr -cd '\0' | wc -c | tr -d ' '; }
+    count_uploads() { find -L "$root/wp-content/uploads" -type f -print0 | tr -cd '\0' | wc -c | tr -d ' '; }
     attempt=1
     while :; do
-      before=$(count_uploads)
+      before=$(count_uploads) || bad "wp-content/uploads cannot be read whole (permissions, or a symlink loop)"
       # transfer-verified: the archive's regular files (and hard links) are counted against the
       # disk, before and after tar, and the count goes into backup.json for wp-restore.sh to
       # check after extracting. An exit code says tar finished, not that it copied everything.
-      tar -czf "$dir/uploads.tar.gz" -C "$root/wp-content" uploads || bad "tar of wp-content/uploads failed"
+      tar -czhf "$dir/uploads.tar.gz" -C "$root/wp-content" uploads || bad "tar of wp-content/uploads failed"
       gzip -t "$dir/uploads.tar.gz" || bad "uploads.tar.gz does not read back"
       [ -s "$dir/uploads.tar.gz" ] || bad "uploads.tar.gz is empty"
-      after=$(count_uploads)
+      after=$(count_uploads) || bad "wp-content/uploads cannot be read whole (permissions, or a symlink loop)"
       got_files=$(tar -tvzf "$dir/uploads.tar.gz" | grep -c '^[-h]' || true)
       [ "$before" = "$after" ] && [ "$got_files" = "$after" ] && break
       # A live site can add a thumbnail mid-archive. Once is a race; twice is not.

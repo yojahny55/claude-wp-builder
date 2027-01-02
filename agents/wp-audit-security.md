@@ -108,15 +108,15 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 
 | Code | Check | How to Detect | Severity | Auto-fix |
 |------|-------|---------------|----------|----------|
-| SEC-001 | Unescaped output (owner of WP-001) | Grep `.php` for `echo\s+\$` excluding lines with `esc_html\|esc_url\|esc_attr\|wp_kses` | WARNING | Yes |
-| SEC-002 | SQL injection | Grep for `\$wpdb->query\(` without `prepare` on same/adjacent line | CRITICAL | No |
+| SEC-001@2 | Unescaped output (owner of WP-001) | Grep `.php` for a variable or a stored value printed by `echo`, `print`, `printf` or `<?=`, and read whether an escaper wraps it (pattern below) | WARNING | Yes |
+| SEC-002@2 | SQL injection | Grep for `$wpdb->query`, `get_results`, `get_row`, `get_var` and `get_col` whose SQL holds a variable without `prepare` (pattern below) | CRITICAL | No |
 | SEC-003 | Missing CSRF | Grep form handlers for `\$_POST\|\$_GET\|\$_REQUEST` without `wp_verify_nonce` nearby | CRITICAL | No |
 | SEC-004 | Dangerous functions (owner of WP-031) | Grep for `\beval\(\|\bbase64_decode\(\|\bcreate_function\(\|\bserialize\(\|\bunserialize\(` | CRITICAL | No |
-| SEC-005 | Hardcoded credentials | Grep `.php` for a non-empty literal assigned to `api_key`, `password`, `secret` or `token` (pattern below; not a comment, not a parameter default) | CRITICAL | No |
+| SEC-005@2 | Hardcoded credentials | Grep `.php` for a non-empty literal given to `api_key`, `password`, `secret` or `token`, or the shape of a live key (pattern below; not a comment, not a parameter default) | CRITICAL | No |
 | SEC-006 | DISALLOW_FILE_EDIT missing | Read `wp-config.php`, check if constant defined | WARNING | Yes |
 | SEC-007 | FORCE_SSL_ADMIN missing | Read `wp-config.php`, check if constant defined | WARNING | Yes |
 | SEC-008@2 | WP_DEBUG true in production (owner of WP-040) | Read `wp-config.php`, check value is `false` | WARNING (`INFO` on a local clone) | Yes |
-| SEC-009 | WP_DEBUG_DISPLAY true | Read `wp-config.php`, check value is `false` | CRITICAL | Yes |
+| SEC-009@2 | Errors shown to visitors | Read `wp-config.php`: `WP_DEBUG` is `true` and `WP_DEBUG_DISPLAY` is not `false` | CRITICAL | Yes |
 | SEC-010 | File permission 777 | Grep code and scripts for a `chmod` or `mkdir` call, a constant or a variable that sets 777 (pattern below) | WARNING | No |
 | SEC-011 | PHP execution in uploads | Check if `wp-content/uploads/.htaccess` exists with PHP deny rules | WARNING | Yes |
 | SEC-012 | Sensitive files accessible | Check `.htaccess` for blocking of `readme.html`, `license.txt` | INFO | Yes |
@@ -127,16 +127,16 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 ### Detection details
 
 **SEC-001 — Unescaped output:**
-- Pattern: `echo\s+\$` in `.php` files within the theme path
-- Pass: No matches, or all matches also contain `esc_html`, `esc_url`, `esc_attr`, or `wp_kses` on the same line
-- Fail: Any `echo $variable` without an escaping function
+- Pattern: `(\becho\b|\bprint\b|\bprintf\s*\(|<\?=)[^;]*(\$|get_post_meta|get_option|get_field)` in `.php` files within the theme path. These are candidates
+- Pass: Each printed value is inside its own `esc_*`, `wp_kses*`, `absint` or `(int)`, or is markup a WordPress function already escaped. An escaper elsewhere on the line, around another value, is not a pass
+- Fail: A printed value with no escaper of its own
 - Message: `Unescaped output found — echo $var without esc_html/esc_url/esc_attr wrapper`
 
 **SEC-002 — SQL injection:**
-- Pattern: `\$wpdb->query\(` in `.php` files
-- Pass: Every `$wpdb->query(` call uses `$wpdb->prepare()` on the same or adjacent line
-- Fail: Direct variable interpolation in query string
-- Message: `Direct $wpdb->query() without prepare() — potential SQL injection`
+- Pattern: `\$wpdb->(query|get_results|get_row|get_var|get_col)\(` in `.php` files. Read the whole call, and the assignment when the SQL arrives in a variable: reads are injectable too
+- Pass: Every variable in the SQL is a table name from `$wpdb`, a `$wpdb->prepare()` placeholder, cast with `(int)`/`absint()`, or checked against a fixed list
+- Fail: Any other variable concatenated or interpolated into the SQL, inside the first argument of `prepare()` too
+- Message: `Variable in the SQL of $wpdb-><method>() without prepare() — potential SQL injection`
 
 **SEC-003 — Missing CSRF:**
 - Pattern: `\$_POST\[|\$_GET\[|\$_REQUEST\[` in `.php` files
@@ -151,7 +151,7 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
 - Message: `Dangerous function <function> found — potential backdoor or unsafe deserialization`
 
 **SEC-005 — Hardcoded credentials:**
-- Pattern: `(api_key|password|secret|token)\s*=\s*("[^"]+"|'[^']+')` in `.php` files, excluding lines starting with `//` or `*`. An empty string is not a credential, and neither is the default of a parameter in a function signature (`string $token = ''`)
+- Pattern: `(api[_-]?key|password|passwd|secret|token)[a-z0-9_-]*['"]?\]?\s*=>?\s*("[^"]+"|'[^']+')` in `.php` files, ignoring case, excluding lines starting with `//` or `*`. Also `define\(\s*['"]\w*(KEY|SECRET|PASSWORD|TOKEN)['"]\s*,\s*['"][^'"]`, and live keys under any name: `(sk|rk)_live_\w+|AKIA[0-9A-Z]{16}|gh[pos]_\w{36}|BEGIN [A-Z ]*PRIVATE KEY`. Read the value: a label, placeholder or field name is not a credential. Never copy it into the report. An empty string is not a credential, and neither is the default of a parameter in a function signature (`string $token = ''`)
 - Pass: No matches
 - Fail: Any hardcoded credential string
 - Message: `Hardcoded credential found — move to wp-config.php or environment variable`
@@ -162,7 +162,7 @@ Scan all theme `.php` files using Grep and Read. No WP-CLI required for this tie
   - `DISALLOW_FILE_EDIT`: defined and `true`
   - `FORCE_SSL_ADMIN`: defined and `true`
   - `WP_DEBUG`: defined and `false`
-  - `WP_DEBUG_DISPLAY`: defined and `false`
+  - `WP_DEBUG_DISPLAY`: `false`, or anything while `WP_DEBUG` is off: WordPress reads it only in debug mode
   - `DISALLOW_UNFILTERED_HTML`: defined and `true`
   - `CONCATENATE_SCRIPTS`: defined and `false`
 - Message: `<CONSTANT> is not defined or has an insecure value in wp-config.php`
@@ -206,7 +206,7 @@ Only run these checks if `$WP` wrapper is available from `.wp-create.json`.
 | SEC-026@2 | PHP version old (owner of PERF-040, WP-042) | `$WP eval "echo phpversion();"` | >= 8.2 (8.1 is out of security support; this row and the Same defect table in `skills/wp-audit-standards/SKILL.md` are the only places the floor is written) | WARNING |
 | SEC-027 | No SSL | `$WP option get siteurl` | Starts with `https://` | CRITICAL |
 | SEC-028 | Sensitive files in root | Check existence of `readme.html`, `license.txt`, `wp-config-sample.php` | None exist | INFO |
-| SEC-029 | PHP files in uploads | `find wp-content/uploads -name "*.php"` | None found | CRITICAL |
+| SEC-029@2 | PHP that runs in uploads | `php ${CLAUDE_PLUGIN_ROOT}/skills/wp-cli-patterns/scripts/php-in-uploads.php <wp-root>/wp-content/uploads`; each `EXECUTABLE` line is a finding, `inert` guard files are not | No `EXECUTABLE` line; `UNMEASURED` on exit `2` | CRITICAL |
 | SEC-030 | Bad file permissions | Check wp-config.php perms | 400 or 440 | WARNING |
 | SEC-031 | Core integrity | `$WP core verify-checksums` | Pass | CRITICAL |
 | SEC-032 | Outdated WordPress | `$WP core check-update`, **after SEC-038 passes** | No updates | WARNING |

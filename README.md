@@ -8,7 +8,7 @@
 
 **Demo HTML to production WordPress theme — automated.**
 
-[![Version](https://img.shields.io/badge/version-1.51.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.51.1-blue.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Claude Code Plugin](https://img.shields.io/badge/Claude_Code-Plugin-blueviolet.svg)](https://docs.anthropic.com/en/docs/claude-code)
@@ -482,7 +482,7 @@ Full arguments, inputs and outputs per command: **[docs/commands.md](docs/comman
 | `/wp-clone --from --to` | utility | — | Clone a remote site locally (SSH, SQL dump + uploads, or a full-site archive + dump); payment gateways are disabled in the clone |
 | `/wp-anonymize` | utility | — | Replace real people in a clone with deterministic fakes |
 | `/wp-backup [wp-root] [--uploads] [--label] [--out]` | utility | — | Verified backup outside the project: database dump checked for its completion footer, optional uploads archive, sha256 sums in `backup.json`, folders 700 / files 600 |
-| `/wp-restore <backup-dir> [wp-root] [--dry-run] [--yes]` | utility | — | Restore a `/wp-backup` folder: checksums first, DB name check, automatic pre-restore copy, site URL verified after |
+| `/wp-restore <backup-dir> [wp-root] [--dry-run] [--yes] [--no-pre-restore]` | utility | — | Restore a `/wp-backup` folder: checksums first, DB name check, automatic pre-restore copy, site URL verified after |
 | `/wp-update [wp-root] [--plugins] [--exclude] [--core-only]` | utility | — | Update core, plugins and themes behind a backup outside the docroot, run the migrations, report licence-blocked premium plugins as skipped, verify, and print the rollback |
 | `/wp-deploy [project-path] --to=<env> [--only=<scope>] [--dry-run]` | all | optional | Ship a local site to staging or production — clone marks, customers and payment settings kept out of the plan, key pages measured before and after, the host typed to confirm; needs EnvSync to push |
 | `/wp-robin [wp-root]` | utility | — | Runner for the `wp-robin` skill — install and configure Robin Image Optimizer, unstick the bulk queue, generate missing `.webp` |

@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.51.1] - 2027-01-01
+
+### Fixed
+
+- **Backups, restores and clones no longer lose data in silence.** `/wp-backup --uploads` follows
+  symlinks: an `uploads` on shared storage was archived as a bare link, counted as zero files and
+  called verified. `/wp-restore` works over a database that no longer answers, which its own "to go
+  back" command could not: `--yes` accepts an unreadable `siteurl`, and the new `--no-pre-restore`
+  skips a copy that cannot be made. An `uploads` symlink survives the restore. `/wp-clone` measures
+  its destination with `bin/clone-destination.sh`; the old table count always failed and read as 0,
+  so an occupied site was replaced without a backup or `--force`. A remote dump cut short is refused
+  by its missing footer, since `gzip -t` passes on it.
+- **`/wp-deploy` checks every repository it ships from.** A theme in its own repository was called
+  clean while it held uncommitted work. The site's, the theme's and the parent theme's are all
+  checked, and the record holds one commit for each.
+- **`/wp-woo-setup --force` shows the plan it will apply.** The dry run did not receive `force`.
+- **The production gate knows a host by all its spellings.** `shop.com.` and a name with `ñ` were
+  taken for other hosts, and requests to production went out ungated.
+
+### Security
+
+- **The agentic surfaces no longer publish content that has a password.** `llms.txt`,
+  `llms-full.txt`, the per-area files, `pricing.md` and the FAQ JSON-LD included protected pages,
+  posts and products, in full text in `llms-full.txt`. Sites already built keep the old
+  `inc/agentic.php`: run `/wp-audit --fix` on GEO or copy the template again.
+
 ## [1.51.0] - 2027-01-01
 
 ### Changed

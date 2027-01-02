@@ -1,7 +1,7 @@
 ---
 description: Restore a WordPress site from a /wp-backup folder, verifying checksums first and the site URL after
 allowed-tools: Read, Bash, AskUserQuestion
-argument-hint: "<backup-dir> [/path/to/wordpress] [--dry-run] [--yes] [--wrapper <cmd>]"
+argument-hint: "<backup-dir> [/path/to/wordpress] [--dry-run] [--yes] [--no-pre-restore] [--wrapper <cmd>]"
 ---
 
 # WP Restore — put a backup back, and prove it
@@ -40,6 +40,10 @@ bash "${CLAUDE_PLUGIN_ROOT}/bin/wp-restore.sh" '<project-path>' '<backup-dir>' -
 This verifies every sha256 in `backup.json` and prints what would change, touching nothing.
 Exit `1` here (a checksum does not match) means the backup is damaged: stop, restore nothing.
 If the plan warns that `DB_NAME` differs, say so prominently: the backup came from another database.
+If it warns that the site does not answer `option get siteurl`, its database is probably broken: say
+that nothing but the path and `DB_NAME` proves which site this is. Such a database cannot be copied
+first either, so Step 4 also needs `--no-pre-restore`; the question in Step 3 must say that no copy
+of the current state will exist.
 
 ## Step 3: Ask
 
@@ -64,6 +68,11 @@ as a plugin installed later, survives the import; fewer tables means the import 
 and the message names the pre-restore copy to go back to with `/wp-restore`; exit `2` means the
 site could not be measured.
 
+`--no-pre-restore` skips that copy. Use it only when the current database is broken, or when the
+script itself printed it in its "to go back" command, where the copy already exists. Never add it to
+save time.
+
 ## Step 5: Report
 
-The last stdout line is the pre-restore copy: print it, and say it is the undo.
+The last stdout line is the pre-restore copy: print it, and say it is the undo. With
+`--no-pre-restore` there is none and stdout is empty: say so.

@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# wp-restore.sh <project-path> <backup-dir> [--dry-run] [--yes] [--wrapper "<cmd>"]
+# wp-restore.sh <project-path> <backup-dir> [--dry-run] [--yes] [--no-pre-restore] [--wrapper "<cmd>"]
 #
 # Restores a folder written by wp-backup.sh, and proves it did.
 #   1. every file in backup.json is checked against its sha256 BEFORE anything is touched;
 #   2. the site's DB_NAME must equal the backup's (--yes overrides, the command asks first);
 #   3. a pre-restore copy of the current state is taken with wp-backup.sh (uploads included
-#      when the backup carries them); if it fails nothing is touched;
+#      when the backup carries them); if it fails nothing is touched. --no-pre-restore skips it:
+#      a database that no longer answers cannot be copied, and is the one that most needs this;
 #   4. db import, then uploads swapped in with mv (the old directory stays as
-#      uploads.pre-restore-<ts> until siteurl verifies, then it is removed);
+#      uploads.pre-restore-<ts> until siteurl verifies, then it is removed). When uploads is a
+#      symlink, the swap happens at its target and the link stays;
 #   5. `option get siteurl` must equal the backup's, the post count must be equal and the table
 #      count at least the backup's (see the comment at the check).
 # --wrapper "<cmd>" supplies the WP-CLI wrapper instead of reading it from the manifest (same
 # meaning as in wp-backup.sh), and is handed on to the pre-restore copy.
 # --dry-run prints the plan and exits 0 without changing anything.
+# A site whose siteurl cannot be read (a broken database) is restored only with --yes.
 #
 # Exit: 0 restored and verified; 1 refused or verification failed (the message gives the
 #       pre-restore copy to go back to); 2 could not measure; 64 usage.
@@ -20,15 +23,16 @@ set -euo pipefail
 umask 077
 
 here=$(cd "$(dirname "$0")" && pwd)
-usage() { echo "usage: wp-restore.sh <project-path> <backup-dir> [--dry-run] [--yes] [--wrapper \"<cmd>\"]" >&2; exit 64; }
+usage() { echo "usage: wp-restore.sh <project-path> <backup-dir> [--dry-run] [--yes] [--no-pre-restore] [--wrapper \"<cmd>\"]" >&2; exit 64; }
 
 [ $# -ge 2 ] || usage
 project=$1; backup=$2; shift 2
-dry=0 yes=0 wrapper=""
+dry=0 yes=0 no_pre=0 wrapper=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1; shift ;;
     --yes) yes=1; shift ;;
+    --no-pre-restore) no_pre=1; shift ;;
     --wrapper) [ $# -ge 2 ] || usage; wrapper=$2; shift 2 ;;
     *) usage ;;
   esac
@@ -82,44 +86,71 @@ cur_db=$(bash -c "$WP config get DB_NAME" 2>/dev/null) || cur_db=""
 
 db_match=1; [ "$cur_db" = "$want_db" ] || db_match=0
 cur_url=$(bash -c "$WP option get siteurl" 2>/dev/null) || cur_url=""
-[ -n "$cur_url" ] || { echo "wp-restore: the WP-CLI wrapper did not answer 'option get siteurl'" >&2; exit 2; }
 url_match=1; [ "$cur_url" = "$want_url" ] || url_match=0
+
+# Uploads behind a symlink (shared storage) are swapped where they live, and the link stays. Whether
+# that can work is known now; after the import it would leave the database restored and the uploads not.
+live="$root/wp-content/uploads" links=""
+if [ "$has_uploads" = 1 ]; then
+  by_hand="Nothing was touched. To restore by hand: import $backup/db.sql with 'wp db import', and extract $backup/uploads.tar.gz over the uploads"
+  if [ -L "$live" ]; then
+    live=$(readlink -f -- "$live") && [ -d "$live" ] || refuse "wp-content/uploads is a symlink to a directory that does not exist. $by_hand"
+  fi
+  parent=$(dirname "$live")
+  [ ! -e "$parent" ] || [ -w "$parent" ] || refuse "$parent is not writable, so the uploads in it cannot be swapped. $by_hand"
+  if [ -d "$live" ]; then
+    [ "$(stat -c %d -- "$live")" = "$(stat -c %d -- "$parent")" ] || refuse "$live is a mount point and cannot be moved aside. $by_hand"
+    # All of them, each with its target: once the old uploads are gone nothing else records it.
+    links=$(find "$live" -type l -exec sh -c 'for l; do printf "%s -> %s\n" "$l" "$(readlink "$l")"; done' _ {} + 2>/dev/null || true)
+  fi
+fi
 
 echo "wp-restore plan:" >&2
 echo "  backup        $backup" >&2
 echo "  checksums     verified" >&2
 echo "  database      $cur_db <- db.sql (backup was taken from $want_db)" >&2
 echo "  uploads       $([ "$has_uploads" = 1 ] && echo 'replaced from uploads.tar.gz (old one kept until siteurl verifies)' || echo 'untouched (not in this backup)')" >&2
-echo "  pre-restore   a copy of the current state is taken first" >&2
+echo "  pre-restore   $([ "$no_pre" = 1 ] && echo 'NO copy of the current state (--no-pre-restore): what is there now is lost' || echo 'a copy of the current state is taken first')" >&2
 echo "  verification  option get siteurl must equal $want_url" >&2
 echo "  counts        $([ -n "$want_tables$want_posts" ] && echo "after the import: tables >= ${want_tables:-?} (the dump replaces only its own), posts = ${want_posts:-?}" || echo 'not recorded in this backup: not verified')" >&2
+[ -z "$links" ] || echo "  WARNING       these symlinks inside uploads become real directories or files on this disk; link them again afterwards:"$'\n'"$(sed 's/^/                  /' <<< "$links")" >&2
 [ "$db_match" = 1 ] || echo "  WARNING       DB_NAME differs: without --yes this is refused" >&2
-[ "$url_match" = 1 ] || echo "  WARNING       the site's siteurl ($cur_url) is not the backup's ($want_url): without --yes this is refused" >&2
+[ -n "$cur_url" ] || echo "  WARNING       the site does not answer 'option get siteurl' (a broken database?), so nothing proves which site this is: without --yes this is refused" >&2
+[ "$url_match" = 1 ] || [ -z "$cur_url" ] || echo "  WARNING       the site's siteurl ($cur_url) is not the backup's ($want_url): without --yes this is refused" >&2
 
 [ "$dry" = 0 ] || { echo "wp-restore: --dry-run, nothing changed" >&2; exit 0; }
 [ "$db_match" = 1 ] || [ "$yes" = 1 ] || refuse "the site's DB_NAME ($cur_db) is not the backup's ($want_db); pass --yes to restore anyway"
+[ -n "$cur_url" ] || [ "$yes" = 1 ] || { echo "wp-restore: the site did not answer 'option get siteurl'; nothing was touched. If its database is broken and $root is the right site, pass --yes" >&2; exit 2; }
 [ "$url_match" = 1 ] || [ "$yes" = 1 ] || refuse "the site's siteurl ($cur_url) is not the backup's ($want_url): this looks like another site; pass --yes to restore anyway"
 
 # --- 3. pre-restore copy ---
-pre_args=(--label pre-restore)
-[ "$has_uploads" = 0 ] || pre_args+=(--uploads)
-pre_out=$(bash "$here/wp-backup.sh" "$root" --wrapper "$WP" "${pre_args[@]}") || refuse "the pre-restore copy failed; nothing was touched"
-pre=$(tail -n 1 <<< "$pre_out")
-echo "wp-restore: pre-restore copy at $pre" >&2
+pre=""
+if [ "$no_pre" = 0 ]; then
+  pre_args=(--label pre-restore)
+  [ "$has_uploads" = 0 ] || pre_args+=(--uploads)
+  pre_out=$(bash "$here/wp-backup.sh" "$root" --wrapper "$WP" "${pre_args[@]}") \
+    || refuse "the pre-restore copy failed; nothing was touched. If the current database is broken and there is nothing in it to keep, add --no-pre-restore"
+  pre=$(tail -n 1 <<< "$pre_out")
+  echo "wp-restore: pre-restore copy at $pre" >&2
+fi
 
 # --- 4. import ---
 # Every failure from here on names the pre-restore copy and the exact command to go back.
 # printf %q: the wrapper often carries its own quotes (--path='...'), and this is the line a
-# user pastes at the worst moment, so it must survive the shell exactly.
-back="bash \"\${CLAUDE_PLUGIN_ROOT}/bin/wp-restore.sh\" $(printf '%q' "$root") $(printf '%q' "$pre") --yes --wrapper $(printf '%q' "$WP")"
-fail_after() { refuse "$1; the pre-restore copy is at $pre; to go back: $back${old:+ (the previous uploads are at $old)}"; }
+# user pastes at the worst moment, so it must survive the shell exactly. It carries
+# --no-pre-restore: a half-imported database cannot be copied, and the copy to go back to exists.
+back="bash \"\${CLAUDE_PLUGIN_ROOT}/bin/wp-restore.sh\" $(printf '%q' "$root") $(printf '%q' "$pre") --yes --no-pre-restore --wrapper $(printf '%q' "$WP")"
+fail_after() {
+  [ -n "$pre" ] || refuse "$1; no pre-restore copy was taken (--no-pre-restore); the backup is intact at $backup${old:+ (the previous uploads are at $old)}"
+  refuse "$1; the pre-restore copy is at $pre; to go back: $back${old:+ (the previous uploads are at $old)}"
+}
 old=""
 q=$(printf '%q' "$backup/db.sql")
 bash -c "$WP db import $q" || fail_after "db import failed"
 
 if [ "$has_uploads" = 1 ]; then
   ts="$(date -u +%Y%m%dT%H%M%SZ)-$$"
-  stage="$root/wp-content/.uploads-restore-$ts"
+  stage="$(dirname "$live")/.uploads-restore-$ts"
   # The site's files, not the backup's: extract with the archive's own modes (-p) under a
   # normal umask, or the umask 077 above would leave uploads 700/600 and unreadable to the
   # web server user.
@@ -133,15 +164,15 @@ if [ "$has_uploads" = 1 ]; then
     got_files=$(find "$stage/uploads" -type f -print0 | tr -cd '\0' | wc -c | tr -d ' ')
     [ "$got_files" = "$want_files" ] || { rm -rf -- "$stage"; fail_after "uploads.tar.gz extracted $got_files files, backup.json says $want_files; the current uploads were not touched, the database was imported"; }
   fi
-  if [ -d "$root/wp-content/uploads" ]; then
-    old="$root/wp-content/uploads.pre-restore-$ts"
-    mv -- "$root/wp-content/uploads" "$old" || { old=""; rm -rf -- "$stage"; fail_after "could not move the current uploads aside; the database was imported"; }
+  if [ -d "$live" ]; then
+    old="$live.pre-restore-$ts"
+    mv -- "$live" "$old" || { old=""; rm -rf -- "$stage"; fail_after "could not move the current uploads aside; the database was imported"; }
   fi
-  if ! mv -- "$stage/uploads" "$root/wp-content/uploads"; then
+  if ! mv -- "$stage/uploads" "$live"; then
     rm -rf -- "$stage"
     if [ -z "$old" ]; then
       fail_after "could not move the restored uploads into place; the database was imported"
-    elif mv -- "$old" "$root/wp-content/uploads"; then
+    elif mv -- "$old" "$live"; then
       old=""
       fail_after "could not move the restored uploads into place (the previous uploads were put back); the database was imported"
     else
@@ -170,5 +201,5 @@ if [ -n "$want_posts" ]; then
   verified="$verified, $now_posts posts"
 fi
 [ -z "$old" ] || rm -rf -- "$old"
-echo "wp-restore: restored and verified ($verified); pre-restore copy kept at $pre" >&2
-printf '%s\n' "$pre"
+echo "wp-restore: restored and verified ($verified); $([ -n "$pre" ] && echo "pre-restore copy kept at $pre" || echo "no pre-restore copy was taken")" >&2
+[ -z "$pre" ] || printf '%s\n' "$pre"
