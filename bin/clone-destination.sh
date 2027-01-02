@@ -51,7 +51,9 @@ no_tables() { [ "$uploads" = 0 ] || verdict occupied "$1"; verdict empty "$1"; }
 root=$(cd "$project" && pwd -P)
 if [ -z "$wrapper" ]; then
   # Nothing has set this directory up yet: no manifest, no wrapper, no wp-config.php.
-  [ -e "$root/.wp-create.json" ] || [ -e "$root/wp-config.php" ] || [ -e "$root/../wp-config.php" ] || no_tables "no wp-config.php"
+  # WordPress also reads it from the parent, unless the parent is a site of its own.
+  [ -e "$root/.wp-create.json" ] || [ -e "$root/wp-config.php" ] \
+    || { [ -e "$root/../wp-config.php" ] && [ ! -e "$root/../wp-settings.php" ]; } || no_tables "no wp-config.php"
   wrapper=$(node "$here/wp-config.mjs" get "$root" wp_cli.wrapper 2>/dev/null) \
     || unmeasured "cannot read wp_cli.wrapper from $root/.wp-create.json (pass --wrapper)"
 fi

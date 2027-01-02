@@ -98,7 +98,7 @@ reset_imports
 # That nested link became a directory; the plan says so before anybody agrees to it.
 rm -rf "${T:?}/shared/2025"; ln -s "$T/shared-year" "$T/shared/2025"
 rc=$(code bash bin/wp-restore.sh "$LN" "$LB" --dry-run)
-[ "$rc" = 0 ] && grep >/dev/null -c 'WARNING .*symlinks inside uploads.*shared/2025' "$T/err" || fail "the plan hides a nested symlink it will replace: $(cat "$T/err")"
+[ "$rc" = 0 ] && grep >/dev/null -c 'WARNING .*symlinks inside uploads' "$T/err" && grep >/dev/null -cF "shared/2025 -> $T/shared-year" "$T/err" || fail "the plan hides a nested symlink it will replace: $(cat "$T/err")"
 # What would fail half way is refused before the import.
 chmod 555 "$T"; rc=$(rc=0; bash bin/wp-restore.sh "$LN" "$LB" --yes >/dev/null 2>"$HOME/err" || rc=$?; echo "$rc"); chmod 755 "$T"
 if [ "$(id -u)" != 0 ]; then

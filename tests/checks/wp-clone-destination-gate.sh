@@ -88,6 +88,8 @@ NOCFG="Error: 'wp-config.php' not found."
 DB_ERR=$NOCFG dest 10 'no wp-config.php'
 rm "$T/site/wp-content/uploads/photo.jpg"; DB_ERR=$NOCFG dest 0 'destination: empty'
 [ "$(bash bin/clone-destination.sh "$T/site")" = 'destination: empty (no wp-config.php, 0 uploaded files)' ] || fail "a directory nothing set up is not empty"
+mkdir -p "$T/outer/new"; touch "$T/outer/wp-config.php" "$T/outer/wp-settings.php"
+[ "$(bash bin/clone-destination.sh "$T/outer/new")" = 'destination: empty (no wp-config.php, 0 uploaded files)' ] || fail "a new directory inside another site reads that site's wp-config.php"
 echo '{"project":{"slug":"x"}}' > "$T/site/.wp-create.json"
 rc=0; bash bin/clone-destination.sh "$T/site" >/dev/null 2>&1 || rc=$?
 [ "$rc" = 2 ] || fail "a manifest with no wrapper exited $rc, want 2: it is a project nobody could ask"

@@ -100,7 +100,8 @@ if [ "$has_uploads" = 1 ]; then
   [ ! -e "$parent" ] || [ -w "$parent" ] || refuse "$parent is not writable, so the uploads in it cannot be swapped. $by_hand"
   if [ -d "$live" ]; then
     [ "$(stat -c %d -- "$live")" = "$(stat -c %d -- "$parent")" ] || refuse "$live is a mount point and cannot be moved aside. $by_hand"
-    links=$(find "$live" -type l 2>/dev/null | sed -n '1,5p' || true)
+    # All of them, each with its target: once the old uploads are gone nothing else records it.
+    links=$(find "$live" -type l -exec sh -c 'for l; do printf "%s -> %s\n" "$l" "$(readlink "$l")"; done' _ {} + 2>/dev/null || true)
   fi
 fi
 
@@ -112,7 +113,7 @@ echo "  uploads       $([ "$has_uploads" = 1 ] && echo 'replaced from uploads.ta
 echo "  pre-restore   $([ "$no_pre" = 1 ] && echo 'NO copy of the current state (--no-pre-restore): what is there now is lost' || echo 'a copy of the current state is taken first')" >&2
 echo "  verification  option get siteurl must equal $want_url" >&2
 echo "  counts        $([ -n "$want_tables$want_posts" ] && echo "after the import: tables >= ${want_tables:-?} (the dump replaces only its own), posts = ${want_posts:-?}" || echo 'not recorded in this backup: not verified')" >&2
-[ -z "$links" ] || echo "  WARNING       these symlinks inside uploads become real directories or files on this disk; link them again afterwards: ${links//$'\n'/, }" >&2
+[ -z "$links" ] || echo "  WARNING       these symlinks inside uploads become real directories or files on this disk; link them again afterwards:"$'\n'"$(sed 's/^/                  /' <<< "$links")" >&2
 [ "$db_match" = 1 ] || echo "  WARNING       DB_NAME differs: without --yes this is refused" >&2
 [ -n "$cur_url" ] || echo "  WARNING       the site does not answer 'option get siteurl' (a broken database?), so nothing proves which site this is: without --yes this is refused" >&2
 [ "$url_match" = 1 ] || [ -z "$cur_url" ] || echo "  WARNING       the site's siteurl ($cur_url) is not the backup's ($want_url): without --yes this is refused" >&2
