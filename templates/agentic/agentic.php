@@ -53,7 +53,7 @@ add_action( 'template_redirect', function () {
         return;
     }
     if ( 'area' === $which ) {
-        nocache_headers();
+        __prefix___no_page_cache();
         header( 'Content-Type: text/plain; charset=utf-8' );
         if ( function_exists( '__prefix___area_llms_txt' ) ) {
             echo call_user_func( '__prefix___area_llms_txt', get_query_var( '__prefix___agent_area' ) ); // phpcs:ignore WordPress.Security.EscapeOutput
@@ -81,7 +81,7 @@ add_action( 'template_redirect', function () {
     if ( ! function_exists( $builder ) ) {
         return;
     }
-    nocache_headers();
+    __prefix___no_page_cache();
     header( 'Content-Type: ' . $type . '; charset=utf-8' );
     echo call_user_func( $builder ); // phpcs:ignore WordPress.Security.EscapeOutput
     exit;
@@ -96,7 +96,7 @@ add_action( 'template_redirect', function () {
     if ( ! __prefix___accepts_markdown() || ! ( is_singular() || is_front_page() ) ) {
         return;
     }
-    nocache_headers();
+    __prefix___no_page_cache();
     header( 'Content-Type: text/markdown; charset=utf-8' );
     // Capture the rendered page; hand back only its main content as markdown.
     ob_start( function ( $html ) {
@@ -112,7 +112,7 @@ add_filter( '404_template', function ( $template ) {
     if ( ! __prefix___wants_markdown() ) {
         return $template;
     }
-    nocache_headers();
+    __prefix___no_page_cache();
     header( 'Content-Type: text/markdown; charset=utf-8' );
     echo "# 404 — Not found\n\nThe page you asked for does not exist.\n\n- Site map: " . esc_url( home_url( '/sitemap_index.xml' ) ) . "\n- Machine summary: " . esc_url( home_url( '/llms.txt' ) ) . "\n";
     exit;
@@ -155,6 +155,21 @@ add_action( 'send_headers', function () {
  * boot every active plugin's REST callbacks on every front-end request, and a stock
  * install with an SEO or forms plugin registers namespaces that are not a public API.
  */
+function __prefix___plain( $text ) {
+    // WordPress stores and filters titles and the site name as HTML (`&amp;`, `&#8217;`). Nothing
+    // decodes them in plain text, markdown or JSON, where an agent reads `Smith &amp; Sons`.
+    return html_entity_decode( (string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+}
+
+function __prefix___no_page_cache() {
+    // Page-cache plugins key on the URL and ignore `Vary: Accept`: without the constant, the
+    // markdown an agent asked for is stored and served to the next visitor's browser.
+    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+        define( 'DONOTCACHEPAGE', true );
+    }
+    nocache_headers();
+}
+
 function __prefix___agentic_site_type() {
     return __prefix___AGENTIC_SITE_TYPE;
 }
@@ -234,12 +249,13 @@ function __prefix___postal_address() {
 function __prefix___llms_excerpt( $post ) {
     $text = $post->post_excerpt ? $post->post_excerpt : wp_strip_all_tags( $post->post_content );
     $text = trim( preg_replace( '/\s+/', ' ', $text ) );
-    return '' === $text ? $post->post_title : wp_trim_words( $text, 20, '…' );
+    // Decoded last: wp_trim_words() strips tags, and a decoded `<5 days` reads as one.
+    return __prefix___plain( '' === $text ? $post->post_title : wp_trim_words( $text, 20, '…' ) );
 }
 
 function __prefix___llms_txt() {
-    $name = get_bloginfo( 'name' );
-    $desc = get_bloginfo( 'description' );
+    $name = __prefix___plain( get_bloginfo( 'name' ) );
+    $desc = __prefix___plain( get_bloginfo( 'description' ) );
     $home = home_url( '/' );
     $out  = '# ' . $name . "\n\n";
     if ( $desc ) {
@@ -256,14 +272,14 @@ function __prefix___llms_txt() {
     $pages = get_posts( array( 'post_type' => 'page', 'posts_per_page' => -1, 'post_status' => 'publish', 'has_password' => false, 'orderby' => 'menu_order', 'order' => 'ASC' ) );
     $out  .= "## Pages\n";
     foreach ( $pages as $p ) {
-        $out .= '- [' . $p->post_title . '](' . get_permalink( $p->ID ) . '): ' . __prefix___llms_excerpt( $p ) . "\n";
+        $out .= '- [' . __prefix___plain( $p->post_title ) . '](' . get_permalink( $p->ID ) . '): ' . __prefix___llms_excerpt( $p ) . "\n";
     }
 
     $posts = get_posts( array( 'post_type' => 'post', 'posts_per_page' => 20, 'post_status' => 'publish', 'has_password' => false ) );
     if ( $posts ) {
         $out .= "\n## Posts\n";
         foreach ( $posts as $p ) {
-            $out .= '- [' . $p->post_title . '](' . get_permalink( $p->ID ) . '): ' . __prefix___llms_excerpt( $p ) . "\n";
+            $out .= '- [' . __prefix___plain( $p->post_title ) . '](' . get_permalink( $p->ID ) . '): ' . __prefix___llms_excerpt( $p ) . "\n";
         }
     }
 
@@ -280,7 +296,7 @@ function __prefix___llms_txt() {
  * the whole site rather than follow links (spec §7.1). Same route family as llms.txt.
  */
 function __prefix___llms_full_txt() {
-    $out  = '# ' . get_bloginfo( 'name' ) . " — full content\n\n";
+    $out  = '# ' . __prefix___plain( get_bloginfo( 'name' ) ) . " — full content\n\n";
     $out .= '> Body text of published pages and posts. Prefer it over truncated summaries; /llms.txt is the complete index.' . "\n\n";
     // Capped: dumping every post in one response exhausts memory on a content-heavy site.
     // 200 is a defensive ceiling, not a completeness guarantee — /llms.txt stays complete.
@@ -293,9 +309,9 @@ function __prefix___llms_full_txt() {
         'order'          => 'ASC',
     ) );
     foreach ( $posts as $p ) {
-        $out .= '## ' . $p->post_title . "\n\n";
+        $out .= '## ' . __prefix___plain( $p->post_title ) . "\n\n";
         $out .= 'URL: ' . get_permalink( $p->ID ) . "\n\n";
-        $out .= trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $p->post_content ) ) ) . "\n\n";
+        $out .= trim( preg_replace( '/\s+/', ' ', __prefix___plain( wp_strip_all_tags( $p->post_content ) ) ) ) . "\n\n";
     }
     return $out;
 }
@@ -311,15 +327,15 @@ function __prefix___area_llms_txt( $area ) {
         status_header( 404 );
         return "# 404 — Not found\n\nNo machine index exists for '" . $area . "'.\n\n- Site index: " . home_url( '/llms.txt' ) . "\n";
     }
-    $out  = '# ' . get_bloginfo( 'name' ) . ' — ' . $page->post_title . "\n\n";
+    $out  = '# ' . __prefix___plain( get_bloginfo( 'name' ) ) . ' — ' . __prefix___plain( $page->post_title ) . "\n\n";
     $out .= '> ' . __prefix___llms_excerpt( $page ) . "\n\n";
     $out .= "## In this area\n";
-    $out .= '- [' . $page->post_title . '](' . get_permalink( $page->ID ) . '): ' . __prefix___llms_excerpt( $page ) . "\n";
+    $out .= '- [' . __prefix___plain( $page->post_title ) . '](' . get_permalink( $page->ID ) . '): ' . __prefix___llms_excerpt( $page ) . "\n";
     foreach ( get_pages( array( 'child_of' => $page->ID, 'post_status' => 'publish' ) ) as $child ) {
         if ( '' !== (string) $child->post_password ) {
             continue;
         }
-        $out .= '- [' . $child->post_title . '](' . get_permalink( $child->ID ) . '): ' . __prefix___llms_excerpt( $child ) . "\n";
+        $out .= '- [' . __prefix___plain( $child->post_title ) . '](' . get_permalink( $child->ID ) . '): ' . __prefix___llms_excerpt( $child ) . "\n";
     }
     $out .= "\n## Site index\n";
     $out .= '- Full machine summary: ' . home_url( '/llms.txt' ) . "\n";
@@ -330,9 +346,9 @@ function __prefix___area_llms_txt( $area ) {
  * AGENTS.md — GEO-D04.
  */
 function __prefix___agents_md() {
-    $name = get_bloginfo( 'name' );
+    $name = __prefix___plain( get_bloginfo( 'name' ) );
     $home = home_url( '/' );
-    $desc = get_bloginfo( 'description' );
+    $desc = __prefix___plain( get_bloginfo( 'description' ) );
     $out  = '# AGENTS.md — ' . $name . "\n\n";
     $out .= $desc ? $desc . "\n\n" : '';
     $out .= "## What this site is\n";
@@ -357,7 +373,7 @@ function __prefix___agents_md() {
  */
 function __prefix___auth_md() {
     $home = home_url( '/' );
-    $out  = '# Authentication — ' . get_bloginfo( 'name' ) . "\n\n";
+    $out  = '# Authentication — ' . __prefix___plain( get_bloginfo( 'name' ) ) . "\n\n";
     $out .= "> How an agent obtains and uses a credential for this site's public API.\n\n";
     $out .= "## Scheme\n";
     $out .= "- OAuth 2.0 bearer tokens (client credentials).\n\n";
@@ -375,7 +391,7 @@ function __prefix___auth_md() {
  * pricing.md — GEO-A24 (merchant/SaaS only).
  */
 function __prefix___pricing_md() {
-    $out = '# ' . get_bloginfo( 'name' ) . " — Pricing\n\n";
+    $out = '# ' . __prefix___plain( get_bloginfo( 'name' ) ) . " — Pricing\n\n";
     $out .= '> Current plans and prices. Confirm on the linked page before quoting.' . "\n\n";
     if ( function_exists( 'wc_get_products' ) ) {
         $out .= "| Product | Price | Currency |\n|---|---|---|\n";
@@ -383,7 +399,7 @@ function __prefix___pricing_md() {
             if ( '' !== (string) get_post_field( 'post_password', $product->get_id() ) ) {
                 continue;
             }
-            $out .= '| ' . $product->get_name() . ' | ' . $product->get_price() . ' | ' . get_woocommerce_currency() . " |\n";
+            $out .= '| ' . __prefix___plain( $product->get_name() ) . ' | ' . $product->get_price() . ' | ' . get_woocommerce_currency() . " |\n";
         }
     } else {
         $out .= "Pricing is published on the site's pricing page.\n";
@@ -396,7 +412,7 @@ function __prefix___pricing_md() {
  */
 function __prefix___skills_json() {
     $doc = __prefix___agents_md();
-    $slug = sanitize_title( get_bloginfo( 'name' ) );
+    $slug = sanitize_title( __prefix___plain( get_bloginfo( 'name' ) ) );
     $data = array(
         'version' => '0.2.0',
         'skills'  => array(
@@ -420,7 +436,7 @@ function __prefix___skills_json() {
 function __prefix___ard_json() {
     $home  = home_url( '/' );
     $host  = wp_parse_url( $home, PHP_URL_HOST );
-    $name  = get_bloginfo( 'name' );
+    $name  = __prefix___plain( get_bloginfo( 'name' ) );
 
     $entries = array(
         array(
@@ -575,6 +591,11 @@ if ( ! function_exists( '__prefix___seo_plugin_owns_schema' ) ) {
  * description containing `</script>` cannot break out of the script element.
  */
 function __prefix___jsonld( $data ) {
+    array_walk_recursive( $data, function ( &$value ) {
+        if ( is_string( $value ) ) {
+            $value = __prefix___plain( $value );
+        }
+    } );
     return wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
 }
 
@@ -626,7 +647,7 @@ add_action( 'wp_head', function () {
         return;
     }
     $items = array(
-        array( '@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => home_url( '/' ) ),
+        array( '@type' => 'ListItem', 'position' => 1, 'name' => __( 'Home', 'default' ), 'item' => home_url( '/' ) ),
     );
     $position = 2;
     foreach ( array_reverse( get_post_ancestors( $post ) ) as $ancestor_id ) {

@@ -91,24 +91,28 @@ add_action('plugins_loaded', function() {
         $suffix = ($form->id() === (int) $es_form_id) ? '_es' : '';
 
         // Build the raw values — use raw get_field() since we manually control language suffix
+        // The field plugin may be off; the mail still goes out, with the fallbacks below
+        $option = function ($name) {
+            return function_exists('get_field') ? get_field($name, 'option') : '';
+        };
         $logo = __starter___get_field('site_logo', 'option');
         $values = array(
             '%%site_url%%'         => home_url(),
             '%%site_logo%%'        => is_array($logo) ? ($logo['url'] ?? '') : ($logo ?: ''),
-            '%%contact_email%%'    => get_field('contact_email' . $suffix, 'option')
-                                      ?: get_field('contact_email', 'option') ?: get_option('admin_email'),
-            '%%contact_phone%%'    => get_field('contact_phone' . $suffix, 'option')
-                                      ?: get_field('contact_phone', 'option') ?: '',
-            '%%copyright%%'        => get_field('copyright_text' . $suffix, 'option')
-                                      ?: get_field('copyright_text', 'option') ?: '',
-            '%%business_address%%' => get_field('business_address' . $suffix, 'option')
-                                      ?: get_field('business_address', 'option') ?: '',
+            '%%contact_email%%'    => $option('contact_email' . $suffix)
+                                      ?: $option('contact_email') ?: get_option('admin_email'),
+            '%%contact_phone%%'    => $option('contact_phone' . $suffix)
+                                      ?: $option('contact_phone') ?: '',
+            '%%copyright%%'        => $option('copyright_text' . $suffix)
+                                      ?: $option('copyright_text') ?: '',
+            '%%business_address%%' => $option('business_address' . $suffix)
+                                      ?: $option('business_address') ?: '',
         );
 
         // Social links (not translatable — no suffix)
         $social_fields = array('facebook', 'instagram', 'tiktok', 'linkedin', 'youtube');
         foreach ($social_fields as $network) {
-            $values['%%social_' . $network . '%%'] = get_field('social_' . $network, 'option') ?: '';
+            $values['%%social_' . $network . '%%'] = $option('social_' . $network) ?: '';
         }
 
         // URLs are escaped as URLs, everything else as text.
