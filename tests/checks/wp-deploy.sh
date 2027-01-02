@@ -126,6 +126,24 @@ echo x > "$site/new.txt"; run 0 'warn git' check "$site" --env staging
 echo y >> "$site/.gitignore"; run 1 'fail git: 1 uncommitted change' check "$site" --env staging
 gitq checkout -- .gitignore
 
+# The theme in a repository of its own, and a child theme's parent in a third one: each is checked.
+for t in child parent; do
+  mkdir -p "$site/wp-content/themes/$t"; echo a > "$site/wp-content/themes/$t/style.css"
+  ( cd "$site/wp-content/themes/$t"; git init; git add -A; git -c user.name=t -c user.email=t@example.invalid commit -m t ) >/dev/null 2>&1
+done
+/bin/cp "$site/.gitignore" "$tmp/ignore"; printf 'wp-content/themes/child/\nwp-content/themes/parent/\n' >> "$site/.gitignore"; gitq commit -am ignore
+probe 'p.theme += "/wp-content/themes/child"; p.template = "/var/www/html/wp-content/themes/parent"'
+run 0 'deploy: ready' check "$site" --env staging
+echo b >> "$site/wp-content/themes/child/style.css"; run 1 'uncommitted change(s) in tracked files of' check "$site" --env staging
+git -C "$site/wp-content/themes/child" checkout -q -- style.css
+echo b >> "$site/wp-content/themes/parent/style.css"; run 1 'themes/parent, first: style.css' check "$site" --env staging
+git -C "$site/wp-content/themes/parent" checkout -q -- style.css
+DT=$(node "$tool" open "$site" --env staging) || fail "open failed: $DT"
+[ "$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).commit.split("+").length' "$DT/deploy.json")" = 3 ] || fail "the record does not hold one commit per repository"
+rm -rf "${tmp:?}/deploys" "${site:?}/wp-content/themes"
+/bin/cp "$tmp/ignore" "$site/.gitignore"; gitq commit -am unignore
+probe
+
 # --- check, the plan ---------------------------------------------------------------------------
 c() { run "$1" "$2" check "$site" --env staging --plan "$P"; }
 plan staging $STAGE; c 0 'deploy: ready'

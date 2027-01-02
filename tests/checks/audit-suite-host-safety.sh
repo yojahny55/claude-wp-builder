@@ -67,6 +67,10 @@ hasnt "$runner" 'gate_host="${url_host%%:*}"'
   [ "$(host_key 'https://[2001:DB8::1]:8443/x?a=1')" = '[2001:db8::1]' ] || exit 1
   [ "$(host_key 'https://user@Example.COM:443/p')" = 'example.com' ] || exit 1
   [ "$(host_key 'example.com')" = 'example.com' ] || exit 1
+  # The same server by another spelling passed --check-url as "not the production host".
+  [ "$(host_key 'https://Shop.example.com./x')" = 'shop.example.com' ] || exit 1
+  [ "$(host_key 'https://PEÑA.example:8443/')" = 'xn--pea-8ma.example' ] || exit 1
+  [ "$(host_key 'pe%C3%B1a.example')" = 'xn--pea-8ma.example' ] || exit 1
 ) || fail "host_key does not normalize an IPv6 literal, a port or userinfo"
 v6="$tmp/v6"; mkdir -p "$v6/gate"
 rc=0
