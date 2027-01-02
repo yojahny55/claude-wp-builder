@@ -248,8 +248,9 @@ function __prefix___postal_address() {
  */
 function __prefix___llms_excerpt( $post ) {
     $text = $post->post_excerpt ? $post->post_excerpt : wp_strip_all_tags( $post->post_content );
-    $text = trim( preg_replace( '/\s+/', ' ', __prefix___plain( $text ) ) );
-    return '' === $text ? __prefix___plain( $post->post_title ) : wp_trim_words( $text, 20, '…' );
+    $text = trim( preg_replace( '/\s+/', ' ', $text ) );
+    // Decoded last: wp_trim_words() strips tags, and a decoded `<5 days` reads as one.
+    return __prefix___plain( '' === $text ? $post->post_title : wp_trim_words( $text, 20, '…' ) );
 }
 
 function __prefix___llms_txt() {

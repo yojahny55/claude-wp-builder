@@ -39,7 +39,7 @@ function get_permalink( $p ) { return 'https://demo.test/?p=' . ( is_object( $p 
 function get_the_title( $p ) { return 'T'; }
 function get_post_ancestors( $p ) { return array(); }
 function wp_strip_all_tags( $s ) { return strip_tags( $s ); }
-function wp_trim_words( $s, $n, $m ) { return $s; }
+function wp_trim_words( $s, $n, $m ) { return strip_tags( $s ); } // WordPress strips tags here too
 function sanitize_title( $s ) { return strtolower( $s ); }
 function status_header( $c ) { $GLOBALS['status'] = $c; }
 function wp_json_encode( $d, $f = 0 ) { return json_encode( $d, $f ); }
@@ -63,6 +63,8 @@ foreach ( $out as $name => $row ) {
 	if ( false === strpos( $row[0], $row[1] ) ) { echo "$name lost the open content\n"; exit( 1 ); }
 	if ( preg_match( '/SECRET|Locked/', $row[0] ) ) { echo "$name publishes content that has a password\n"; exit( 1 ); }
 }
+$GLOBALS['all'][2]->post_content = 'Ships in &lt;5 days &amp; free';
+if ( false === strpos( demo_llms_txt(), 'Ships in <5 days & free' ) ) { echo "the excerpt loses text written with entities\n"; exit( 1 ); }
 $area = demo_area_llms_txt( 'lockedpage' );
 if ( 404 !== $GLOBALS['status'] || preg_match( '/SECRET|Locked/', $area ) ) { echo "the area file of a page with a password is not a 404\n"; exit( 1 ); }
 PHP
