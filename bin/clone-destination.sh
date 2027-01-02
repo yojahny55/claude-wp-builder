@@ -6,7 +6,8 @@
 # site, the fallback said 0, and a destination full of work was imported over as if empty.
 #
 # Read-only. Prints `destination: empty|fresh|occupied (<counts>)`.
-#   empty     no wp-config.php, no such database, or no table in it, and no uploads
+#   empty     no wp-config.php, no such database, or no table in it, and no uploads. WP-CLI says
+#             so, not the host: in a container wp-config.php can live in a volume nobody sees here
 #   fresh     tables, holding only what /wp-create leaves: no content beyond the untouched
 #             defaults of WordPress, Contact Form 7 and WooCommerce, one user, no uploads
 #   occupied  anything else, tables of something that is not this WordPress included
@@ -48,11 +49,9 @@ no_tables() { [ "$uploads" = 0 ] || verdict occupied "$1"; verdict empty "$1"; }
 
 [ -d "$project" ] || no_tables "no such directory"
 root=$(cd "$project" && pwd -P)
-# WordPress also reads wp-config.php from the parent, unless the parent is a site of its own.
-[ -f "$root/wp-config.php" ] || { [ -f "$root/../wp-config.php" ] && [ ! -f "$root/../wp-settings.php" ]; } \
-  || no_tables "no wp-config.php"
-
 if [ -z "$wrapper" ]; then
+  # Nothing has set this directory up yet: no manifest, no wrapper, no wp-config.php.
+  [ -e "$root/.wp-create.json" ] || [ -e "$root/wp-config.php" ] || [ -e "$root/../wp-config.php" ] || no_tables "no wp-config.php"
   wrapper=$(node "$here/wp-config.mjs" get "$root" wp_cli.wrapper 2>/dev/null) \
     || unmeasured "cannot read wp_cli.wrapper from $root/.wp-create.json (pass --wrapper)"
 fi
@@ -64,6 +63,7 @@ query() { bash -c "$wrapper"' db query "$1" --skip-column-names' _ "$1" 2>"$err"
 if ! tables=$(query 'SHOW TABLES'); then
   # 1049: the server answered, and this database does not exist yet.
   if grep >/dev/null -cE '1049|Unknown database' "$err"; then no_tables "no database"; fi
+  if grep >/dev/null -cE "'wp-config.php' not found|not seem to be a WordPress install" "$err"; then no_tables "no wp-config.php"; fi
   unmeasured "the database did not answer ($(grep -v '^[[:space:]]*$' "$err" | tail -n 1 || true))"
 fi
 [ -n "$tables" ] || no_tables "no tables"

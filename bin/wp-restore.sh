@@ -88,6 +88,22 @@ db_match=1; [ "$cur_db" = "$want_db" ] || db_match=0
 cur_url=$(bash -c "$WP option get siteurl" 2>/dev/null) || cur_url=""
 url_match=1; [ "$cur_url" = "$want_url" ] || url_match=0
 
+# Uploads behind a symlink (shared storage) are swapped where they live, and the link stays. Whether
+# that can work is known now; after the import it would leave the database restored and the uploads not.
+live="$root/wp-content/uploads" links=""
+if [ "$has_uploads" = 1 ]; then
+  by_hand="Nothing was touched. To restore by hand: import $backup/db.sql with 'wp db import', and extract $backup/uploads.tar.gz over the uploads"
+  if [ -L "$live" ]; then
+    live=$(readlink -f -- "$live") && [ -d "$live" ] || refuse "wp-content/uploads is a symlink to a directory that does not exist. $by_hand"
+  fi
+  parent=$(dirname "$live")
+  [ ! -e "$parent" ] || [ -w "$parent" ] || refuse "$parent is not writable, so the uploads in it cannot be swapped. $by_hand"
+  if [ -d "$live" ]; then
+    [ "$(stat -c %d -- "$live")" = "$(stat -c %d -- "$parent")" ] || refuse "$live is a mount point and cannot be moved aside. $by_hand"
+    links=$(find "$live" -type l 2>/dev/null | sed -n '1,5p' || true)
+  fi
+fi
+
 echo "wp-restore plan:" >&2
 echo "  backup        $backup" >&2
 echo "  checksums     verified" >&2
@@ -96,6 +112,7 @@ echo "  uploads       $([ "$has_uploads" = 1 ] && echo 'replaced from uploads.ta
 echo "  pre-restore   $([ "$no_pre" = 1 ] && echo 'NO copy of the current state (--no-pre-restore): what is there now is lost' || echo 'a copy of the current state is taken first')" >&2
 echo "  verification  option get siteurl must equal $want_url" >&2
 echo "  counts        $([ -n "$want_tables$want_posts" ] && echo "after the import: tables >= ${want_tables:-?} (the dump replaces only its own), posts = ${want_posts:-?}" || echo 'not recorded in this backup: not verified')" >&2
+[ -z "$links" ] || echo "  WARNING       these symlinks inside uploads become real directories or files on this disk; link them again afterwards: ${links//$'\n'/, }" >&2
 [ "$db_match" = 1 ] || echo "  WARNING       DB_NAME differs: without --yes this is refused" >&2
 [ -n "$cur_url" ] || echo "  WARNING       the site does not answer 'option get siteurl' (a broken database?), so nothing proves which site this is: without --yes this is refused" >&2
 [ "$url_match" = 1 ] || [ -z "$cur_url" ] || echo "  WARNING       the site's siteurl ($cur_url) is not the backup's ($want_url): without --yes this is refused" >&2
@@ -132,11 +149,6 @@ bash -c "$WP db import $q" || fail_after "db import failed"
 
 if [ "$has_uploads" = 1 ]; then
   ts="$(date -u +%Y%m%dT%H%M%SZ)-$$"
-  # Uploads behind a symlink (shared storage) are swapped where they live, and the link stays.
-  live="$root/wp-content/uploads"
-  if [ -L "$live" ]; then
-    live=$(readlink -f -- "$live") && [ -d "$live" ] || fail_after "wp-content/uploads is a symlink to a directory that does not exist; the database was imported, the uploads were not"
-  fi
   stage="$(dirname "$live")/.uploads-restore-$ts"
   # The site's files, not the backup's: extract with the archive's own modes (-p) under a
   # normal umask, or the umask 077 above would leave uploads 700/600 and unreadable to the

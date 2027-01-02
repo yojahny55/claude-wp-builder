@@ -95,10 +95,22 @@ rc=$(code bash bin/wp-restore.sh "$LN" "$LB" --yes)
 [ "$(cat "$T/shared/2026/one.txt")" = one ] || fail "the restore did not reach the files behind the symlink"
 [ "$(cat "$T/shared-year/two.txt")" = two ] || fail "the restore touched the files behind a nested symlink"
 reset_imports
+# That nested link became a directory; the plan says so before anybody agrees to it.
+rm -rf "${T:?}/shared/2025"; ln -s "$T/shared-year" "$T/shared/2025"
+rc=$(code bash bin/wp-restore.sh "$LN" "$LB" --dry-run)
+[ "$rc" = 0 ] && grep >/dev/null -c 'WARNING .*symlinks inside uploads.*shared/2025' "$T/err" || fail "the plan hides a nested symlink it will replace: $(cat "$T/err")"
+# What would fail half way is refused before the import.
+chmod 555 "$T"; rc=$(rc=0; bash bin/wp-restore.sh "$LN" "$LB" --yes >/dev/null 2>"$HOME/err" || rc=$?; echo "$rc"); chmod 755 "$T"
+if [ "$(id -u)" != 0 ]; then
+  [ "$rc" = 1 ] && [ "$(imports)" = 0 ] && grep >/dev/null -c 'not writable' "$HOME/err" || fail "uploads that cannot be swapped: exit $rc, imports $(imports)"
+fi
+reset_imports
 ln -s "$T/nowhere" "$T/shared/broken"
 rc=$(code bash bin/wp-backup.sh "$LN" --uploads --label br)
 [ "$rc" = 1 ] && grep >/dev/null -c 'cannot be followed.*broken' "$T/err" || fail "a broken symlink under uploads: exit $rc: $(cat "$T/err")"
 rm "$T/shared/broken"; ln -sfn "$T/nowhere" "$LN/wp-content/uploads"
+rc=$(code bash bin/wp-backup.sh "$LN" --uploads --label gone)
+DEADLINK=$(code bash bin/wp-restore.sh "$LN" "$LB" --yes); [ "$DEADLINK" = 1 ] && [ "$(imports)" = 0 ] || fail "a dead uploads link was found after the import: exit $DEADLINK"
 rc=$(code bash bin/wp-backup.sh "$LN" --uploads --label gone)
 [ "$rc" = 1 ] && grep >/dev/null -c 'does not exist' "$T/err" || fail "an uploads symlink to nowhere: exit $rc: $(cat "$T/err")"
 

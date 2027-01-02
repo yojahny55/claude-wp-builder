@@ -82,8 +82,15 @@ DB_ERR="ERROR 2002 (HY000): Can't connect" dest 2 'do not import'
 touch "$T/site/wp-content/uploads/index.html"; dest 0 'destination: fresh'
 touch "$T/site/wp-content/uploads/photo.jpg"; dest 10 '1 uploaded files'
 dest 0 'destination: fresh' --db-only
-rm "$T/site/wp-config.php"; dest 10 'no wp-config.php'
-rm "$T/site/wp-content/uploads/photo.jpg"; dest 0 'destination: empty'
+# In a container wp-config.php sits in a volume: its absence here says nothing, WP-CLI does.
+rm "$T/site/wp-config.php"; POSTS=5 dest 10 '5 pieces of content'
+NOCFG="Error: 'wp-config.php' not found."
+DB_ERR=$NOCFG dest 10 'no wp-config.php'
+rm "$T/site/wp-content/uploads/photo.jpg"; DB_ERR=$NOCFG dest 0 'destination: empty'
+[ "$(bash bin/clone-destination.sh "$T/site")" = 'destination: empty (no wp-config.php, 0 uploaded files)' ] || fail "a directory nothing set up is not empty"
+echo '{"project":{"slug":"x"}}' > "$T/site/.wp-create.json"
+rc=0; bash bin/clone-destination.sh "$T/site" >/dev/null 2>&1 || rc=$?
+[ "$rc" = 2 ] || fail "a manifest with no wrapper exited $rc, want 2: it is a project nobody could ask"
 
 # The ordinary case must stay quiet, or the gate becomes noise people click through and the
 # one run that mattered looks like all the others.
